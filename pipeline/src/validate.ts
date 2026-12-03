@@ -3,7 +3,7 @@ import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource } from './sources/feeds.ts';
 import type { AiModel, Area, ArticleContent, NewsItem, Paper, Repo, Story, Vulnerability } from './types.ts';
-import { CATEGORIES } from './types.ts';
+import { CATEGORIES, NEWS_WRITER_VERSION } from './types.ts';
 
 /**
  * Yayımlanacak her kaydın şemaya uyduğunu doğrular. Hatalı bir kayıt uygulamayı bozmasın diye
@@ -313,12 +313,21 @@ export const upgrade = {
     }
     if (item['subtopic'] === undefined) item['subtopic'] = null;
     // Sürüm 2-3 anlatımı yeni editör yeniden yazana kadar sürüm 4 biçimine aktarılır.
-    // Türkçe harfleri olmadan yazılmış (bozuk) eski metinler aktarılmaz; yeni editör yeniden yazar.
+    // Türkçe harfleri olmadan yazılmış (bozuk) metinler yayımlanmaz; yeni editör yeniden yazar.
     if (item['content'] === null && item['story'] && isStory(item['story'])) {
       const content: ArticleContent | null = contentFromStory(item['story'] as Story);
-      if (content && !lacksTurkishLetters(modeText(content.simple))) {
+      if (content) {
         item['content'] = content;
         item['readingMinutes'] = readingMinutes(content.simple);
+      }
+    }
+    const current = item['content'] as ArticleContent | null;
+    if (current && isContent(current)) {
+      if (lacksTurkishLetters(modeText(current.simple))) {
+        item['content'] = null;
+        if (item['writerVersion'] === NEWS_WRITER_VERSION) item['writerVersion'] = NEWS_WRITER_VERSION - 1;
+      } else if (current.technical && lacksTurkishLetters(modeText(current.technical))) {
+        item['content'] = { ...current, technical: null };
       }
     }
     // Aktarılan eski anlatım ikinci kez yayımlanmaz (dosya boyutu).
