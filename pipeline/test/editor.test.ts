@@ -13,9 +13,12 @@ import { parseHackerNews } from '../src/sources/hackernews.ts';
 import { parseDailyPapers, parseTrendingModels } from '../src/sources/huggingface.ts';
 import { parseKev } from '../src/sources/kev.ts';
 import { normalizeImageUrl, parseFeed } from '../src/sources/rss.ts';
-import type { AiModel, Envelope, NewsItem, Paper, Repo, Vulnerability } from '../src/types.ts';
-import { NEWS_WRITER_VERSION, PAPER_WRITER_VERSION, REPO_WRITER_VERSION } from '../src/types.ts';
-import { applyNews, arxivHtmlUrl, DEEP_SCHEMA, KEV_SCHEMA, MODEL_SCHEMA, NEWS_SCHEMA, PAPER_SCHEMA, paragraphs, plain, REPO_SCHEMA } from '../src/writer.ts';
+import type { Envelope, NewsItem } from '../src/types.ts';
+import { NEWS_WRITER_VERSION } from '../src/types.ts';
+import { WEEKLY_SCHEMA, type Weekly } from '../src/weekly.ts';
+import { applyNews, danglingMarks, DEEP_SCHEMA, NEWS_SCHEMA, paragraphs, plain } from '../src/writer.ts';
+import { cleanMarks, contentFromStory, markFirst, stripMarks, termKey } from '../src/content.ts';
+import { knownImage, wikipediaImage } from '../src/images.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const NOW = new Date('2026-11-25T12:00:00Z');
@@ -41,11 +44,7 @@ function fetchers(): Fetchers {
       }
       throw new Error('HTTP 403');
     },
-    // İlk projenin README'si okunur, diğerleri için yalnızca kısa açıklama kalır.
-    readme: async (repo) =>
-      repo.id === parseRepos(JSON.parse(fixture('github-search.json')))[0].id
-        ? `# ${repo.name}\n\nThis toolkit lets you run local AI agents with tools, memory and a small web UI. `.repeat(3)
-        : '',
+    image: async (query) => (query === 'Microsoft Phi' ? 'https://upload.wikimedia.org/phi.jpg' : null),
   };
 }
 
@@ -57,73 +56,56 @@ function fakeEditor(options: { irrelevant?: (user: string) => boolean; fatalAfte
     async complete<T>(request: LlmRequest) {
       requests.push(request);
       if (options.fatalAfter !== undefined && requests.length > options.fatalAfter) {
-        throw new LlmFatalError('Claude API hesabında bakiye yok');
+        throw new LlmFatalError('Gemini API kotası doldu');
       }
-      const title = /Orijinal başlık: (.*)/.exec(request.user)?.[1] ?? /Makale başlığı: (.*)/.exec(request.user)?.[1] ?? 'kayıt';
+      const title = /Orijinal başlık: (.*)/.exec(request.user)?.[1] ?? 'kayıt';
       let data: unknown;
       if (request.schema === NEWS_SCHEMA) {
         data = {
           relevant: !(options.irrelevant?.(request.user) ?? false),
+          area: 'ai',
+          subtopic: 'Modeller',
           title: `**Türkçe:** ${title}`,
-          summary: 'Kısa ve anlaşılır bir spot cümlesi.',
-          tldr: ['Birinci önemli bilgi.', 'İkinci önemli bilgi.', 'Üçüncü önemli bilgi.', 'Fazla madde atılmalı.'],
-          why: 'Bu gelişme geliştiricilerin model seçimini etkileyebilir.',
-          simple: {
-            intro: 'Giriş paragrafı yapay zeka ile yazıldı ve Phi-5 modelinden söz ediyor.',
-            sections: [
-              { heading: 'Küçük model nasıl akıl yürütüyor?', body: 'Birinci paragraf.\n\nİkinci paragraf parametre sayısını anlatıyor.' },
-              { heading: 'Lisans ne anlama geliyor?:', body: '- Madde işaretli satır temizlenmeli.' },
-            ],
-          },
-          glossary: [
-            { term: 'Phi-5', definition: 'Microsoft\'un küçük dil modeli.', analogy: '', usage: 'Telefonda çalışan asistanlarda.', origin: '' },
-            { term: 'parametre', definition: 'Modelin öğrendiği sayısal değerler.', analogy: 'Bir mikserdeki düğmeler gibi.', usage: '', origin: '' },
-            { term: 'Kuantum dolanıklık', definition: 'Metinde geçmeyen kavram atılmalı.', analogy: '', usage: '', origin: '' },
-            { term: '', definition: 'Boş terim atılmalı.', analogy: '', usage: '', origin: '' },
+          summary: 'Kısa ve anlaşılır bir spot [[phi5|cümlesi]].',
+          overview: 'Özet paragrafı yapay zeka ile yazıldı ve [[phi5|Phi-5]] modelinden söz ediyor.',
+          sections: [
+            {
+              heading: 'Küçük model nasıl akıl yürütüyor?',
+              paragraphs: ['Birinci paragraf [[phi5|Phi-5]] adını yeniden anıyor.', 'İkinci paragraf [[parametre|parametre]] sayısını anlatıyor.'],
+            },
+            { heading: 'Detaylar:', paragraphs: ['- Madde işaretli satır temizlenmeli; [[bilinmeyen|tanımsız kavram]] düz metne döner.', ''] },
+            { heading: 'Boş bölüm', paragraphs: [] },
           ],
-          category: 'ai',
+          background: 'Microsoft küçük modelleri 2023\'ten beri [[phi5|geliştiriyor]].',
+          terms: [
+            { key: 'Phi5', tag: 'dil modeli', title: 'Phi-5', desc: 'Microsoft\'un küçük dil modeli.', example: 'Telefonda çalışan asistanlarda kullanılır.' },
+            { key: 'parametre', tag: '', title: 'Parametre', desc: 'Modelin öğrendiği sayısal değerler.', example: '' },
+            { key: 'kuantum', tag: 'FİZİK', title: 'Kuantum dolanıklık', desc: 'Metinde işaretlenmeyen kavram atılmalı.', example: '' },
+            { key: '', tag: 'BOŞ', title: 'Boş anahtar', desc: 'Atılmalı.', example: '' },
+          ],
           topics: ['dil modelleri', 'Dil Modelleri', 'Açık kaynak', 'Phi-5', 'Fazla etiket'],
           importance: 9,
+          imageQuery: 'Microsoft Phi',
         };
       } else if (request.schema === DEEP_SCHEMA) {
         // Yalnızca kısa açıklaması olan kayıtta teknik boyut yok sayılır.
         data = request.user.includes('yalnızca kısa açıklama var')
-          ? { intro: '', sections: [], glossary: [] }
+          ? { overview: '', sections: [], terms: [] }
           : {
-              intro: 'Teknik giriş transformer mimarisini anlatıyor.',
-              sections: [{ heading: 'Mimari ve eğitim verisi', body: 'Yedi milyar parametreli model.\n\nİkinci teknik paragraf.' }],
-              glossary: [
-                { term: 'transformer', definition: 'Dikkat mekanizmasına dayanan mimari.', analogy: '', usage: '', origin: '' },
-                { term: 'Phi-5', definition: 'Tekrarlanan kavram atılmalı.', analogy: '', usage: '', origin: '' },
+              overview: 'Teknik özet [[transformer|transformer]] mimarisini ve [[phi5|Phi-5]] modelini anlatıyor.',
+              sections: [{ heading: 'Mimari ve eğitim verisi', paragraphs: ['Yedi milyar [[parametre|parametreli]] model.', 'İkinci teknik paragraf.'] }],
+              terms: [
+                { key: 'transformer', tag: 'derin öğrenme', title: 'Transformer', desc: 'Dikkat mekanizmasına dayanan mimari.', example: 'Dil modellerinin temelidir.' },
+                { key: 'phi5', tag: 'X', title: 'Tekrar', desc: 'Tekrarlanan kavram atılmalı.', example: '' },
               ],
             };
-      } else if (request.schema === PAPER_SCHEMA) {
+      } else if (request.schema === WEEKLY_SCHEMA) {
         data = {
-          title: `Makale: ${title}`,
-          summary: 'Makalenin spotu.',
-          tldr: ['Sorun.', 'Yöntem.', 'Sonuç.'],
-          why: 'Görüntü işlemede yeni bir yol açıyor.',
-          simple: { intro: 'Makalenin girişi.', sections: [{ heading: 'Yöntem nasıl çalışıyor?', body: 'Açıklama.' }] },
-          glossary: [],
-          topics: ['Görüntü işleme'],
-        };
-      } else if (request.schema === MODEL_SCHEMA) {
-        data = { summary: 'Görüntüleri bölütleyen açık bir model.', highlights: ['Görsel girdi alıyor.', 'Apache 2.0 lisanslı'] };
-      } else if (request.schema === REPO_SCHEMA) {
-        data = {
-          summary: 'Yerel yapay zekâ ajanları için araç seti.',
-          what: 'Ajanları bilgisayarda çalıştıran bir araç seti.',
-          why: 'Proje, kısa sürede yıldız topladı.',
-          useCases: ['Yerel ajan kurmak.', 'Araç çağrısı denemek', ''],
-          audience: '',
-          caution: '',
-        };
-      } else if (request.schema === KEV_SCHEMA) {
-        data = {
-          name: 'fortinet FortiOS sınır dışı yazma açığı',
-          description: 'Saldırganın bellekte izin verilmeyen bir alana yazmasına yol açan açık.',
-          action: 'Güncellemeyi uygulayın.',
-          explanation: 'Uzaktan kod çalıştırılmasına yol açabilir.',
+          areas: [
+            { area: 'ai', badge: '1 Yeni küçük model.', detail: 'Microsoft Phi-5 modelini yayımladı.' },
+            { area: 'gamedev', badge: 'listede olmayan alan', detail: 'Atılmalı.' },
+          ],
+          topics: [{ name: 'Modeller', summary: 'Küçük modeller ve yerel çalıştırma.' }],
         };
       }
       return { data: data as T, usage: { inputTokens: 1000, outputTokens: 300 } };
@@ -174,129 +156,207 @@ describe('README', () => {
 });
 
 describe('editör çıktısının temizliği', () => {
-  it('arXiv adresinden tam metin adresini çıkarır', () => {
-    assert.equal(arxivHtmlUrl('https://arxiv.org/abs/2511.01234v2'), 'https://arxiv.org/html/2511.01234');
-    assert.equal(arxivHtmlUrl('https://example.com/paper'), null);
-  });
-
   it('markdown işaretlerini ve tırnakları atar, yazımı düzeltir', () => {
     assert.equal(plain('**Başlık:** "yapay zeka" haberi', 100), 'Başlık: "yapay zekâ" haberi');
     assert.equal(paragraphs('# Bir\n\n- iki\nüç', 100), 'Bir\n\niki\n\nüç');
+    assert.equal(plain('Spot [[rce|uzaktan kod]] yürütme', 100), 'Spot uzaktan kod yürütme');
+  });
+
+  it('kavram anahtarlarını sadeleştirir', () => {
+    assert.equal(termKey('Biçimsel Doğrulama'), 'bicimsel-dogrulama');
+    assert.equal(termKey('Lean 4'), 'lean-4');
+    assert.equal(termKey('  KV-Önbelleği! '), 'kv-onbellegi');
+  });
+
+  it('açıklaması olmayan, tekrar eden ve herkesin bildiği işaretleri düz metne çevirir', () => {
+    const terms = { rce: { tag: 'SALDIRI', title: 'RCE', desc: 'Uzaktan kod yürütme.', example: '' }, veri: { tag: 'X', title: 'Veri', desc: 'Veri.', example: '' } };
+    const seen = new Set<string>();
+    const first = cleanMarks('[[RCE|RCE]] açığı ve [[yok|tanımsız]] kavram; [[veri|veri]] sızdı.', terms, seen);
+    assert.equal(first, '[[rce|RCE]] açığı ve tanımsız kavram; veri sızdı.');
+    assert.equal(cleanMarks('Yine [[rce|RCE]], bozuk [[işaret]] ve [[ kalıntı', terms, seen), 'Yine RCE, bozuk işaret ve  kalıntı');
+    assert.equal(stripMarks('[[rce|RCE]] açığı'), 'RCE açığı');
+  });
+
+  it('kavramı ilk geçtiği yerde ekleriyle işaretler', () => {
+    assert.equal(markFirst("Kubernetes'in yeni sürümü Kubernetes", 'k8s', 'Kubernetes').text, "[[k8s|Kubernetes'in]] yeni sürümü Kubernetes");
+    assert.equal(markFirst('ince ayarla eğitildi', 'ince-ayar', 'ince ayar').text, '[[ince-ayar|ince ayarla]] eğitildi');
+    assert.equal(markFirst('[[x|Rust]] ve Rust', 'rust', 'Rust').text, '[[x|Rust]] ve [[rust|Rust]]');
+    assert.equal(markFirst('Trust', 'rust', 'Rust').done, false);
+  });
+
+  it('eski biçimdeki anlatımı yeni biçime aktarır', () => {
+    const content = contentFromStory({
+      tldr: ['a', 'b', 'c'],
+      why: 'Bu gelişme önemli.',
+      simple: { intro: 'Clojure ile yazılmış bir araç.', sections: [{ heading: 'Ne oldu?', body: "Clojure'un yeni sürümü.\n\nİkinci paragraf." }] },
+      technical: { intro: 'Teknik giriş: Clojure JVM üzerinde çalışır.', sections: [{ heading: 'JVM', body: 'JVM ayrıntısı.' }] },
+      glossary: [{ term: 'Clojure', definition: 'Bir Lisp dili.', analogy: 'Lego gibi.', usage: 'Veri işleme.', origin: '' }],
+      basis: 'full',
+    })!;
+    assert.equal(content.simple.overview, '[[clojure|Clojure]] ile yazılmış bir araç.');
+    assert.equal(content.simple.sections[0].heading, '', 'kalıp başlık atılır');
+    assert.deepEqual(content.simple.sections[0].paragraphs, ["Clojure'un yeni sürümü.", 'İkinci paragraf.']);
+    assert.equal(content.technical!.overview, 'Teknik giriş: [[clojure|Clojure]] JVM üzerinde çalışır.');
+    assert.deepEqual(content.terms.clojure, { tag: 'KAVRAM REHBERİ', title: 'Clojure', desc: 'Bir Lisp dili. Lego gibi.', example: 'Veri işleme.' });
+    assert.equal(content.background, 'Bu gelişme önemli.');
   });
 
   it('eksik yanıtı uygulamaz', () => {
     const item = { writer: null, writerVersion: 0 } as unknown as NewsItem;
     const ok = applyNews(item, {
       relevant: true,
+      area: 'ai',
+      subtopic: 'Modeller',
       title: 'Başlık',
       summary: 'Spot',
-      tldr: ['Tek madde yetmez.'],
-      why: 'Neden',
-      simple: { intro: 'Giriş', sections: [{ heading: 'Bölüm', body: 'Metin' }] },
-      glossary: [],
-      category: 'ai',
+      overview: 'Özet',
+      sections: [],
+      background: 'Arka plan',
+      terms: [],
       topics: [],
       importance: 3,
+      imageQuery: '',
     });
     assert.equal(ok, false);
     assert.equal(item.writer, null);
   });
 });
 
+describe('görseller', () => {
+  it('bağlantının türünden bilinen görseli bulur', () => {
+    assert.equal(knownImage('https://github.com/godotengine/godot/pull/1'), 'https://opengraph.githubassets.com/1/godotengine/godot');
+    assert.equal(knownImage('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    assert.equal(knownImage('https://github.com/orgs/x'), null);
+    assert.equal(knownImage('https://example.com/a'), null);
+  });
+
+  it('Wikipedia sayfa görselini seçer, simge ve şeritleri atar', async () => {
+    let asked = '';
+    const fake = (async (url: string) => {
+      asked = url;
+      return {
+        query: {
+          pages: [
+            { title: 'İkinci', index: 2, thumbnail: { source: 'https://upload.wikimedia.org/b.jpg', width: 960, height: 640 } },
+            { title: 'Simge', index: 1, thumbnail: { source: 'https://upload.wikimedia.org/icon.png', width: 120, height: 120 } },
+            { title: 'Üçüncü', index: 3, thumbnail: { source: 'https://upload.wikimedia.org/c.jpg', width: 960, height: 600 } },
+          ],
+        },
+      };
+    }) as never;
+    assert.equal(await wikipediaImage('Godot (game engine)', fake), 'https://upload.wikimedia.org/b.jpg');
+    assert.match(asked, /pilicense=free/);
+    assert.match(asked, /gsrsearch=Godot\+%28game\+engine%29/);
+  });
+});
+
 describe('yapay zekâ editörü', () => {
-  it('haberleri, makaleleri, modelleri, projeleri ve açıkları yazar', async () => {
+  it('haberleri Temel ve Teknik anlatımla, kavram kartlarıyla yazar', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const { client, requests } = fakeEditor();
     const { meta } = await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), llm: client });
 
     const news = await readEnvelope<NewsItem>(out, 'news');
     assert.equal(news.items.length, 6);
-    assert.ok(news.items.every((n) => n.writer === 'ai' && n.writerVersion === NEWS_WRITER_VERSION && n.translated && n.story !== null && n.article !== null));
+    assert.ok(news.items.every((n) => n.writer === 'ai' && n.writerVersion === NEWS_WRITER_VERSION && n.content !== null && n.story === null));
+    assert.ok(news.items.every((n) => danglingMarks(n.content!).length === 0));
     const phi = news.items.find((n) => n.titleOriginal.startsWith('Introducing Phi-5'))!;
     assert.equal(phi.titleTr, 'Türkçe: Introducing Phi-5: a small model that reasons & codes');
+    assert.equal(phi.summaryTr, 'Kısa ve anlaşılır bir spot cümlesi.');
     assert.equal(phi.imageUrl, 'https://cdn.example.com/images/phi-5-cover.jpg');
-    const story = phi.story!;
-    assert.equal(story.basis, 'full');
-    assert.deepEqual(story.tldr, ['Birinci önemli bilgi.', 'İkinci önemli bilgi.', 'Üçüncü önemli bilgi.']);
-    assert.equal(story.simple.intro, 'Giriş paragrafı yapay zekâ ile yazıldı ve Phi-5 modelinden söz ediyor.');
-    assert.equal(story.simple.sections[0].body, 'Birinci paragraf.\n\nİkinci paragraf parametre sayısını anlatıyor.');
-    assert.equal(story.simple.sections[1].heading, 'Lisans ne anlama geliyor?');
-    assert.equal(story.simple.sections[1].body, 'Madde işaretli satır temizlenmeli.');
-    assert.equal(story.technical?.sections[0].heading, 'Mimari ve eğitim verisi');
-    // Metinde geçmeyen, boş ve tekrarlanan kavramlar atılır; teknik yazının yeni kavramı eklenir.
-    assert.deepEqual(story.glossary.map((g) => g.term), ['Phi-5', 'parametre', 'transformer']);
-    assert.equal(story.technical?.sections[0].body, 'Yedi milyar parametreli model.\n\nİkinci teknik paragraf.');
-    assert.equal(story.glossary[1].analogy, 'Bir mikserdeki düğmeler gibi.');
-    // Eski uygulama sürümleri için sade anlatım eski biçimde de yazılır.
-    assert.equal(phi.article!.intro, story.simple.intro);
-    assert.deepEqual(phi.article!.primer[0], { term: 'Phi-5', explanation: 'Microsoft\'un küçük dil modeli.' });
+    assert.equal(phi.area, 'ai');
+    assert.equal(phi.subtopic, 'Modeller');
+    assert.equal(phi.category, 'ai');
+    const c = phi.content!;
+    assert.equal(c.basis, 'full');
+    assert.equal(c.simple.overview, 'Özet paragrafı yapay zekâ ile yazıldı ve [[phi5|Phi-5]] modelinden söz ediyor.');
+    // Kavram modda yalnızca ilk geçtiği yerde işaretlenir; tanımsız anahtar düz metne döner.
+    assert.deepEqual(c.simple.sections[0].paragraphs, ['Birinci paragraf Phi-5 adını yeniden anıyor.', 'İkinci paragraf [[parametre|parametre]] sayısını anlatıyor.']);
+    assert.equal(c.simple.sections[1].heading, '', 'kalıp başlık atılır');
+    assert.deepEqual(c.simple.sections[1].paragraphs, ['Madde işaretli satır temizlenmeli; tanımsız kavram düz metne döner.']);
+    assert.equal(c.simple.sections.length, 2, 'boş bölüm atılır');
+    assert.equal(c.background, "Microsoft küçük modelleri 2023'ten beri geliştiriyor.");
+    // Teknik anlatım kendi modunda kavramları yeniden işaretler; yeni kavram eklenir, tekrar eden atılır.
+    assert.equal(c.technical!.overview, 'Teknik özet [[transformer|transformer]] mimarisini ve [[phi5|Phi-5]] modelini anlatıyor.');
+    assert.deepEqual(c.technical!.sections[0].paragraphs, ['Yedi milyar [[parametre|parametreli]] model.', 'İkinci teknik paragraf.']);
+    assert.deepEqual(Object.keys(c.terms).sort(), ['parametre', 'phi5', 'transformer']);
+    assert.deepEqual(c.terms.phi5, { tag: 'DİL MODELİ', title: 'Phi-5', desc: "Microsoft'un küçük dil modeli.", example: 'Telefonda çalışan asistanlarda kullanılır.' });
+    assert.equal(c.terms.parametre.tag, 'KAVRAM REHBERİ');
+    assert.equal(c.terms.transformer.tag, 'DERİN ÖĞRENME');
     assert.deepEqual(phi.topics, ['Dil modelleri', 'Açık kaynak', 'Phi-5', 'Fazla etiket']);
     assert.equal(phi.importance, 5);
     assert.equal(phi.readingMinutes, 1);
-    assert.equal(phi.category, 'ai');
 
-    // Sayfası okunamayan haber kısa yazılır ve teknik anlatım içermez.
-    const hn = news.items.find((n) => n.sourceId === 'hacker-news')!;
-    assert.equal(hn.story!.basis, 'excerpt');
-    assert.equal(hn.story!.technical, null);
+    // Sayfası okunamayan haber kısa yazılır, teknik anlatım içermez; görseli Wikipedia'dan bulunur.
+    const hn = news.items.find((n) => n.sourceId === 'hacker-news' && !n.url.includes('github.com'))!;
+    assert.equal(hn.content!.basis, 'excerpt');
+    assert.equal(hn.content!.technical, null);
+    assert.equal(hn.imageUrl, 'https://upload.wikimedia.org/phi.jpg');
 
-    // Haber isteği sayfa metnini içerir; sayfası okunamayan haber için kısa yazma talimatı verilir.
-    const phiRequest = requests.find((r) => r.user.includes('Introducing Phi-5'))!;
+    // İstekler: sayfa metni, kısa yazma talimatı, Teknik istekte Temel'in özeti ve kavram anahtarları.
+    const phiRequest = requests.find((r) => r.schema === NEWS_SCHEMA && r.user.includes('Introducing Phi-5'))!;
     assert.match(phiRequest.user, /seven billion parameter/);
-    assert.match(phiRequest.system, /Doğruluk kuralları/);
-    const hnRequest = requests.find((r) => r.user.includes('Hacker News:'))!;
+    assert.match(phiRequest.system, /Kavram işaretleme/);
+    assert.match(phiRequest.system, /Mağaza \(App Store ve Google Play/);
+    const hnRequest = requests.find((r) => r.schema === NEWS_SCHEMA && r.user.includes('Hacker News:'))!;
     assert.match(hnRequest.user, /Haber metnine ulaşılamadı/);
-    // Teknik derinlik ayrı istekte, sade anlatımın başlıklarıyla birlikte istenir.
     const deepRequest = requests.find((r) => r.schema === DEEP_SCHEMA && r.user.includes('seven billion'))!;
-    // Önemli haberde teknik yazı iki yarıda istenir; ikinci yarı birinci yarının başlıklarını bilir.
-    assert.match(deepRequest.user, /BİRİNCİ yarıyı yaz/);
-    const secondHalf = requests.find((r) => r.schema === DEEP_SCHEMA && r.user.includes('İKİNCİ yarıyı') && r.user.includes('seven billion'))!;
-    assert.match(secondHalf.user, /Birinci yarının bölüm başlıkları: "Mimari ve eğitim verisi"/);
-    assert.equal(story.technical?.sections.length, 2);
-    assert.equal(deepRequest.maxTokens, 16_000);
-
-    const papers = await readEnvelope<Paper>(out, 'papers');
-    assert.ok(papers.items.every((p) => p.writer === 'ai' && p.writerVersion === PAPER_WRITER_VERSION && p.article?.sections.length === 1));
-    // Makalenin arXiv tam metni okunur ve teknik inceleme yazılır.
-    assert.equal(papers.items[0].story!.basis, 'full');
-    assert.equal(papers.items[0].story!.technical?.sections.length, 2);
-    assert.match(requests.find((r) => r.schema === PAPER_SCHEMA)!.user, /Makale metni \(/);
-    assert.match(papers.items[0].imageUrl ?? '', /^https:\/\/cdn-thumbnails\.huggingface\.co\//);
-
-    const models = await readEnvelope<AiModel>(out, 'models');
-    assert.equal(models.items[0].summaryTr, 'Görüntüleri bölütleyen açık bir model.');
-    assert.deepEqual(models.items[0].highlights, ['Görsel girdi alıyor', 'Apache 2.0 lisanslı']);
-    assert.equal(models.items[0].cardExcerpt, '');
-
-    const repos = await readEnvelope<Repo>(out, 'repos');
-    assert.ok(repos.items.every((r) => r.writer === 'ai' && r.writerVersion === REPO_WRITER_VERSION && r.imageUrl?.startsWith('https://opengraph.githubassets.com/1/')));
-    assert.ok(repos.items.every((r) => r.descriptionTr === 'Yerel yapay zekâ ajanları için araç seti.'));
-    assert.deepEqual(repos.items[0].story!.useCases, ['Yerel ajan kurmak', 'Araç çağrısı denemek']);
-    const repoRequest = requests.find((r) => r.schema === REPO_SCHEMA)!;
-    assert.match(repoRequest.user, /README:|README okunamadı/);
-    assert.ok(repos.items.some((r) => r.story!.basis === 'readme'));
-
-    const security = await readEnvelope<Vulnerability>(out, 'security');
-    assert.equal(security.items[0].nameTr, 'Fortinet FortiOS sınır dışı yazma açığı');
-    assert.equal(security.items[0].explanationTr, 'Uzaktan kod çalıştırılmasına yol açabilir.');
+    assert.match(deepRequest.user, /phi5 = Phi-5; parametre = Parametre/);
+    assert.match(deepRequest.user, /Temel anlatımın bölüm başlıkları: "Küçük model nasıl akıl yürütüyor\?"/);
+    assert.match(deepRequest.user, /toplam 900-1\.500 kelime/, 'önemli haberde teknik yazı daha uzun istenir');
+    // Kısa kalan yanıt bir kez daha istenir.
+    assert.ok(requests.some((r) => r.schema === NEWS_SCHEMA && /Önceki denemende Temel anlatım \d+ kelimeydi/.test(r.user)));
 
     assert.equal(meta.editor.model, 'test/editor');
+    assert.equal(meta.editor.written, 6);
     assert.equal(meta.editor.pending, 0);
-    // Haber ve makalelerde iki istek (sade + teknik), diğerlerinde bir istek yapılır.
-    // (Çok kısa kalan yanıt bir kez daha istenir; sahte editörün yanıtları kısa olduğu için tekrarlar sayılmaz.)
-    const retry = (r: LlmRequest) => r.user.includes('Önceki denemende');
-    const jobs = requests.filter((r) => r.schema !== DEEP_SCHEMA && !retry(r)).length;
-    const again1 = requests.find((r) => retry(r) && r.schema === DEEP_SCHEMA)!;
-    assert.match(again1.user, /en az \d\.\d{3} kelime/);
-    assert.equal(meta.editor.written, jobs);
     assert.equal(meta.editor.inputTokens, requests.length * 1000);
-    assert.equal(meta.translator.model, null);
 
-    // İkinci çalışmada yazılmış kayıtlar tekrar yazılmaz.
+    // İlk çalışmada yazılmış haber yokken haftalık özet haber başlıklarından kurulur.
+    const weekly1: Weekly = JSON.parse(await readFile(join(out, 'v1', 'weekly.json'), 'utf8'));
+    assert.equal(weekly1.writer, 'auto');
+
+    // İkinci çalışmada yazılmış haberler tekrar yazılmaz; haftalık özet yapay zekâyla yazılır.
     const second = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const again = fakeEditor();
     await runPipeline({ outDir: second, previousDir: out, now: new Date(NOW.getTime() + 3_600_000), fetchers: fetchers(), llm: again.client });
-    assert.equal(again.requests.length, 0);
+    assert.deepEqual(again.requests.map((r) => r.schema), [WEEKLY_SCHEMA]);
+    assert.match(again.requests[0].user, /## ai \(Yapay Zekâ\) — 6 haber/);
+    const weekly: Weekly = JSON.parse(await readFile(join(second, 'v1', 'weekly.json'), 'utf8'));
+    assert.equal(weekly.writer, 'ai');
+    assert.deepEqual(weekly.areas.ai, { badge: '1 yeni küçük model', detail: 'Microsoft Phi-5 modelini yayımladı.' });
+    assert.equal(weekly.areas.gamedev, undefined);
+    assert.deepEqual(weekly.topics, { Modeller: 'Küçük modeller ve yerel çalıştırma' });
+
+    // Üçüncü çalışmada (özet yeni) hiç istek yapılmaz.
+    const third = fakeEditor();
+    await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: second, now: new Date(NOW.getTime() + 7_200_000), fetchers: fetchers(), llm: third.client });
+    assert.equal(third.requests.length, 0);
+  });
+
+  it('Türkçe harfleri olmadan yazılan yanıtı bir kez daha ister', async () => {
+    const { client, requests } = fakeEditor();
+    const ascii = 'Bu metin turkce harfler olmadan yazildi ve guvenlik acigini anlatiyor. '.repeat(12);
+    let first = true;
+    const wrapped: LlmClient = {
+      model: client.model,
+      async complete<T>(request: LlmRequest) {
+        const res = await client.complete<T>(request);
+        if (request.schema === NEWS_SCHEMA && first && request.user.includes('Introducing Phi-5')) {
+          first = false;
+          const data = { ...(res.data as Record<string, unknown>), overview: ascii, title: 'Kucuk model', sections: [{ heading: 'Baslik', paragraphs: [ascii] }] };
+          return { ...res, data: data as T };
+        }
+        return res;
+      },
+    };
+    const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
+    await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), llm: wrapped, aiConcurrency: 1 });
+    const retry = requests.find((r) => r.user.includes('Türkçe harfler (ç, ğ, ı, İ, ö, ş, ü) olmadan yazdın'));
+    assert.ok(retry, 'Türkçe harf uyarısıyla yeniden istenmeli');
+    const news = await readEnvelope<NewsItem>(out, 'news');
+    const phi = news.items.find((n) => n.titleOriginal.startsWith('Introducing Phi-5'))!;
+    assert.match(phi.content!.simple.overview, /Özet paragrafı/);
   });
 
   it('teknolojiyle ilgisiz haberi gizler ve bir daha yazmaz', async () => {
@@ -307,6 +367,7 @@ describe('yapay zekâ editörü', () => {
     const hidden = news.items.filter((n) => n.hidden);
     assert.equal(hidden.length, 1);
     assert.equal(hidden[0].writer, 'ai');
+    assert.equal(hidden[0].content, null);
 
     const again = fakeEditor();
     await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: out, now: NOW, fetchers: fetchers(), llm: again.client });
@@ -335,44 +396,75 @@ describe('yapay zekâ editörü', () => {
       llm: fatal.client,
       aiConcurrency: 1,
     });
-    // İlk haberin sade anlatımı yazıldı ama teknik yazısı ölümcül hataya takıldı: haber sonraki çalışmada yeniden yazılır.
+    // İlk haberin Temel anlatımı yazıldı ama Teknik anlatımı ölümcül hataya takıldı: haber sonraki çalışmada yeniden yazılır.
     assert.equal(result.meta.editor.written, 0);
-    assert.match(result.meta.editor.note ?? '', /bakiye/);
+    assert.match(result.meta.editor.note ?? '', /kota/);
     assert.equal(fatal.requests.length, 2, 'ölümcül hatadan sonra yeni istek gönderilmemeli');
+    const first = result.state.news.find((n) => n.writer === 'ai')!;
+    assert.equal(first.writerVersion, NEWS_WRITER_VERSION - 1);
+    assert.ok(first.content !== null);
   });
 
   it('önceki sürümün kayıtlarını yeni alanlarla tamamlar', async () => {
     const previous = await mkdtemp(join(tmpdir(), 'tp-old-'));
     await mkdir(join(previous, 'v1'), { recursive: true });
-    const oldNews = {
-      id: 'abc',
+    const base = {
       url: 'https://example.com/a',
       sourceId: 'github-blog',
       sourceName: 'GitHub Blog',
       sourceKind: 'official',
       publishedAt: '2026-11-25T10:00:00.000Z',
       firstSeenAt: '2026-11-25T10:00:00.000Z',
-      titleOriginal: 'Old record',
       excerptOriginal: '',
-      titleTr: 'Eski kayıt',
       summaryTr: null,
-      category: 'software',
       tags: [],
       translated: true,
       points: null,
       comments: null,
       discussionUrl: null,
     };
-    await writeFile(join(previous, 'v1', 'news.json'), JSON.stringify({ schemaVersion: 1, generatedAt: NOW.toISOString(), items: [oldNews] }));
+    const oldNews = { ...base, id: 'abc', titleOriginal: 'Old record', titleTr: 'Eski kayıt', category: 'software' };
+    const v3 = {
+      ...base,
+      id: 'def',
+      url: 'https://example.com/b',
+      titleOriginal: 'Kubernetes 1.35 released',
+      titleTr: 'Kubernetes 1.35 yayımlandı',
+      category: 'industry',
+      writer: 'ai',
+      writerVersion: 3,
+      story: {
+        tldr: ['a', 'b', 'c'],
+        why: 'Konteynerler yaygınlaştı.',
+        simple: { intro: 'Kubernetes yeni sürümünü yayımladı.', sections: [{ heading: 'Yenilikler', body: 'Kubernetes ve kubelet değişti.' }] },
+        technical: null,
+        glossary: [{ term: 'kubelet', definition: 'Düğüm ajanı.', analogy: '', usage: 'Podları çalıştırır.', origin: '' }],
+        basis: 'full',
+      },
+      article: { intro: 'x', primer: [], sections: [{ heading: 'h', body: 'b' }] },
+    };
+    const gone = { ...base, id: 'ghi', url: 'https://example.com/c', sourceId: 'nasa', sourceName: 'NASA', titleOriginal: 'Moon', titleTr: 'Ay', category: 'science' };
+    await writeFile(join(previous, 'v1', 'news.json'), JSON.stringify({ schemaVersion: 1, generatedAt: NOW.toISOString(), items: [oldNews, v3, gone] }));
     const out = await mkdtemp(join(tmpdir(), 'tp-new-'));
     const none: Fetchers = { ...fetchers(), feed: async () => [], hackerNews: async () => [] };
     await runPipeline({ outDir: out, previousDir: previous, now: NOW, fetchers: none });
     const news = await readEnvelope<NewsItem>(out, 'news');
-    assert.equal(news.items.length, 1);
-    assert.equal(news.items[0].category, 'dev');
-    assert.equal(news.items[0].writer, 'mt');
-    assert.equal(news.items[0].hidden, false);
-    assert.deepEqual(news.items[0].topics, []);
+    assert.deepEqual(news.items.map((n) => n.id).sort(), ['abc', 'def'], 'kaldırılan kaynağın haberi yayımlanmaz');
+    const old = news.items.find((n) => n.id === 'abc')!;
+    assert.equal(old.category, 'dev');
+    assert.equal(old.area, 'software');
+    assert.equal(old.subtopic, null);
+    assert.equal(old.writer, 'mt');
+    assert.equal(old.content, null);
+    assert.equal(old.hidden, false);
+    const converted = news.items.find((n) => n.id === 'def')!;
+    assert.equal(converted.area, 'cloud');
+    assert.equal(converted.subtopic, 'Docker & K8s');
+    assert.equal(converted.category, 'cloud');
+    assert.equal(converted.article, null);
+    assert.equal(converted.content!.simple.sections[0].paragraphs[0], 'Kubernetes ve [[kubelet|kubelet]] değişti.');
+    assert.equal(converted.content!.background, 'Konteynerler yaygınlaştı.');
+    assert.equal(converted.writerVersion, 3, 'yeni editör yeniden yazacak');
   });
 });
 
@@ -386,7 +478,8 @@ describe('Claude API istemcisi', () => {
     }) as unknown as typeof fetch;
     return { impl, calls };
   }
-  const request: LlmRequest = { system: 'Talimat', user: 'Girdi', schema: REPO_SCHEMA, maxTokens: 500 };
+  const SCHEMA = { type: 'object', additionalProperties: false, properties: { description: { type: 'string' } }, required: ['description'] };
+  const request: LlmRequest = { system: 'Talimat', user: 'Girdi', schema: SCHEMA, maxTokens: 500 };
   const success = {
     content: [{ type: 'text', text: '{"description":"Açıklama"}' }],
     stop_reason: 'end_turn',
@@ -408,7 +501,7 @@ describe('Claude API istemcisi', () => {
     assert.deepEqual(body.thinking, { type: 'disabled' });
     assert.equal(body.output_config.effort, 'low');
     assert.equal(body.output_config.format.type, 'json_schema');
-    assert.deepEqual(body.output_config.format.schema, REPO_SCHEMA);
+    assert.deepEqual(body.output_config.format.schema, SCHEMA);
     assert.deepEqual(body.system[0].cache_control, { type: 'ephemeral' });
   });
 

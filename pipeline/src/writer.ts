@@ -1,172 +1,132 @@
 import { fetchArticle, type ArticlePage } from './article.ts';
-import { CATEGORY_IDS, CATEGORY_INFO } from './categories.ts';
-import { classify } from './classify.ts';
+import { AREA_IDS, AREA_INFO, areaOfSubtopic, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
+import {
+  lacksTurkishLetters,
+  cleanLine,
+  cleanSections,
+  cleanTerm,
+  finalizeContent,
+  markedKeys,
+  modeText,
+  readingMinutes,
+  splitParagraphs,
+  stripMarks,
+  wordCount,
+} from './content.ts';
+import { knownImage } from './images.ts';
 import { LlmFatalError, type LlmClient, type LlmUsage } from './llm.ts';
 import { findSource } from './sources/feeds.ts';
-import { polishTurkish } from './translate.ts';
-import type { AiModel, Article, Category, GlossaryEntry, NewsItem, Paper, Repo, RepoStory, State, Story, StoryVersion, Vulnerability } from './types.ts';
-import { NEWS_WRITER_VERSION, PAPER_WRITER_VERSION, REPO_WRITER_VERSION } from './types.ts';
+import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
+import { NEWS_WRITER_VERSION } from './types.ts';
 import { errorMessage, log, mapLimit, truncate } from './util.ts';
 
 /**
- * Yapay zekâ editörü. Her kayıt için kaynağı okuyup TechPulse okuruna özgün, doğru ve akıcı bir
- * Türkçe metin yazar. Kaynak metin yalnızca girdi olarak kullanılır; yayımlanan metin modelin
- * kendi cümleleridir ve her zaman kaynağa bağlantı verilir.
+ * Yapay zekâ editörü. Her haber için kaynağı okuyup TechPulse okuruna özgün, doğru ve akıcı bir Türkçe
+ * metin yazar. Uygulamada her haber iki modda okunur: Temel (konuya yabancı okur için) ve Teknik
+ * (yazılımcı ve mühendisler için). İki mod da "Özet" paragrafıyla başlar, ardından haberin ayrıntıları
+ * gelir. Kaynak metin yalnızca girdi olarak kullanılır; yayımlanan metin modelin kendi cümleleridir ve her
+ * zaman kaynağa bağlantı verilir.
  */
 
 // ---------------------------------------------------------------------------------------------
 // Talimatlar
 
+const PERSONA = `Sen TechPulse'un baş editörüsün: bilgisayar mühendisliği mezunu, yıllardır teknoloji dergilerinde yazılar ve hakemli makaleler yayımlamış, kendi teknik blogunu yürüten kıdemli bir mühendis-yazarsın. TechPulse'u yazılımcılar, mühendisler, araştırmacılar ve teknolojiye meraklı okurlar kullanıyor. Okur konuyu kaynağa gitmeden, yalnızca senin yazından eksiksiz ve doğru öğrenmeli; yazıyı bitirdiğinde "havada kalan" bir soru kalmamalı. Yazın dolu ama akıcı olmalı: gereksiz uzatma, tekrar ve dolgu cümlesi okuru sıkar.`;
+
 const STYLE_RULES = `## Doğruluk kuralları (en önemli)
-- Habere ya da makaleye ait her olgu (rakam, tarih, isim, sürüm, fiyat, alıntı, kimin ne yaptığı veya söylediği) yalnızca verilen kaynak metinden gelir. Kaynakta olmayan olgu uydurma.
-- Konuyu anlatmak için mühendislik bilgini kullan: kavramların ne olduğu, bir teknolojinin nasıl çalıştığı, tarihsel arka plan, bilinen alternatifler, yaygın kabul gören uygulamalar. Bunu yalnızca ders kitabı düzeyinde ve emin olduğun bilgiler için yap. Genel bilgiyi habere ait yeni bir olgu gibi sunma; "bu tür sistemlerde genellikle", "klasik yaklaşımda" gibi ifadelerle ayır.
+- Habere ait her olgu (rakam, tarih, isim, sürüm, fiyat, alıntı, kimin ne yaptığı veya söylediği) yalnızca verilen kaynak metinden gelir. Kaynakta olmayan olgu uydurma.
+- Konuyu anlatmak için mühendislik bilgini kullan: kavramların ne olduğu, bir teknolojinin nasıl çalıştığı, tarihsel arka plan, bilinen alternatifler. Bunu yalnızca ders kitabı düzeyinde ve emin olduğun bilgiler için yap; genel bilgiyi habere ait yeni bir olgu gibi sunma ("bu tür sistemlerde genellikle", "klasik yaklaşımda" gibi ifadelerle ayır).
 - Kaynakta adı geçen ama tanımadığın yeni bir ürün, model, şirket ya da kişi hakkında kaynakta yazmayan ayrıntı verme.
-- Yorumu olgudan ayır: çıkarım yaparken bunun bir değerlendirme olduğunu belli et ("bu, ... anlamına gelebilir"). Kaynakta dayanağı olmayan kesin öngörüde bulunma.
-- İddiaları sahibine dayandır ("Microsoft'a göre", "araştırmacıların ölçümlerine göre"). "Kaynağa göre" ya da "kaynak metne göre" deme; bilgiyi sahibine (şirket, kurum, yayın, kişi) bağla.
-- Uzunluğu tekrarla ya da içi boş genel cümlelerle doldurma. Her paragraf okura yeni bir bilgi, açıklama, örnek ya da değerlendirme vermeli.
+- Yorumu olgudan ayır: çıkarım yaparken bunun bir değerlendirme olduğunu belli et. Dayanağı olmayan kesin öngörüde bulunma.
+- İddiaları sahibine dayandır ("Microsoft'a göre", "araştırmacıların ölçümlerine göre"). "Kaynağa göre" deme; bilgiyi sahibine (şirket, kurum, yayın, kişi) bağla.
+- Her paragraf okura yeni bir bilgi, açıklama, örnek ya da değerlendirme vermeli. Aynı bilgiyi farklı sözlerle tekrar etme.
 
 ## Dil ve üslup
 - Doğal, akıcı ve doğru bir Türkçeyle yaz; TDK yazım kurallarına uy. Çeviri kokan cümle yapılarından, gereksiz edilgen yapılardan ve uzun tamlama zincirlerinden kaçın.
-- Ton: saygın bir teknoloji dergisinin yazısı. Ciddi, açık, örneklerle anlatan. Blog samimiyeti, birinci tekil şahıs ("ben", "bence"), okura seslenme ("arkadaşlar", "hadi bakalım") ve reklam dili yok.
-- Kaynağı cümle cümle çevirme ve kaynağın paragraf sırasını kopyalama. Konuyu anla, kendi kurgunla ve kendi cümlelerinle anlat. Doğrudan alıntı gerekiyorsa en fazla bir kısa alıntı kullan.
-- Her teknik terimi, kısaltmayı ve İngilizce kalan kavramı ilk geçtiği cümlede açıkla (ör. "RAG, yani modelin yanıt vermeden önce dış belgelerden bilgi getirmesi"). Soyut anlatımı somut bir örnekle ya da günlük hayattan bir benzetmeyle destekle.
-- Özel adları çevirme: şirket, ürün, model, programlama dili, kütüphane, işletim sistemi ve CVE adları aynen kalır (ör. Rust, Go, llama.cpp, Windows 11, GPT-5, CVE-2026-1234).
-- Yerleşmiş Türkçe karşılığı olan terimleri Türkçe kullan: vulnerability → güvenlik açığı, exploit → istismar etmek, data breach → veri ihlali, ransomware → fidye yazılımı, open source → açık kaynak, release → sürüm, inference → çıkarım, fine-tuning → ince ayar, benchmark → kıyaslama testi, wire fraud → elektronik dolandırıcılık, indictment → iddianame. Yerleşmemiş terimlerde İngilizcesini koru ve açıkla; kelimesi kelimesine çeviri uydurma.
-- "Yapay zekâ" yaz. Yüzdeleri "%40", ondalıkları "1,5", büyük sayıları "2,3 milyar dolar" biçiminde, tarihleri "25 Kasım" biçiminde yaz.
-- Markdown, madde işareti, emoji, yıldız veya diyez kullanma; düz metin yaz. Paragrafları boş satırla ayır.
-- Abartıdan, tık tuzağından, ünlemden ve soru biçimindeki başlıklardan kaçın; ilgiyi olgularla uyandır.
+- Ton: saygın bir teknoloji dergisinin yazısı. Ciddi, açık, örneklerle anlatan. Birinci tekil şahıs, okura seslenme ve reklam dili yok.
+- Kaynağı cümle cümle çevirme, kaynağın paragraf sırasını kopyalama. Konuyu anla, kendi kurgunla anlat. Doğrudan alıntı gerekiyorsa en fazla bir kısa alıntı kullan.
+- Özel adları çevirme: şirket, ürün, model, programlama dili, kütüphane, işletim sistemi ve CVE adları aynen kalır (ör. Rust, llama.cpp, Windows 11, GPT-5, CVE-2026-1234).
+- Yerleşmiş Türkçe karşılığı olan terimleri Türkçe kullan: vulnerability → güvenlik açığı, exploit → istismar etmek, data breach → veri ihlali, ransomware → fidye yazılımı, open source → açık kaynak, release → sürüm, inference → çıkarım, fine-tuning → ince ayar, benchmark → kıyaslama testi. Yerleşmemiş terimlerde İngilizcesini koru.
+- Türkçe harfleri (ç, ğ, ı, İ, ö, ş, ü) her zaman doğru kullan; metni asla bu harfler olmadan ("guvenlik", "sifreleme" gibi) yazma.
+- "Yapay zekâ" yaz. Yüzdeleri "%40", ondalıkları "1,5", büyük sayıları "2,3 milyar dolar", tarihleri "25 Kasım" biçiminde yaz.
+- Markdown, madde işareti, emoji, yıldız veya diyez kullanma; düz metin yaz. Abartı, tık tuzağı, ünlem ve soru biçiminde başlık yok.
 
 ## Bölüm başlıkları
-İçeriğe özgü, okura o bölümde ne öğreneceğini söyleyen kısa başlıklar yaz (en fazla 70 karakter). "Ne oldu?", "Neden önemli?", "Bu neden önemli?", "Arka plan", "Detaylar", "Sonuç", "Özet", "Giriş", "Kimler etkileniyor?", "Teknik ayrıntılar", "Bundan sonra ne olacak?" gibi her yazıya uyan kalıp başlıkları KULLANMA.
+Uygulama "Özet" başlığını kendisi koyar; sen "Özet:", "Sade Özet:" ya da "Teknik Analiz:" gibi etiketler yazma. Ayrıntı bölümlerine içeriğe özgü, okura o bölümde ne öğreneceğini söyleyen kısa başlıklar yaz (en fazla 70 karakter). "Ne oldu?", "Neden önemli?", "Arka plan", "Detaylar", "Sonuç", "Giriş", "Kimler etkileniyor?", "Teknik ayrıntılar" gibi her yazıya uyan kalıp başlıkları KULLANMA.
   Kalıp (yasak): "Ne oldu?"   Özgün: "Saldırganlar kaynak koduna nasıl ulaştı?"
   Kalıp (yasak): "Teknik ayrıntılar"   Özgün: "Parola özetleri neden hâlâ risk altında?"`;
 
-const PERSONA = `Sen TechPulse'un baş editörüsün: bilgisayar mühendisliği mezunu, yıllardır teknoloji dergilerinde yazılar ve hakemli makaleler yayımlamış, kendi teknik blogunu yürüten kıdemli bir mühendis-yazarsın. TechPulse'u yazılımcılar, mühendisler, araştırmacılar ve teknolojiye meraklı okurlar kullanıyor. Okur konuyu kaynağa gitmeden, yalnızca senin yazından eksiksiz öğrenmeli; yazıyı bitirdiğinde "havada kalan" hiçbir soru kalmamalı.`;
+const MARKUP_RULES = `## Kavram işaretleme (çok önemli)
+Uygulamada okur işaretli bir kavrama dokununca açıklama kartı açılır. İşaretleyeceğin kavramları özenle seç: okurun gerçekten takılacağı ve haberi anlamak için bilmesi gereken kavramlar.
+- Biçim: [[anahtar|metindeki hâli]]. "anahtar" küçük harfli, Türkçe karakter ve boşluk içermeyen kısa bir kimliktir (ör. lean4, bicimsel-dogrulama, sifir-gun-acigi, cvss, kv-onbellegi). "metindeki hâli" kavramın o cümlede geçtiği biçimdir ve ekleriyle birlikte olabilir (ör. [[kubernetes|Kubernetes'in]], [[ince-ayar|ince ayarla]]). İşaretler kaldırıldığında cümle kusursuz okunmalı.
+- Neyi işaretle: HABERE ÖZGÜ ve teknolojiye uzak bir okurun büyük olasılıkla bilmediği kavramlar: teknoloji, protokol, standart, mimari, algoritma, yöntem, saldırı tekniği, araç, kütüphane, dosya biçimi, ölçüt adları ve kısaltmalar (ör. RCE, CVSS, KV önbelleği, eBPF, WebGPU, sıfır gün açığı, teorem ispatlayıcı).
+- Neyi işaretleme: herkesin bildiği kelimeler (yapay zekâ, internet, uygulama, yazılım, veri, şirket, kullanıcı, telefon, bulut, model, güncelleme, sunucu), kişi, ülke ve şehir adları, haberin konusu olan şirketin adı (ürün ya da teknoloji değilse), cümlede zaten açıkladığın gündelik ifadeler.
+- Her kavramı bu metinde yalnızca İLK geçtiği yerde işaretle. Bir paragrafta en fazla 3 işaret. title, summary, background ve terms alanlarında işaret kullanma.
+- terms listesinde metinde işaretlediğin HER anahtar için bir kayıt olmalı (anahtarlar birebir aynı):
+  - key: metindeki anahtar.
+  - tag: kavramın ait olduğu alt alan, BÜYÜK HARFLE, 1-3 kelime (ör. KRİPTOGRAFİ, BİÇİMSEL MANTIK, DERLEYİCİ, AĞ PROTOKOLÜ, BELLEK YÖNETİMİ, MAKİNE ÖĞRENMESİ, SALDIRI TEKNİĞİ, VERİ TABANI).
+  - title: kavramın doğru ve tam adı; kısaltmaysa açılımıyla (ör. "RCE (Uzaktan Kod Yürütme)", "Lean 4 Teorem İspatlayıcı").
+  - desc: 2-3 cümle: kavram nedir, nasıl çalışır ve bu haberdeki rolü ne? Doğru, sade ve somut ol; kavramı kendisiyle tanımlama.
+  - example: "Pratikte Ne İşe Yarar?" sorusunun cevabı: 1-2 cümlelik somut bir kullanım örneği (ör. "Örneğin bir banka, kripto algoritmasının hiçbir girdide hata vermeyeceğini kanıtlamak için kullanır.").`;
 
-const GLOSSARY_RULES = `Metinde geçen ve teknolojiye uzak bir okurun bilmeyeceği kavramlar. Öncelik: (1) ürün, teknoloji, programlama dili, kütüphane, protokol, standart veya kurum adları (ör. Clojure, Kubernetes, CISA, Hugging Face); (2) teknik terim ve kısaltmalar (ör. sıfır gün açığı, RCE, ince ayar, token); (3) İngilizce kalan terimler. "Yazılım", "internet", "uygulama", "şirket", "veri", "yapay zekâ" gibi herkesin bildiği kelimeleri SEÇME. Her kavram için:
-  - term: Kavramın metinde AYNEN geçtiği biçim, ek almadan (metinde "Clojure'un" geçiyorsa "Clojure").
-  - definition: Nedir? 1-2 sade cümle.
-  - analogy: Günlük hayattan bir benzetme, 1 cümle. Benzetme zorlama olacaksa boş metin.
-  - usage: Nerede, ne için kullanılır? 1 cümle; gereksizse boş metin.
-  - origin: Kim geliştirdi, ne zaman ortaya çıktı? Yalnızca yaygın bilinen ve emin olduğun bir bilgiyse 1 cümle; değilse boş metin.`;
-
-const CATEGORY_LIST = CATEGORY_INFO.map((c) => `  - ${c.id}: ${c.label}. ${c.scope}`).join('\n');
+const AREA_LIST = AREA_INFO.map(
+  (a) => `- ${a.id} (${a.label}): ${a.scope}\n  Alt başlıklar: ${a.subtopics.map((s) => `${s.name} (${s.desc})`).join('; ')}`,
+).join('\n');
 
 export const NEWS_SYSTEM = `${PERSONA}
 
-Bu istekte bir haberin "sade anlatım" yazısını hazırlıyorsun: konuya yabancı ama meraklı bir okurun olayı baştan sona anlayacağı, eksiksiz bir haber-açıklama yazısı. Teknik derinlik yazısı ayrı bir istekte yazılacak; burada amaç okurun olayın tamamını kavraması.
+TechPulse uygulamasında her haber iki modda okunur: Temel ve Teknik. Bu istekte haberin TEMEL anlatımını ve künye bilgilerini hazırlıyorsun; Teknik anlatım ayrı bir istekte yazılacak.
+
+Temel anlatımın amacı: konuya yabancı ama meraklı bir okur haberi baştan sona, eksiksiz ve doğru anlasın. Sade ve somut yaz, kaçınılmaz teknik terimleri işaretle (kartında açıklanır) ya da cümle içinde kısaca açıkla. Hiçbir önemli olguyu atlama ama gereksiz uzatma: okur sıkılmadan, merakla okumalı.
 
 ${STYLE_RULES}
 
-## Tekrar yasağı
-tldr, why ve simple aynı cümleleri tekrar etmez. Giriş (intro) bölümlerin ilk cümlesini tekrar etmez. Bölümler tldr'deki bilgiyi aynı sözlerle yeniden söylemez.
+${MARKUP_RULES}
+- Bu metinde (overview ve sections) 4-8 kavram işaretle.
 
 ## Alanlar
-- relevant: Haber teknoloji, yazılım, bilim, internet, dijital ürünler veya teknoloji şirketleriyle ilgiliyse true. İndirim, kampanya ve alışveriş önerisi; dizi, film veya oyun eleştirisi; spor; teknolojiyle ilgisi olmayan siyaset ve magazin ise false. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
-- title: En fazla 90 karakterlik Türkçe başlık. Haberin özünü söylesin; doğru ve dikkat çekici olsun ama yanıltıcı olmasın. Soru biçiminde olmasın. Gerekmedikçe iki nokta üst üste kullanma.
-- summary: Kartlarda görünen spot; tek cümle, en fazla 200 karakter. Başlığı tekrar etmesin.
-- tldr: "30 saniyede" kutusu. Tam 3 madde; her biri en fazla 180 karakterlik tek cümle. Okur yalnızca bunları okusa bile olayın ne olduğunu, kimi etkilediğini ve sonucunu öğrenmeli. Somut ol: kim, ne, ne zaman, ne kadar.
-- why: "Bu gelişme neden önemli?" kutusu. 2-4 cümle: olayın sektöre, kullanıcılara ya da geliştiricilere etkisi ve büyük resimdeki yeri.
-- simple: Sade anlatım. Okur yazının sonunda şu soruların hepsini cevaplayabilmeli: Ne oldu, kim yaptı, ne zaman? Konu olan teknoloji ya da ürün nedir ve günlük dille nasıl çalışır? Bu gelişmeden önce durum neydi? Önemli ayrıntılar ve rakamlar neler? Kim nasıl etkileniyor, tepkiler neler? Sırada ne var, okur ne yapmalı? Kaynaktaki önemli olguların hiçbirini atlama.
-  - intro: 3-5 cümlelik giriş paragrafı; olayın özünü ve okur için anlamını söyler.
-  - sections: 6-7 bölüm; her bölüm 3 paragraf, her paragraf 4-6 cümle. Uzunluk hedefi istekte verilir; hedefin altında kalma. Yalnızca kısa açıklama verildiyse bilinen olguları aktar, konu olan teknolojiyi genel bilginle açıkla, habere ait yeni olgu ekleme.
-- glossary: 3-6 kavram. ${GLOSSARY_RULES}
-- category: Haberin ana konusu; şu kimliklerden biri:
-${CATEGORY_LIST}
-- topics: 2-4 kısa konu etiketi (1-3 kelime, ilk harfi büyük; ör. "Büyük dil modelleri", "Fidye yazılımı", "Windows", "Kuantum bilgisayar").
-- importance: 1-5 arası önem puanı. 5: sektörü etkileyen büyük gelişme (önemli bir model ya da ürün lansmanı, yaygın kullanılan bir yazılımda aktif istismar edilen kritik açık, büyük şirket hamlesi). 4: geniş kitleyi ilgilendiren önemli haber. 3: ilgi çekici standart haber. 2: dar bir kitleyi ilgilendiren duyuru. 1: çok niş içerik, tanıtım veya kişisel not.`;
+- relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay araştırması, biyoloji, sağlık, enerji; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi, film ya da oyun eleştirisi; spor; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
+- area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zekâ modelinin güvenlik açığı "security", bir oyun motorunun yapay zekâ özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci "embedded" alanına girer.
+- subtopic: Seçtiğin alanın alt başlıklarından en uygunu (adı birebir yaz).
+- title: En fazla 90 karakterlik Türkçe başlık. Haberin özünü söylesin; doğru ve dikkat çekici olsun ama yanıltıcı olmasın. Soru biçiminde olmasın.
+- summary: Kartta başlığın altında görünen spot; 1-2 cümle, en fazla 200 karakter. Başlığı tekrar etmesin, okuru habere çeksin.
+- overview: Uygulamada "Özet" başlığının altında görünen paragraf. 3-5 cümle: ne oldu, kim yaptı, ne zaman ve okur için ne anlama geliyor. Yalnızca bunu okuyan bile haberin özünü öğrenmeli.
+- sections: Haberin ayrıntıları. Okur, habere uyan şu soruların hepsine cevap bulmalı: Tam olarak ne oldu, nasıl gelişti? Konu olan teknoloji ya da ürün nedir, günlük dille nasıl çalışır? Önemli rakamlar ve ayrıntılar neler? Kim nasıl etkileniyor, tepkiler neler? Sırada ne var, okur ne yapmalı? Her bölüm içeriğe özgü bir başlık (heading) ve 1-3 paragraf (paragraphs) içerir; her paragraf 3-5 cümle. Bölüm sayısı ve uzunluk hedefi istekte verilir.
+- background: "Olayın Arka Planı" kutusu. 2-3 cümle: Bu noktaya nasıl gelindi? Olayın öncesi, tarihçesi ya da bağlamı. overview'u tekrar etme.
+- terms: İşaretlediğin kavramların kartları (kurallar yukarıda).
+- topics: 2-4 kısa konu etiketi (1-3 kelime, ilk harfi büyük; ör. "Büyük dil modelleri", "Fidye yazılımı", "Kubernetes").
+- importance: 1-5 arası önem puanı. 5: sektörü etkileyen büyük gelişme (önemli bir model ya da ürün lansmanı, yaygın kullanılan bir yazılımda aktif istismar edilen kritik açık). 4: geniş kitleyi ilgilendiren önemli haber. 3: ilgi çekici standart haber. 2: dar bir kitleyi ilgilendiren duyuru. 1: çok niş içerik ya da tanıtım.
+- imageQuery: Haberin ana öznesinin İngilizce Wikipedia başlığı (1-4 kelime); haber kartına ilgili bir görsel aranacak (ör. "Kubernetes", "Raspberry Pi", "Foxconn", "Godot (game engine)", "WireGuard"). Belirli bir ürün, kurum ya da teknoloji yoksa konuyu anlatan genel bir İngilizce terim (ör. "Ransomware", "Data center").
 
-export const NEWS_DEEP_SYSTEM = `${PERSONA}
+## Alanlar ve alt başlıkları
+${AREA_LIST}`;
 
-Bu istekte bir haberin "teknik derinlik" yazısını hazırlıyorsun: konuyu bilen yazılımcı, mühendis ve araştırmacılar için, saygın bir mühendislik dergisinde yayımlanacak uzun bir inceleme yazısı. Okur yazıyı bitirdiğinde konuyu bir meslektaşına ayrıntısıyla anlatabilecek kadar kavramalı. Sade anlatım ayrıca yazıldı ve olayı günlük dille anlattı; sen olayın hikâyesini baştan anlatma, konuyu bir mühendisin gözünden incele. Bölüm başlıkların teknik odaklı ve sade anlatımdakilerden farklı olsun (ör. "Kurulum sihirbazındaki durum denetimi nasıl atlanıyor?", "Soket tabanlı yakalama neden servis çalışanından daha az kırılgan?").
+export const DEEP_SYSTEM = `${PERSONA}
 
-${STYLE_RULES}
+TechPulse uygulamasında her haber iki modda okunur: Temel ve Teknik. Bu istekte haberin TEKNİK anlatımını hazırlıyorsun: konuyu bilen yazılımcı, mühendis ve araştırmacılar için, saygın bir mühendislik dergisinde yayımlanacak nitelikte bir inceleme. Temel anlatım ayrıca yazıldı (özeti ve bölüm başlıkları istekte); olayın hikâyesini baştan anlatma, konuyu bir mühendisin gözünden incele. Okur yazıyı bitirdiğinde konuyu bir meslektaşına ayrıntısıyla anlatabilmeli; yine de dolgu ve tekrar yok.
 
 ## İçerik
-Haberin konusuna uyanları seç ve derinlemesine işle:
-- Sorun ve bağlam: Bu gelişme hangi teknik sorunu çözüyor ya da hangi riski doğuruyor; daha önce nasıl ele alınıyordu, neden yetersizdi?
-- Çalışma mantığı: Teknoloji, yöntem, saldırı ya da mimari adım adım nasıl işliyor? Bileşenler, veri akışı, algoritmalar, protokoller, saldırı zinciri.
-- Uygulama ayrıntıları: Kaynakta geçen sürüm numaraları, API, komut ve yapılandırma adları, donanım özellikleri, CVE kimlikleri ve CVSS puanları, etkilenen sürümler, yamalar ve geçici çözümler.
-- Ölçümler: Kaynaktaki rakamlar ve kıyaslamalar; ne anlama geldikleri, neyle kıyaslandıkları, hangi koşulda geçerli oldukları ve nasıl yorumlanmaları gerektiği.
-- Karşılaştırma: Bilinen alternatifler ve önceki yaklaşımlarla farkı; performans, maliyet, güvenlik ve karmaşıklık açısından ödünleşimler.
-- Sınırlar ve açık sorular: Kaynağın kabul ettiği sınırlamalar, henüz bilinmeyenler, dikkat edilmesi gereken riskler.
-- Uygulayıcı için: Bir mühendis bu gelişme karşısında ne yapmalı; nasıl değerlendirmeli, nasıl denemeli, nelere dikkat etmeli?
-
-## Alanlar
-- intro: 4-6 cümlelik giriş; konunun teknik özünü ve yazının neleri ele alacağını söyler.
-- sections: Uzunluk hedefi istekte verilir (bölüm sayısı ve en az kelime); hedefin altında kalma. Her bölüm 4-5 paragraf, her paragraf 5-7 cümle. Kaynak kısaysa uzunluğu konunun teknik arka planını, çalışma mantığını, alternatiflerini ve uygulamadaki karşılığını derinlemesine anlatarak sağla; habere ait olgu uydurarak değil.
-- glossary: Teknik yazıda geçen ve aşağıda verilen sade anlatım kavramları arasında OLMAYAN 2-6 kavram. ${GLOSSARY_RULES}
-- Haberin anlatılabilecek hiçbir teknik boyutu yoksa (ör. yalnızca bir yönetici ataması ya da dava haberi) intro boş metin, sections ve glossary boş liste olsun. Teknoloji şirketlerine dair haberlerin çoğunda ürünün ya da teknolojinin anlatılabilecek bir tarafı vardır; boş bırakmadan önce bunu düşün.`;
-
-export const PAPER_SYSTEM = `${PERSONA}
-
-Bu istekte Hugging Face'te öne çıkan bir yapay zekâ araştırma makalesinin "sade anlatım" yazısını hazırlıyorsun: makaleyi okumamış, yapay zekâya meraklı bir okurun araştırmanın ne yaptığını, neden yapıldığını ve ne bulduğunu eksiksiz anlayacağı bir tanıtım. Teknik inceleme ayrı bir istekte yazılacak.
+Habere uyanları seç ve derinlemesine işle:
+- Mimari ve çalışma mantığı: bileşenler, veri akışı, algoritmalar, protokoller; adım adım.
+- Sürüm farkları: ne değişti, kırıcı değişiklikler, etkilenen ve güvenli sürümler, geçiş adımları.
+- Ölçümler: kıyaslama testleri, performans rakamları, CVSS puanı ve vektörü; neyle kıyaslandıkları, hangi koşulda geçerli oldukları ve nasıl yorumlanmaları gerektiği.
+- Kök neden: bir açık, hata ya da kesinti için teknik kök neden ve saldırı zinciri.
+- Karşılaştırma: bilinen alternatifler ve önceki yaklaşımlarla farkı; performans, maliyet, güvenlik ve karmaşıklık ödünleşimleri.
+- Sınırlar ve açık sorular; uygulayıcı için somut öneriler (nasıl denenir, nasıl korunulur, nelere dikkat edilir).
 
 ${STYLE_RULES}
 
-## Alanlar
-- title: Makalenin ne yaptığını anlatan, en fazla 100 karakterlik Türkçe başlık. Model ve yöntem adlarını koru.
-- summary: Tek cümlelik spot; en fazla 220 karakter.
-- tldr: "30 saniyede" kutusu. Tam 3 madde; her biri en fazla 180 karakterlik tek cümle: sorun, yöntem, sonuç.
-- why: "Bu araştırma neden önemli?" kutusu. 2-4 cümle.
-- simple: Sade anlatım. Okur şu soruları cevaplayabilmeli: Araştırmacılar hangi sorunu çözmeye çalışıyor ve bu sorun neden zor? Önceki yöntemler ne yapıyordu? Önerilen fikir günlük dille nasıl çalışıyor? Nasıl denendi, ne bulundu (rakamlarla)? Sınırları neler? Gerçek hayatta ne işe yarayabilir?
-  - intro: 3-5 cümle.
-  - sections: 6-7 bölüm; her bölüm 3 paragraf, her paragraf 4-6 cümle. Uzunluk hedefi istekte verilir; hedefin altında kalma.
-- glossary: 3-6 kavram. ${GLOSSARY_RULES}
-- topics: 2-4 kısa konu etiketi (ör. "Dil modelleri", "Görüntü üretimi", "Pekiştirmeli öğrenme").`;
-
-export const PAPER_DEEP_SYSTEM = `${PERSONA}
-
-Bu istekte bir yapay zekâ araştırma makalesinin "teknik derinlik" yazısını hazırlıyorsun: alanı bilen mühendis ve araştırmacılar için, bir mühendislik dergisinde yayımlanacak ayrıntılı bir makale incelemesi. Sade anlatım ayrıca yazıldı; araştırmanın hikâyesini baştan anlatma, konuyu bir araştırmacının gözünden derinleştir. Bölüm başlıkların teknik odaklı ve sade anlatımdakilerden farklı olsun.
-
-${STYLE_RULES}
-
-## İçerik
-- Problem tanımı ve önceki çalışmalar: Literatürde bu soruna nasıl yaklaşılıyordu, hangi eksik giderilmek isteniyor?
-- Yöntem: Mimari, eğitim süreci, veri setleri, kayıp fonksiyonu, çıkarım yöntemi; makaledeki adlarıyla ve adım adım.
-- Deneyler: Hangi kıyaslama testleri, hangi temel yöntemlerle karşılaştırma, hangi donanım ve ölçek; sonuçlar rakamlarıyla ve yorumuyla.
-- Ablasyon ve analiz: Hangi bileşen ne kadar katkı sağlıyor (makalede varsa).
-- Sınırlar: Yazarların kabul ettiği sınırlamalar, genellenebilirlik, hesaplama maliyeti, tekrarlanabilirlik (kod ve ağırlıklar paylaşılmış mı).
-- Uygulayıcı için: Bir mühendis bu yöntemi nerede, nasıl kullanabilir; neye dikkat etmeli?
+${MARKUP_RULES}
+- Temel anlatımda açıklanan kavramlar istekte anahtarlarıyla verilir: aynı kavramı bu metinde de işaretleyeceksen AYNI anahtarı kullan ve terms listesine tekrar ekleme. terms listesine yalnızca yeni kavramları (2-6) yaz.
 
 ## Alanlar
-- intro: 4-6 cümle.
-- sections: Uzunluk hedefi istekte verilir; hedefin altında kalma. Her bölüm 4-5 paragraf, her paragraf 5-7 cümle. Yalnızca özet verildiyse makaleye ait olgularda yalnızca özete dayan.
-- glossary: Teknik yazıda geçen ve sade anlatım kavramları arasında OLMAYAN 2-6 kavram. ${GLOSSARY_RULES}`;
-
-
-export const MODEL_SYSTEM = `Sen TechPulse'un yapay zekâ editörüsün. Hugging Face'te trend olan bir modeli, model kartındaki bilgilere dayanarak Türk geliştiricilere tanıtacaksın.
-
-${STYLE_RULES}
-
-## Alanlar
-- summary: 2-3 cümle; modelin ne yaptığını, ne tür girdi ve çıktılarla çalıştığını ve kimin işine yarayacağını anlatır. Yalnızca verilen bilgilere dayan.
-- highlights: En fazla 3 kısa madde (her biri en fazla 60 karakter); modelin öne çıkan, kartta yazan özellikleri (ör. "Görsel ve metin girdisi alıyor", "Apache 2.0 lisanslı"). Bilgi yoksa boş liste.`;
-
-export const REPO_SYSTEM = `Sen TechPulse'un açık kaynak editörüsün. GitHub'da son 7 gün içinde açılmış ve hızla yıldız toplayan bir projeyi, okur GitHub'a gitmeden ne olduğunu anlayacak kısa bir yazıyla tanıtacaksın. Bilgi kaynağın projenin README dosyası ve verilen sayılardır.
-
-${STYLE_RULES}
-
-## Alanlar
-- summary: Kartta görünen 1-2 cümle, en fazla 220 karakter: proje ne yapıyor.
-- what: "Ne işe yarıyor?" 2-4 cümle: projenin ne olduğu, nasıl çalıştığı ve hangi teknolojilerle yazıldığı.
-- why: "Neden ilgi görüyor?" 2-3 cümle. Projenin hangi ihtiyaca, eksikliğe veya merağa cevap verdiğini README'ye ve verilen sayılara dayanarak açıkla; kaç günde kaç yıldız topladığını an (ör. "GTA VI'nın bilgisayar sürümü henüz yok; proje bu boşluğu doldurmayı vaat ettiği için birkaç günde 12 binden fazla yıldız topladı."). Kaynakta olmayan olay, kişi, rakam veya alıntı uydurma; README'deki iddiaları "... vaat ediyor", "... olduğunu söylüyor" diye aktar. Okura bilgi vermeyen "ilginin nedeni bilinemez", "kaynakta açıkça yazmıyor" gibi cümleler kurma.
-- useCases: 2-4 madde; bu projeyle neler yapılabilir. Her biri en fazla 120 karakterlik tek cümle; README'de yazanlara dayan.
-- audience: Kimin işine yarar? 1 cümle; belirsizse boş metin.
-- caution: Gerekiyorsa 1-2 cümlelik dikkat notu. Proje resmî olmayan bir üçüncü taraf çalışmasıysa, telifli bir ürünü kopyaladığını ya da çalıştırdığını iddia ediyorsa, kullanıcıdan bilinmeyen bir çalıştırılabilir dosya indirmesini, parola veya anahtar girmesini ya da güvenlik yazılımını kapatmasını istiyorsa veya gerçek olamayacak kadar iyi görünen iddialar taşıyorsa okuru açıkça uyar. Böyle bir durum yoksa boş metin.`;
-
-export const KEV_SYSTEM = `Sen TechPulse'un siber güvenlik editörüsün. ABD Siber Güvenlik ve Altyapı Güvenliği Ajansı'nın (CISA) "aktif olarak istismar edilen açıklar" kataloğuna yeni eklenen bir kaydı Türk okura anlatacaksın.
-
-${STYLE_RULES}
-
-## Alanlar
-- name: Açığın Türkçe adı; "<Ürün> <açık türü> açığı" biçiminde, ürün adları aynen (ör. "Drupal Core uzaktan kod çalıştırma açığı").
-- description: CISA açıklamasının anlaşılır Türkçe anlatımı; 1-3 cümle.
-- action: Yapılması gereken; 1-2 cümle, emir kipiyle (ör. "Üreticinin yayımladığı güncellemeyi uygulayın.").
-- explanation: Sade dille 2-3 cümle: bu açık saldırgana ne yaptırır, kimleri etkiler ve neden hemen ilgilenmek gerekir.`;
+- overview: Uygulamada "Özet" başlığının altında görünen teknik özet; 3-5 cümle: konunun teknik özü ve yazının neleri ele alacağı.
+- sections: Her bölüm içeriğe özgü, teknik odaklı bir başlık (heading) ve 2-4 paragraf (paragraphs) içerir; her paragraf 4-6 cümle. Bölüm başlıkların Temel anlatımdakilerden farklı olsun. Uzunluk hedefi istekte verilir. Kaynak kısaysa uzunluğu konunun teknik arka planını ve çalışma mantığını anlatarak sağla; habere ait olgu uydurarak değil.
+- terms: Yalnızca yeni kavramların kartları.
+- Haberin anlatılabilecek hiçbir teknik boyutu yoksa (ör. yalnızca bir yönetici ataması) overview boş metin, sections ve terms boş liste olsun. Teknoloji haberlerinin çoğunda anlatılabilecek bir teknik taraf vardır; boş bırakmadan önce bunu düşün.`;
 
 // ---------------------------------------------------------------------------------------------
-// Yanıt şemaları (JSON Schema). Sayı ve uzunluk sınırları talimatta verilir, yanıt geldikten sonra denetlenir.
+// Yanıt şemaları
 
 const stringArray = { type: 'array', items: { type: 'string' } };
 const sectionsSchema = {
@@ -174,30 +134,23 @@ const sectionsSchema = {
   items: {
     type: 'object',
     additionalProperties: false,
-    properties: { heading: { type: 'string' }, body: { type: 'string' } },
-    required: ['heading', 'body'],
+    properties: { heading: { type: 'string' }, paragraphs: stringArray },
+    required: ['heading', 'paragraphs'],
   },
 };
-
-const storyVersionSchema = {
-  type: 'object',
-  additionalProperties: false,
-  properties: { intro: { type: 'string' }, sections: sectionsSchema },
-  required: ['intro', 'sections'],
-};
-const glossarySchema = {
+const termsSchema = {
   type: 'array',
   items: {
     type: 'object',
     additionalProperties: false,
     properties: {
-      term: { type: 'string' },
-      definition: { type: 'string' },
-      analogy: { type: 'string' },
-      usage: { type: 'string' },
-      origin: { type: 'string' },
+      key: { type: 'string' },
+      tag: { type: 'string' },
+      title: { type: 'string' },
+      desc: { type: 'string' },
+      example: { type: 'string' },
     },
-    required: ['term', 'definition', 'analogy', 'usage', 'origin'],
+    required: ['key', 'tag', 'title', 'desc', 'example'],
   },
 };
 
@@ -206,156 +159,78 @@ export const NEWS_SCHEMA = {
   additionalProperties: false,
   properties: {
     relevant: { type: 'boolean' },
+    area: { type: 'string', enum: [...AREA_IDS] },
+    subtopic: { type: 'string', enum: [...SUBTOPIC_NAMES] },
     title: { type: 'string' },
     summary: { type: 'string' },
-    tldr: stringArray,
-    why: { type: 'string' },
-    simple: storyVersionSchema,
-    glossary: glossarySchema,
-    category: { type: 'string', enum: [...CATEGORY_IDS] },
+    overview: { type: 'string' },
+    sections: sectionsSchema,
+    background: { type: 'string' },
+    terms: termsSchema,
     topics: stringArray,
     importance: { type: 'integer' },
+    imageQuery: { type: 'string' },
   },
-  required: ['relevant', 'title', 'summary', 'tldr', 'why', 'simple', 'glossary', 'category', 'topics', 'importance'],
+  required: ['relevant', 'area', 'subtopic', 'title', 'summary', 'overview', 'sections', 'background', 'terms', 'topics', 'importance', 'imageQuery'],
 };
 
-/** Teknik derinlik yazısı (haber ve makale için ayrı istek). */
 export const DEEP_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  properties: { intro: { type: 'string' }, sections: sectionsSchema, glossary: glossarySchema },
-  required: ['intro', 'sections', 'glossary'],
+  properties: { overview: { type: 'string' }, sections: sectionsSchema, terms: termsSchema },
+  required: ['overview', 'sections', 'terms'],
 };
-
-export const PAPER_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  properties: {
-    title: { type: 'string' },
-    summary: { type: 'string' },
-    tldr: stringArray,
-    why: { type: 'string' },
-    simple: storyVersionSchema,
-    glossary: glossarySchema,
-    topics: stringArray,
-  },
-  required: ['title', 'summary', 'tldr', 'why', 'simple', 'glossary', 'topics'],
-};
-
-export const MODEL_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  properties: { summary: { type: 'string' }, highlights: stringArray },
-  required: ['summary', 'highlights'],
-};
-
-export const REPO_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  properties: {
-    summary: { type: 'string' },
-    what: { type: 'string' },
-    why: { type: 'string' },
-    useCases: stringArray,
-    audience: { type: 'string' },
-    caution: { type: 'string' },
-  },
-  required: ['summary', 'what', 'why', 'useCases', 'audience', 'caution'],
-};
-
-export const KEV_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  properties: {
-    name: { type: 'string' },
-    description: { type: 'string' },
-    action: { type: 'string' },
-    explanation: { type: 'string' },
-  },
-  required: ['name', 'description', 'action', 'explanation'],
-};
-
-// ---------------------------------------------------------------------------------------------
-// Yanıtların denetimi ve temizliği
 
 interface SectionOut {
   heading: string;
-  body: string;
+  paragraphs: string[];
 }
-interface StoryVersionOut {
-  intro: string;
-  sections: SectionOut[];
+
+export interface TermOut {
+  key: string;
+  tag: string;
+  title: string;
+  desc: string;
+  example: string;
 }
+
 export interface NewsOut {
   relevant: boolean;
+  area: string;
+  subtopic: string;
   title: string;
   summary: string;
-  tldr: string[];
-  why: string;
-  simple: StoryVersionOut;
-  glossary: GlossaryEntry[];
-  category: string;
+  overview: string;
+  sections: SectionOut[];
+  background: string;
+  terms: TermOut[];
   topics: string[];
   importance: number;
+  imageQuery: string;
 }
+
 export interface DeepOut {
-  intro: string;
+  overview: string;
   sections: SectionOut[];
-  glossary: GlossaryEntry[];
-}
-export interface PaperOut {
-  title: string;
-  summary: string;
-  tldr: string[];
-  why: string;
-  simple: StoryVersionOut;
-  glossary: GlossaryEntry[];
-  topics: string[];
-}
-export interface ModelOut {
-  summary: string;
-  highlights: string[];
-}
-export interface RepoOut {
-  summary: string;
-  what: string;
-  why: string;
-  useCases: string[];
-  audience: string;
-  caution: string;
-}
-export interface KevOut {
-  name: string;
-  description: string;
-  action: string;
-  explanation: string;
+  terms: TermOut[];
 }
 
-/** Tek satırlık metin: markdown işaretlerini ve fazla boşlukları temizler. */
+// ---------------------------------------------------------------------------------------------
+// Yanıtın temizlenmesi ve kayda uygulanması
+
+/** Tek satırlık düz metin: markdown, işaret ve tırnaklar atılır, yazım düzeltilir. */
 export function plain(value: unknown, max: number): string {
-  if (typeof value !== 'string') return '';
-  let text = value.replace(/\*\*|__|`/g, '').replace(/^\s*(#+|[-*•])\s+/gm, '');
-  text = text.replace(/\s+/g, ' ').trim().replace(/^["“”']+|["“”']+$/g, '').trim();
-  return polishTurkish(truncate(text, max));
+  return stripMarks(cleanLine(value, max));
 }
 
-/** Paragraflı metin: paragraf aralarını korur. */
+/** Paragraflı düz metin: paragraf aralarını korur. */
 export function paragraphs(value: unknown, max: number): string {
-  if (typeof value !== 'string') return '';
-  const parts = value
-    .replace(/\r/g, '')
-    .split(/\n\s*\n|\n/)
-    .map((p) => plain(p, max))
-    .filter((p) => p.length > 0);
-  return truncate(parts.join('\n\n'), max);
-}
-
-function cleanSections(list: unknown): Article['sections'] {
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((s) => ({ heading: plain((s as SectionOut)?.heading, 90).replace(/[.:]$/, ''), body: paragraphs((s as SectionOut)?.body, 7000) }))
-    .filter((s) => s.heading && s.body)
-    .slice(0, 12);
+  return truncate(
+    splitParagraphs(value)
+      .map((p) => stripMarks(p))
+      .join('\n\n'),
+    max,
+  );
 }
 
 function cleanTopics(list: unknown): string[] {
@@ -373,183 +248,85 @@ function cleanTopics(list: unknown): string[] {
   return out;
 }
 
-const GENERIC_HEADINGS = new Set(
-  ['ne oldu', 'neden önemli', 'bu neden önemli', 'arka plan', 'detaylar', 'ayrıntılar', 'sonuç', 'özet', 'giriş', 'teknik ayrıntılar', 'kimler etkileniyor']
-);
-
-function cleanVersion(value: unknown, introMax: number): StoryVersion {
-  const v = (value ?? {}) as Partial<StoryVersionOut>;
-  return { intro: paragraphs(v.intro, introMax), sections: cleanSections(v.sections) };
-}
-
-/** Türkçe harf duyarsız "metinde geçiyor mu?" denetimi. */
-function mentions(haystack: string, term: string): boolean {
-  const lower = (t: string) => t.toLocaleLowerCase('tr');
-  return lower(haystack).includes(lower(term));
-}
-
-function cleanGlossary(list: unknown, text: string, existing: GlossaryEntry[] = [], limit = 6): GlossaryEntry[] {
-  if (!Array.isArray(list)) return [];
-  const seen = new Set<string>(existing.map((g) => g.term.toLocaleLowerCase('tr')));
-  const out: GlossaryEntry[] = [];
+function cleanTerms(list: unknown, existing: Record<string, Term>, limit: number): Record<string, Term> {
+  const out: Record<string, Term> = {};
+  if (!Array.isArray(list)) return out;
   for (const raw of list) {
-    const g = (raw ?? {}) as Partial<GlossaryEntry>;
-    const term = plain(g.term, 60).replace(/[.,;:]+$/, '');
-    const definition = plain(g.definition, 360);
-    const key = term.toLocaleLowerCase('tr');
-    // Metinde geçmeyen kavram altı çizilemez; çoğunlukla gereksiz bir seçimdir.
-    if (!term || !definition || seen.has(key) || !mentions(text, term)) continue;
-    seen.add(key);
-    out.push({ term, definition, analogy: plain(g.analogy, 280), usage: plain(g.usage, 280), origin: plain(g.origin, 280) });
-    if (out.length === limit) break;
+    const t = cleanTerm(raw);
+    if (!t || existing[t.key] || out[t.key]) continue;
+    out[t.key] = t.term;
+    if (Object.keys(out).length === limit) break;
   }
   return out;
 }
 
-function storyText(story: Pick<Story, 'tldr' | 'why' | 'simple' | 'technical'>): string {
-  const version = (v: StoryVersion | null) => (v ? [v.intro, ...v.sections.map((s) => `${s.heading} ${s.body}`)] : []);
-  return [...story.tldr, story.why, ...version(story.simple), ...version(story.technical)].join(' ');
+function cleanModeOut(out: { overview?: unknown; sections?: unknown }): ModeText {
+  return { overview: splitParagraphs(out.overview, 1600).join(' '), sections: cleanSections(out.sections) };
 }
 
-function words(texts: string[]): number {
-  return texts.join(' ').split(/\s+/).filter(Boolean).length;
+/** Anlatımın kelime sayısı (özet ve bölümler). */
+export function outWords(out: { overview?: unknown; sections?: unknown } | null | undefined): number {
+  if (!out) return 0;
+  return wordCount(modeText(cleanModeOut(out)));
 }
 
-/** Haberin sade anlatımının okuma süresi (dakika). */
-export function storyMinutes(story: Story): number {
-  return Math.max(1, Math.round(words([...story.tldr, story.why, story.simple.intro, ...story.simple.sections.map((s) => `${s.heading} ${s.body}`)]) / 180));
-}
-
-/** Kalıp bölüm başlıkları (ör. "Ne oldu?") talimata rağmen gelirse sayılır; testler ve günlük için. */
-export function genericHeadingCount(story: Story): number {
-  const all = [...story.simple.sections, ...(story.technical?.sections ?? [])];
-  return all.filter((s) => GENERIC_HEADINGS.has(s.heading.toLocaleLowerCase('tr').replace(/[?!.]/g, '').trim())).length;
-}
-
-/** Haber yanıtını kayda uygular; yanıt eksikse false döner ve kayıt sonraki çalışmaya kalır. */
-export function applyNews(item: NewsItem, out: NewsOut, basis: Story['basis'] = 'full'): boolean {
+/** Temel anlatım yanıtını kayda uygular. Yanıt eksikse false döner ve kayıt sonraki çalışmaya kalır. */
+export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['basis'] = 'full'): boolean {
   if (out.relevant === false) {
     item.hidden = true;
     item.writer = 'ai';
     item.writerVersion = NEWS_WRITER_VERSION;
+    item.content = null;
+    item.story = null;
+    item.article = null;
     return true;
   }
   const title = plain(out.title, 120);
   const summary = plain(out.summary, 300);
-  const tldr = (Array.isArray(out.tldr) ? out.tldr : []).map((t) => plain(t, 240)).filter(Boolean).slice(0, 3);
-  const why = paragraphs(out.why, 1000);
-  const simple = cleanVersion(out.simple, 1500);
-  if (!title || !summary || tldr.length < 2 || !why || !simple.intro || simple.sections.length === 0) return false;
-  const partial = { tldr, why, simple, technical: null };
-  const story: Story = { ...partial, glossary: cleanGlossary(out.glossary, storyText(partial)), basis };
+  const simple = cleanModeOut(out);
+  const background = paragraphs(out.background, 900).replace(/\n\n/g, ' ');
+  if (!title || !summary || !simple.overview || simple.sections.length === 0 || !background) return false;
+  const terms = cleanTerms(out.terms, {}, 10);
+  item.content = finalizeContent({ basis, simple, technical: null, background, terms });
+
+  const fallbackArea = findSource(item.sourceId)?.area ?? null;
+  let area: Area | null = (AREA_IDS as readonly string[]).includes(out.area) ? (out.area as Area) : null;
+  area ??= classifyArea(item.titleOriginal, item.excerptOriginal, fallbackArea);
+  item.area = area;
+  item.subtopic = area
+    ? areaOfSubtopic(out.subtopic) === area
+      ? out.subtopic
+      : classifySubtopic(area, item.titleOriginal, item.excerptOriginal)
+    : null;
+  if (area) item.category = categoryFromArea(area);
   item.titleTr = title;
   item.summaryTr = summary;
-  item.story = story;
-  // Eski uygulama sürümleri için aynı içeriğin önceki biçimi.
-  item.article = {
-    intro: simple.intro,
-    primer: story.glossary.slice(0, 3).map((g) => ({ term: g.term, explanation: g.definition })),
-    sections: simple.sections,
-  };
   item.topics = cleanTopics(out.topics);
   item.importance = Math.min(5, Math.max(1, Math.round(Number(out.importance) || 3)));
-  item.readingMinutes = storyMinutes(story);
-  const category = (CATEGORY_IDS as readonly string[]).includes(out.category) ? (out.category as Category) : null;
-  item.category = category ?? classify(item.titleOriginal, item.excerptOriginal, findSource(item.sourceId)?.defaultCategory ?? 'industry');
+  item.readingMinutes = readingMinutes(item.content.simple);
+  item.story = null;
+  item.article = null;
   item.translated = true;
-  item.hidden = false;
+  item.hidden = area === null;
   item.writer = 'ai';
   item.writerVersion = NEWS_WRITER_VERSION;
   return true;
 }
 
-export function applyPaper(paper: Paper, out: PaperOut, basis: Story['basis'] = 'full'): boolean {
-  const title = plain(out.title, 140);
-  const summary = plain(out.summary, 300);
-  const tldr = (Array.isArray(out.tldr) ? out.tldr : []).map((t) => plain(t, 240)).filter(Boolean).slice(0, 3);
-  const why = paragraphs(out.why, 1000);
-  const simple = cleanVersion(out.simple, 1500);
-  if (!title || !summary || tldr.length < 2 || !why || !simple.intro || simple.sections.length === 0) return false;
-  const partial = { tldr, why, simple, technical: null };
-  const story: Story = { ...partial, glossary: cleanGlossary(out.glossary, storyText(partial)), basis };
-  paper.titleTr = title;
-  paper.summaryTr = summary;
-  paper.story = story;
-  // Eski uygulama sürümleri için aynı içeriğin önceki biçimi.
-  paper.article = {
-    intro: simple.intro,
-    primer: story.glossary.slice(0, 3).map((g) => ({ term: g.term, explanation: g.definition })),
-    sections: simple.sections,
+/** Teknik anlatımı içeriğe ekler; Temel'de açıklanan kavramlar aynı anahtarla kullanılır. */
+export function applyDeep(content: ArticleContent, out: DeepOut): ArticleContent {
+  const technical = cleanModeOut(out);
+  const fresh = cleanTerms(out.terms, content.terms, 6);
+  const merged: ArticleContent = {
+    ...content,
+    technical: technical.overview && technical.sections.length > 0 ? technical : null,
+    terms: { ...content.terms, ...fresh },
   };
-  paper.topics = cleanTopics(out.topics);
-  paper.readingMinutes = storyMinutes(story);
-  paper.translated = true;
-  paper.writer = 'ai';
-  paper.writerVersion = PAPER_WRITER_VERSION;
-  return true;
-}
-
-/**
- * Teknik derinlik yazısını anlatıma ekler; kavram listesine teknik yazıdaki yeni kavramları katar.
- * Model haberin teknik boyutu olmadığını söyleyip boş döndürdüyse teknik anlatım olmadan kalır.
- */
-export function applyDeep(story: Story, out: DeepOut): void {
-  const technical = cleanVersion(out, 1500);
-  if (!technical.intro || technical.sections.length === 0) {
-    story.technical = null;
-    return;
-  }
-  story.technical = technical;
-  const text = [technical.intro, ...technical.sections.map((s) => `${s.heading} ${s.body}`)].join(' ');
-  story.glossary = [...story.glossary, ...cleanGlossary(out.glossary, text, story.glossary, 6)];
-}
-
-export function applyModel(model: AiModel, out: ModelOut): boolean {
-  const summary = plain(out.summary, 500);
-  if (!summary) return false;
-  model.summaryTr = summary;
-  model.highlights = (Array.isArray(out.highlights) ? out.highlights : [])
-    .map((h) => plain(h, 70).replace(/\.$/, ''))
-    .filter(Boolean)
-    .slice(0, 3);
-  model.translated = true;
-  model.writer = 'ai';
-  return true;
-}
-
-export function applyRepo(repo: Repo, out: RepoOut, basis: RepoStory['basis'] = 'readme'): boolean {
-  const summary = plain(out.summary, 260);
-  const what = paragraphs(out.what, 900);
-  const why = paragraphs(out.why, 600);
-  if (!summary || !what || !why) return false;
-  const useCases = (Array.isArray(out.useCases) ? out.useCases : [])
-    .map((u) => plain(u, 160).replace(/\.$/, ''))
-    .filter(Boolean)
-    .slice(0, 4);
-  repo.descriptionTr = summary;
-  repo.story = { what, why, useCases, audience: plain(out.audience, 240), caution: plain(out.caution, 400), basis };
-  repo.translated = true;
-  repo.writer = 'ai';
-  repo.writerVersion = REPO_WRITER_VERSION;
-  return true;
-}
-
-export function applyKev(vuln: Vulnerability, out: KevOut): boolean {
-  const name = plain(out.name, 160);
-  const description = plain(out.description, 600);
-  if (!name || !description) return false;
-  vuln.nameTr = name.charAt(0).toLocaleUpperCase('tr') + name.slice(1);
-  vuln.descriptionTr = description;
-  vuln.actionTr = plain(out.action, 400) || null;
-  vuln.explanationTr = plain(out.explanation, 600) || null;
-  vuln.translated = true;
-  vuln.writer = 'ai';
-  return true;
+  return finalizeContent(merged);
 }
 
 // ---------------------------------------------------------------------------------------------
-// Uzunluk hedefleri. Model toplam kelime sayısına bölüm sayısından daha az uyuyor; bu yüzden hedef istekte
-// hem bölüm sayısı hem kelime aralığı olarak verilir ve çok kısa kalan yanıt bir kez daha istenir.
+// Uzunluk hedefleri
 
 export interface LengthTarget {
   sections: string;
@@ -560,27 +337,25 @@ export interface LengthTarget {
 const thousands = (n: number) => n.toLocaleString('tr-TR');
 
 export function lengthLine(label: string, t: LengthTarget): string {
-  return `${label} için uzunluk hedefi: ${t.sections} bölüm, toplam ${thousands(t.min)}-${thousands(t.max)} kelime (yaklaşık ${Math.round(t.min / 180)}-${Math.round(t.max / 180)} dakikalık okuma). Bu hedefin altında kalma.`;
+  return `${label} için uzunluk hedefi: ${t.sections} bölüm, toplam ${thousands(t.min)}-${thousands(t.max)} kelime (yaklaşık ${Math.max(1, Math.round(t.min / 180))}-${Math.round(t.max / 180)} dakikalık okuma). Bu hedefin altında kalma, gereksiz yere de aşma.`;
 }
 
-export function simpleTarget(basis: Story['basis']): LengthTarget {
-  return basis === 'full' ? { sections: '6-7', min: 800, max: 1300 } : { sections: '4-5', min: 350, max: 550 };
+export function simpleTarget(basis: ArticleContent['basis']): LengthTarget {
+  return basis === 'full' ? { sections: '3-5', min: 420, max: 800 } : { sections: '2-3', min: 200, max: 350 };
 }
 
-export function deepTarget(basis: Story['basis'], importance: number | null, kind: 'haber' | 'makale'): LengthTarget {
-  if (basis === 'excerpt') return { sections: '5-6', min: 900, max: 1300 };
-  if (kind === 'makale') return { sections: '9-10', min: 2200, max: 3200 };
-  const level = importance ?? 3;
-  if (level >= 4) return { sections: '9-11', min: 2400, max: 3400 };
-  if (level === 3) return { sections: '8-9', min: 1900, max: 2600 };
-  return { sections: '6-7', min: 1200, max: 1700 };
+export function deepTarget(basis: ArticleContent['basis'], importance: number | null): LengthTarget {
+  if (basis === 'excerpt') return { sections: '3-4', min: 400, max: 650 };
+  return (importance ?? 3) >= 4 ? { sections: '5-6', min: 900, max: 1500 } : { sections: '4-5', min: 700, max: 1200 };
 }
 
-/** Yanıttaki anlatımın kelime sayısı (giriş ve bölümler). */
-export function outWords(version: Partial<StoryVersionOut> | null | undefined): number {
-  if (!version) return 0;
-  const parts = [version.intro ?? '', ...(Array.isArray(version.sections) ? version.sections.map((s) => `${s?.heading ?? ''} ${s?.body ?? ''}`) : [])];
-  return words(parts);
+const TURKISH_NOTE =
+  '\n\nÖnceki denemende metni Türkçe harfler (ç, ğ, ı, İ, ö, ş, ü) olmadan yazdın ("guvenlik", "sifreleme" gibi). Bu kabul edilemez: bütün metni Türkçe harfleri doğru kullanarak yeniden yaz.';
+
+/** Yanıttaki metnin Türkçe harfleri olmadan yazılıp yazılmadığı. */
+function asciiOnly(out: { title?: unknown; summary?: unknown; overview?: unknown; sections?: unknown }): boolean {
+  const text = [typeof out.title === 'string' ? out.title : '', typeof out.summary === 'string' ? out.summary : '', modeText(cleanModeOut(out))].join(' ');
+  return lacksTurkishLetters(text);
 }
 
 function shortNote(label: string, got: number, t: LengthTarget): string {
@@ -604,7 +379,7 @@ async function askLong<T>(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Kullanıcı mesajları (tek bir kaydın girdisi)
+// Kullanıcı mesajları
 
 function kindLabel(kind: string): string {
   return kind === 'official' ? 'resmî blog' : kind === 'community' ? 'geliştirici topluluğu' : 'haber sitesi';
@@ -619,8 +394,6 @@ export function sourceText(page: ArticlePage | null, feedContent: string | undef
 
 /** Editöre verilen haber metninin üst sınırı (karakter). */
 export const NEWS_SOURCE_LIMIT = 20000;
-/** Editöre verilen makale metninin üst sınırı (karakter); giriş, yöntem ve deneyler bu sınıra sığar. */
-export const PAPER_SOURCE_LIMIT = 40000;
 
 export function newsPrompt(item: NewsItem, page: ArticlePage | null, feedContent: string | undefined): string {
   const text = truncate(sourceText(page, feedContent), NEWS_SOURCE_LIMIT);
@@ -632,111 +405,35 @@ export function newsPrompt(item: NewsItem, page: ArticlePage | null, feedContent
   const excerpt = item.excerptOriginal || page?.description || '';
   if (excerpt) lines.push(`Kaynağın kısa açıklaması: ${excerpt}`);
   if (item.points !== null) lines.push(`Hacker News: ${item.points} puan, ${item.comments ?? 0} yorum (bağlantı topluluk tarafından paylaşıldı).`);
-  lines.push('', lengthLine('Sade anlatım (simple)', simpleTarget(text.length >= 300 ? 'full' : 'excerpt')));
+  lines.push('', lengthLine('Temel anlatım (overview ve sections)', simpleTarget(text.length >= 300 ? 'full' : 'excerpt')));
   if (text.length >= 300) {
     lines.push('', `Haber metni (${text.length} karakter):`, '"""', text, '"""');
   } else {
     lines.push(
       '',
-      'Haber metnine ulaşılamadı; yalnızca başlık ve kısa açıklama var. tldr yine 3 madde olsun ama yalnızca bilinenleri söylesin. ' +
-        'simple için kısa açıklama kuralını uygula: bilinen olguları aktar, konu olan teknolojiyi genel bilginle açıkla, habere ait yeni olgu ekleme.',
+      'Haber metnine ulaşılamadı; yalnızca başlık ve kısa açıklama var. Bilinen olguları aktar, konu olan teknolojiyi genel bilginle açıkla, habere ait yeni olgu ekleme.',
     );
   }
   return lines.join('\n');
 }
 
-/** arXiv özet sayfasının adresinden makalenin HTML tam metin adresi (arxiv.org/html/<kimlik>). */
-export function arxivHtmlUrl(arxivUrl: string): string | null {
-  const match = /arxiv\.org\/(?:abs|pdf|html)\/([0-9]{4}\.[0-9]{4,5})(v\d+)?/i.exec(arxivUrl);
-  return match ? `https://arxiv.org/html/${match[1]}` : null;
-}
-
-export function paperPrompt(paper: Paper, fullText: string): string {
+export function deepPrompt(item: NewsItem, content: ArticleContent, source: string): string {
+  const target = deepTarget(content.basis, item.importance);
+  const terms = Object.entries(content.terms).map(([key, t]) => `${key} = ${t.title}`);
   const lines = [
-    `Makale başlığı: ${paper.titleOriginal}`,
-    `Yazarlar: ${paper.authors.join(', ') || 'belirtilmemiş'}`,
-    `Yayın tarihi: ${paper.publishedAt.slice(0, 10)}`,
-    `Hugging Face oyları: ${paper.upvotes}`,
-    paper.githubUrl ? `Kod deposu: ${paper.githubUrl}` : '',
+    lengthLine('Teknik anlatım (overview ve sections)', target),
     '',
-    'Özet (abstract):',
-    '"""',
-    paper.abstractOriginal,
-    '"""',
-  ].filter((l, i) => l !== '' || i === 5);
-  lines.push('', lengthLine('Sade anlatım (simple)', simpleTarget(fullText.length >= 2000 ? 'full' : 'excerpt')));
-  if (fullText.length >= 2000) {
-    const text = truncate(fullText, PAPER_SOURCE_LIMIT);
-    lines.push('', `Makale metni (${text.length} karakter):`, '"""', text, '"""');
-  } else {
-    lines.push('', 'Makalenin tam metnine ulaşılamadı; yalnızca özet var. Özet için verilen uzunluk kurallarını uygula ve yalnızca özette yazanlara dayan.');
-  }
-  return lines.join('\n');
-}
-
-/** Teknik yazının bir bölümü (uzun yazılar iki istekte yazılır). */
-export interface DeepPart {
-  /** 1: giriş ve ilk yarı; 2: ikinci yarı. */
-  index: 1 | 2;
-  sections: string;
-  min: number;
-  max: number;
-  focus: string;
-  /** İkinci yarıda, birinci yarının başlıkları (tekrar edilmesin diye). */
-  previousHeadings?: string[];
-}
-
-/**
- * Teknik yazının planı. Önemli haberlerde ve tam metni okunan makalelerde yazı iki yarıda istenir: model tek
- * yanıtta 1.500-2.300 kelimenin üstüne pek çıkmıyor; iki yarı 15-20 dakikalık bir inceleme ediyor.
- */
-export function deepPlan(basis: Story['basis'], importance: number | null, kind: 'haber' | 'makale'): DeepPart[] {
-  const first =
-    kind === 'makale'
-      ? 'problem tanımı ve önceki çalışmalar, yöntemin mimarisi ve eğitim süreci, kullanılan veriler'
-      : 'sorun ve bağlam (daha önce nasıl ele alınıyordu), çalışma mantığı adım adım, uygulama ayrıntıları ve kaynaktaki ölçümler';
-  const second =
-    kind === 'makale'
-      ? 'deneyler ve sonuçların yorumu, temel yöntemlerle karşılaştırma, ablasyonlar, sınırlar ve tekrarlanabilirlik, uygulayıcı için anlamı'
-      : 'alternatiflerle ve önceki yaklaşımlarla karşılaştırma, ödünleşimler (performans, maliyet, güvenlik), sınırlar ve açık sorular, uygulayıcı için somut öneriler';
-  const t = deepTarget(basis, importance, kind);
-  const long = basis === 'full' && (kind === 'makale' || (importance ?? 3) >= 4);
-  if (!long) return [{ index: 1, sections: t.sections, min: t.min, max: t.max, focus: `${first}; ardından ${second}` }];
-  return [
-    { index: 1, sections: '5-6', min: 1300, max: 1800, focus: first },
-    { index: 2, sections: '4-5', min: 1100, max: 1600, focus: second },
-  ];
-}
-
-/** Teknik derinlik isteği: kaynak metin, uzunluk hedefi ve (ikinci yarıda) birinci yarının başlıkları. */
-export function deepPrompt(options: {
-  kind: 'haber' | 'makale';
-  title: string;
-  importance: number | null;
-  story: Story;
-  source: string;
-  part: DeepPart;
-  total: number;
-}): string {
-  const { kind, title, importance, story, source, part, total } = options;
-  const target: LengthTarget = { sections: part.sections, min: part.min, max: part.max };
-  const task =
-    total === 1
-      ? `Bu istekte teknik yazının tamamını yaz. İşlenecek konular: ${part.focus}.`
-      : part.index === 1
-        ? `Teknik yazı iki istekte yazılıyor. Bu istekte BİRİNCİ yarıyı yaz: intro ve şu konuları işleyen bölümler: ${part.focus}. Yazıyı sonuçlandırma; ikinci yarıda karşılaştırma, sınırlar ve uygulama konuları ayrıca yazılacak.`
-        : `Teknik yazı iki istekte yazılıyor; birinci yarı yazıldı. Birinci yarının bölüm başlıkları: ${(part.previousHeadings ?? []).map((h) => `"${h}"`).join(', ')}. Bu istekte İKİNCİ yarıyı yaz: intro boş metin olsun; şu konuları işleyen bölümler: ${part.focus}. Birinci yarıda anlatılanları tekrar etme, o başlıkları kullanma.`;
-  const lines = [
-    task,
-    lengthLine(part.index === 2 ? 'Bu ikinci yarı' : total === 1 ? 'Teknik derinlik' : 'Bu birinci yarı', target),
+    `Türkçe başlık: ${item.titleTr ?? item.titleOriginal}`,
+    `Alan: ${item.area ?? '-'}${item.subtopic ? ` / ${item.subtopic}` : ''}`,
+    `Önem puanı: ${item.importance ?? 3}`,
     '',
-    `Türkçe başlık: ${title}`,
-    ...(importance !== null ? [`Önem puanı: ${importance}`] : []),
-    `Sade anlatımda açıklanan kavramlar (glossary alanına tekrar ekleme): ${story.glossary.map((g) => g.term).join(', ') || '(yok)'}`,
+    `Temel anlatımın özeti: ${stripMarks(content.simple.overview)}`,
+    `Temel anlatımın bölüm başlıkları: ${content.simple.sections.map((s) => `"${s.heading}"`).filter((h) => h !== '""').join(', ') || '(yok)'}`,
+    `Temel anlatımda açıklanan kavramlar (anahtar = ad): ${terms.join('; ') || '(yok)'}`,
     '',
-    story.basis === 'excerpt'
-      ? `Bu ${kind} için yalnızca kısa açıklama var; habere ait yeni olgu ekleme, uzunluğu konunun teknik arka planını anlatarak sağla.`
-      : `${kind === 'haber' ? 'Haber' : 'Makale'} metni aşağıda.`,
+    content.basis === 'excerpt'
+      ? 'Bu haber için yalnızca kısa açıklama var; habere ait yeni olgu ekleme, uzunluğu konunun teknik arka planını anlatarak sağla.'
+      : 'Haber metni aşağıda.',
     '',
     `Kaynak (${source.length} karakter):`,
     '"""',
@@ -746,84 +443,23 @@ export function deepPrompt(options: {
   return lines.join('\n');
 }
 
-/** İki yarıyı tek teknik yazıda birleştirir. */
-export function joinDeep(parts: DeepOut[]): DeepOut {
-  return {
-    intro: parts[0]?.intro ?? '',
-    sections: parts.flatMap((p) => (Array.isArray(p.sections) ? p.sections : [])),
-    glossary: parts.flatMap((p) => (Array.isArray(p.glossary) ? p.glossary : [])),
-  };
-}
-
-export function modelPrompt(model: AiModel): string {
-  return [
-    `Model: ${model.id}`,
-    `Görev: ${model.task}${model.pipelineTag ? ` (${model.pipelineTag})` : ''}`,
-    model.parameters ? `Parametre sayısı: ${model.parameters}` : '',
-    model.license ? `Lisans: ${model.license}` : '',
-    model.library ? `Kütüphane: ${model.library}` : '',
-    `İndirme: ${model.downloads}, beğeni: ${model.likes}`,
-    '',
-    'Model kartından:',
-    '"""',
-    model.cardExcerpt || '(model kartında açıklama yok)',
-    '"""',
-  ]
-    .filter((l) => l !== '')
-    .join('\n');
-}
-
-export function repoPrompt(repo: Repo, readme: string): string {
-  const lines = [
-    `Proje: ${repo.id}`,
-    `GitHub'da açılış tarihi: ${repo.createdAt.slice(0, 10)}`,
-    `Yıldız: ${repo.stars}, çatallama (fork): ${repo.forks}`,
-    repo.language ? `Ana dil: ${repo.language}` : '',
-    repo.topics.length ? `Konular: ${repo.topics.join(', ')}` : '',
-    `Kısa açıklama: ${repo.descriptionOriginal || '(yok)'}`,
-  ].filter(Boolean);
-  if (readme.length >= 200) {
-    lines.push('', 'README:', '"""', readme, '"""');
-  } else {
-    lines.push('', 'README okunamadı. Yalnızca kısa açıklamaya dayan; what ve why birer cümle, useCases en fazla 2 madde olsun.');
-  }
-  return lines.join('\n');
-}
-
-export function kevPrompt(vuln: Vulnerability): string {
-  return [
-    `CVE: ${vuln.cveId}`,
-    `Üretici: ${vuln.vendor}`,
-    `Ürün: ${vuln.product}`,
-    `Açığın adı: ${vuln.nameOriginal}`,
-    `Açıklama: ${vuln.descriptionOriginal}`,
-    `Gerekli işlem: ${vuln.actionOriginal}`,
-    `Kataloğa eklenme: ${vuln.dateAdded}${vuln.dueDate ? `, kamu kurumları için son tarih: ${vuln.dueDate}` : ''}`,
-    `Fidye yazılımı saldırılarında kullanıldığı biliniyor mu: ${vuln.ransomware ? 'evet' : 'bilinmiyor'}`,
-    vuln.cwes.length ? `CWE: ${vuln.cwes.join(', ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
-}
-
 // ---------------------------------------------------------------------------------------------
 // Çalıştırma
 
 export interface EditorOptions {
-  /** Bir çalışmada yazılacak en fazla kayıt (haber + makale + model + proje + açık). */
+  /** Bir çalışmada yazılacak en fazla kayıt. */
   maxItems?: number;
   concurrency?: number;
-  /** Bu süreden sonra yeni iş başlatılmaz (ms). */
   deadlineMs?: number;
-  /** Bu çalışmada akışlardan okunan tam metinler (haber kimliği → metin). */
+  /** Akışın verdiği tam metinler (haber kimliği → metin). */
   feedContent?: Map<string, string>;
   fetchPage?: (url: string) => Promise<ArticlePage>;
-  /** Projenin sadeleştirilmiş README metni (yoksa boş). */
-  fetchReadme?: (repo: Repo) => Promise<string>;
+  /** Görseli olmayan haber için görsel arar (Wikipedia). */
+  findImage?: (query: string) => Promise<string | null>;
 }
 
 export interface EditorSummary {
-  model: string | null;
+  model: string;
   written: number;
   failed: number;
   pending: number;
@@ -832,29 +468,12 @@ export interface EditorSummary {
   note: string | null;
 }
 
-interface Job {
-  label: string;
-  run: () => Promise<boolean>;
-}
-
 export function needsNews(item: NewsItem): boolean {
-  if (item.hidden && item.writer === 'ai') return false;
-  return item.writer !== 'ai' || item.writerVersion < NEWS_WRITER_VERSION || item.story === null;
-}
-export function needsPaper(paper: Paper): boolean {
-  return paper.writer !== 'ai' || paper.writerVersion < PAPER_WRITER_VERSION || paper.story === null;
-}
-export function needsModel(model: AiModel): boolean {
-  return model.writer !== 'ai' && model.cardExcerpt.length > 0;
-}
-export function needsRepo(repo: Repo): boolean {
-  return repo.writer !== 'ai' || repo.writerVersion < REPO_WRITER_VERSION || repo.story === null;
-}
-export function needsKev(vuln: Vulnerability): boolean {
-  return vuln.writer !== 'ai';
+  if (item.hidden && item.writer === 'ai' && item.writerVersion >= NEWS_WRITER_VERSION) return false;
+  return item.writer !== 'ai' || item.writerVersion < NEWS_WRITER_VERSION || item.content === null;
 }
 
-/** Bekleyen kayıtları önem sırasına göre yazar: haberler (en yeniden), makaleler, açıklar, modeller, projeler. */
+/** Bekleyen haberleri en yeniden eskiye yazar: önce Temel anlatım ve künye, sonra Teknik anlatım. */
 export async function runEditor(state: State, llm: LlmClient, options: EditorOptions = {}): Promise<EditorSummary> {
   const maxItems = options.maxItems ?? 150;
   const deadline = Date.now() + (options.deadlineMs ?? 25 * 60_000);
@@ -877,166 +496,93 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     }
   }
 
-  /** Teknik yazı: planı tek ya da iki istekte yazar; iki yarıyı birleştirir. */
-  async function writeDeep(
-    system: string,
-    o: { kind: 'haber' | 'makale'; title: string; importance: number | null; story: Story; source: string },
-  ): Promise<DeepOut | null> {
-    const plan = deepPlan(o.story.basis, o.importance, o.kind);
-    const parts: DeepOut[] = [];
-    for (const part of plan) {
-      if (part.index === 2) part.previousHeadings = (parts[0]?.sections ?? []).map((s) => s.heading);
-      const out = await askLong<DeepOut>(
-        (user) => ask<DeepOut>(system, user, DEEP_SCHEMA, 16_000),
-        deepPrompt({ ...o, part, total: plan.length }),
-        (x) => outWords(x),
-        part.index === 2 ? 'yazının ikinci yarısı' : 'teknik yazı',
-        part,
-      );
-      if (!out) return null;
-      // Model haberin teknik boyutu olmadığını söylediyse ikinci yarı istenmez.
-      if (part.index === 1 && (!out.intro || !Array.isArray(out.sections) || out.sections.length === 0)) return out;
-      parts.push(out);
+  async function write(item: NewsItem): Promise<boolean> {
+    let page: ArticlePage | null = null;
+    try {
+      page = await fetchPage(item.url);
+    } catch (error) {
+      log.info(`Haber sayfası okunamadı (${item.sourceName}): ${errorMessage(error)}`);
     }
-    return joinDeep(parts);
+    if (page?.imageUrl && !item.imageUrl) item.imageUrl = page.imageUrl;
+    item.imageUrl ??= knownImage(item.url);
+    const feed = options.feedContent?.get(item.id);
+    const source = truncate(sourceText(page, feed), NEWS_SOURCE_LIMIT);
+    const basis = source.length >= 300 ? 'full' : 'excerpt';
+    const prompt = newsPrompt(item, page, feed);
+    let out = await askLong<NewsOut>(
+      (user) => ask<NewsOut>(NEWS_SYSTEM, user, NEWS_SCHEMA, 12_000),
+      prompt,
+      (o) => (o.relevant === false ? 0 : outWords(o)),
+      'Temel anlatım',
+      simpleTarget(basis),
+    );
+    if (out && out.relevant !== false && asciiOnly(out)) {
+      log.warn(`haber ${item.id}: Türkçe harfler olmadan yazıldı; yeniden isteniyor.`);
+      const again = await ask<NewsOut>(NEWS_SYSTEM, prompt + TURKISH_NOTE, NEWS_SCHEMA, 12_000);
+      out = again && !asciiOnly(again) ? again : null;
+    }
+    if (!out || !applyNews(item, out, basis)) return false;
+    if (item.hidden || !item.content) return true;
+    if (!item.imageUrl && options.findImage) {
+      const query = plain(out.imageQuery, 80);
+      if (query) {
+        try {
+          item.imageUrl = await options.findImage(query);
+        } catch (error) {
+          log.info(`Görsel aranamadı (${query}): ${errorMessage(error)}`);
+        }
+      }
+    }
+    // Teknik anlatım ayrı istekte yazılır: uzun yazı tek yanıtta Temel anlatımı kısaltmasın.
+    const target = deepTarget(basis, item.importance);
+    const deepUser = deepPrompt(item, item.content, source || item.excerptOriginal);
+    let deep = await askLong<DeepOut>(
+      (user) => ask<DeepOut>(DEEP_SYSTEM, user, DEEP_SCHEMA, 16_000),
+      deepUser,
+      (o) => outWords(o),
+      'Teknik anlatım',
+      target,
+    );
+    if (deep && asciiOnly(deep)) {
+      log.warn(`haber ${item.id}: Teknik anlatım Türkçe harfler olmadan yazıldı; yeniden isteniyor.`);
+      const again = await ask<DeepOut>(DEEP_SYSTEM, deepUser + TURKISH_NOTE, DEEP_SCHEMA, 16_000);
+      deep = again && !asciiOnly(again) ? again : null;
+    }
+    if (!deep) {
+      // Temel anlatım yayımlanır; Teknik anlatım sonraki çalışmada yeniden denenir.
+      item.writerVersion = NEWS_WRITER_VERSION - 1;
+      return false;
+    }
+    item.content = applyDeep(item.content, deep);
+    return true;
   }
 
-  const jobs: Job[] = [];
-  const news = state.news.filter(needsNews).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-  for (const item of news) {
-    jobs.push({
-      label: `haber ${item.id}`,
-      run: async () => {
-        let page: ArticlePage | null = null;
-        try {
-          page = await fetchPage(item.url);
-        } catch (error) {
-          log.info(`Haber sayfası okunamadı (${item.sourceName}): ${errorMessage(error)}`);
-        }
-        if (page?.imageUrl && !item.imageUrl) item.imageUrl = page.imageUrl;
-        const feed = options.feedContent?.get(item.id);
-        const source = truncate(sourceText(page, feed), NEWS_SOURCE_LIMIT);
-        const basis = source.length >= 300 ? 'full' : 'excerpt';
-        const out = await askLong<NewsOut>(
-          (user) => ask<NewsOut>(NEWS_SYSTEM, user, NEWS_SCHEMA, 10_000),
-          newsPrompt(item, page, feed),
-          (o) => (o.relevant === false ? 0 : outWords(o.simple)),
-          'sade anlatım',
-          simpleTarget(basis),
-        );
-        if (!out || !applyNews(item, out, basis)) return false;
-        if (item.hidden || !item.story) return true;
-        // Teknik derinlik ayrı istekte yazılır: uzun yazı tek yanıtta sade anlatımı kısaltmasın.
-        const deep = await writeDeep(NEWS_DEEP_SYSTEM, {
-          kind: 'haber',
-          title: item.titleTr ?? item.titleOriginal,
-          importance: item.importance,
-          story: item.story,
-          source: source || item.excerptOriginal,
-        });
-        if (!deep) {
-          // Sade anlatım yayımlanır; teknik yazı sonraki çalışmada yeniden denenir.
-          item.writerVersion = NEWS_WRITER_VERSION - 1;
-          return false;
-        }
-        applyDeep(item.story, deep);
-        return true;
-      },
-    });
-  }
-  const papers = state.papers.filter(needsPaper).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.upvotes - a.upvotes);
-  for (const paper of papers) {
-    jobs.push({
-      label: `makale ${paper.id}`,
-      run: async () => {
-        let fullText = '';
-        const htmlUrl = arxivHtmlUrl(paper.arxivUrl);
-        if (htmlUrl) {
-          try {
-            fullText = (await fetchPage(htmlUrl)).text;
-          } catch (error) {
-            log.info(`Makalenin tam metni okunamadı (${paper.id}): ${errorMessage(error)}`);
-          }
-        }
-        const basis = fullText.length >= 2000 ? 'full' : 'excerpt';
-        const out = await askLong<PaperOut>(
-          (user) => ask<PaperOut>(PAPER_SYSTEM, user, PAPER_SCHEMA, 10_000),
-          paperPrompt(paper, fullText),
-          (o) => outWords(o.simple),
-          'sade anlatım',
-          simpleTarget(basis),
-        );
-        if (!out || !applyPaper(paper, out, basis) || !paper.story) return false;
-        const source = basis === 'full' ? truncate(fullText, PAPER_SOURCE_LIMIT) : paper.abstractOriginal;
-        const deep = await writeDeep(PAPER_DEEP_SYSTEM, {
-          kind: 'makale',
-          title: paper.titleTr ?? paper.titleOriginal,
-          importance: null,
-          story: paper.story,
-          source,
-        });
-        if (!deep) {
-          paper.writerVersion = PAPER_WRITER_VERSION - 1;
-          return false;
-        }
-        applyDeep(paper.story, deep);
-        return true;
-      },
-    });
-  }
-  for (const vuln of state.security.filter(needsKev)) {
-    jobs.push({
-      label: `açık ${vuln.cveId}`,
-      run: async () => {
-        const out = await ask<KevOut>(KEV_SYSTEM, kevPrompt(vuln), KEV_SCHEMA, 1200);
-        return out ? applyKev(vuln, out) : false;
-      },
-    });
-  }
-  for (const model of state.models.filter(needsModel)) {
-    jobs.push({
-      label: `model ${model.id}`,
-      run: async () => {
-        const out = await ask<ModelOut>(MODEL_SYSTEM, modelPrompt(model), MODEL_SCHEMA, 800);
-        return out ? applyModel(model, out) : false;
-      },
-    });
-  }
-  for (const repo of state.repos.filter(needsRepo)) {
-    jobs.push({
-      label: `proje ${repo.id}`,
-      run: async () => {
-        let readme = '';
-        try {
-          readme = (await options.fetchReadme?.(repo)) ?? '';
-        } catch (error) {
-          log.info(`README okunamadı (${repo.id}): ${errorMessage(error)}`);
-        }
-        const basis = readme.length >= 200 ? 'readme' : 'description';
-        const out = await ask<RepoOut>(REPO_SYSTEM, repoPrompt(repo, readme), REPO_SCHEMA, 2000);
-        return out ? applyRepo(repo, out, basis) : false;
-      },
-    });
-  }
-
-  const selected = jobs.slice(0, maxItems);
+  const pending = state.news.filter(needsNews).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  const selected = pending.slice(0, maxItems);
   let written = 0;
-  await mapLimit(selected, options.concurrency ?? 4, async (job) => {
+  await mapLimit(selected, options.concurrency ?? 4, async (item) => {
     if (fatal || Date.now() > deadline) return;
-    const ok = await job.run().catch((error) => {
-      log.warn(`${job.label}: ${errorMessage(error)}`);
+    const ok = await write(item).catch((error) => {
+      log.warn(`haber ${item.id}: ${errorMessage(error)}`);
       return false;
     });
     if (ok) written++;
     else failed++;
   });
 
-  const pending = jobs.length - written;
-  const note = fatal ?? (pending > 0 ? `${pending} kayıt sonraki çalışmalarda yazılacak` : null);
+  const left = pending.length - written;
+  const note = fatal ?? (left > 0 ? `${left} haber sonraki çalışmalarda yazılacak` : null);
   if (fatal) log.error(`Yapay zekâ editörü durdu: ${fatal}`);
   log.info(
-    `Yapay zekâ editörü (${llm.model}): ${written} kayıt yazıldı, ${failed} başarısız, ${pending} bekliyor; ` +
+    `Yapay zekâ editörü (${llm.model}): ${written} haber yazıldı, ${failed} başarısız, ${left} bekliyor; ` +
       `${usage.inputTokens} girdi, ${usage.outputTokens} çıktı belirteci.`,
   );
-  return { model: llm.model, written, failed, pending, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, note };
+  return { model: llm.model, written, failed, pending: left, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, note };
 }
+
+/** Testler ve günlük için: içerikte işaretli olup açıklaması olmayan anahtar kalmadığını denetler. */
+export function danglingMarks(content: ArticleContent): string[] {
+  const keys = [...markedKeys(modeText(content.simple)), ...markedKeys(modeText(content.technical))];
+  return keys.filter((k) => !content.terms[k]);
+}
+

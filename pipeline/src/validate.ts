@@ -1,5 +1,8 @@
+import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
 import { migrateCategory } from './categories.ts';
-import type { AiModel, NewsItem, Paper, Repo, Vulnerability } from './types.ts';
+import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
+import { findSource } from './sources/feeds.ts';
+import type { AiModel, Area, ArticleContent, NewsItem, Paper, Repo, Story, Vulnerability } from './types.ts';
 import { CATEGORIES } from './types.ts';
 
 /**
@@ -69,6 +72,45 @@ function isStory(value: unknown): boolean {
   );
 }
 
+function isModeText(value: unknown): boolean {
+  if (!conforms(value, { overview: isNonEmpty })) return false;
+  const sections = (value as Record<string, unknown>)['sections'];
+  return (
+    Array.isArray(sections) &&
+    sections.every(
+      (s) =>
+        conforms(s, { heading: isString }) &&
+        Array.isArray((s as Record<string, unknown>)['paragraphs']) &&
+        ((s as Record<string, unknown>)['paragraphs'] as unknown[]).length > 0 &&
+        ((s as Record<string, unknown>)['paragraphs'] as unknown[]).every(isNonEmpty),
+    )
+  );
+}
+
+function modeStrings(value: unknown): string[] {
+  if (!value || typeof value !== 'object') return [];
+  const m = value as { overview: string; sections: { paragraphs: string[] }[] };
+  return [m.overview, ...m.sections.flatMap((s) => s.paragraphs)];
+}
+
+/** Sürüm 4 metni: iki mod, arka plan ve işaretli her anahtarın kartı. */
+function isContent(value: unknown): boolean {
+  if (value === null) return true;
+  if (!value || typeof value !== 'object') return false;
+  const c = value as Record<string, unknown>;
+  if (!(c['basis'] === 'full' || c['basis'] === 'excerpt')) return false;
+  if (!isModeText(c['simple']) || !(c['technical'] === null || isModeText(c['technical']))) return false;
+  if (!isString(c['background'])) return false;
+  const terms = c['terms'];
+  if (!terms || typeof terms !== 'object' || Array.isArray(terms)) return false;
+  const termOk = Object.values(terms as Record<string, unknown>).every((t) =>
+    conforms(t, { tag: isNonEmpty, title: isNonEmpty, desc: isNonEmpty, example: isString }),
+  );
+  if (!termOk) return false;
+  const text = [...modeStrings(c['simple']), ...modeStrings(c['technical'])].join('\n');
+  return [...text.matchAll(MARK)].every((m) => Object.hasOwn(terms as object, m[1]));
+}
+
 function isRepoStory(value: unknown): boolean {
   if (value === null) return true;
   return (
@@ -96,6 +138,8 @@ const NEWS_SHAPE: Record<string, Check> = {
   titleTr: isNullableString,
   summaryTr: isNullableString,
   category: (v) => CATEGORIES.includes(v as never),
+  area: (v) => v === null || AREA_IDS.includes(v as never),
+  subtopic: (v) => v === null || SUBTOPIC_NAMES.includes(v as never),
   tags: isStringArray,
   translated: isBool,
   points: isNullableInt,
@@ -104,6 +148,7 @@ const NEWS_SHAPE: Record<string, Check> = {
   imageUrl: isNullableHttps,
   article: isArticle,
   story: isStory,
+  content: isContent,
   topics: isStringArray,
   importance: isNullableNumber,
   readingMinutes: isNullableNumber,
@@ -243,10 +288,11 @@ export const upgrade = {
     const item = obj(value);
     if (!item) return value;
     item['category'] = migrateCategory(item['category']) ?? 'industry';
-    return withDefaults(item, {
+    withDefaults(item, {
       imageUrl: null,
       article: null,
       story: null,
+      content: null,
       topics: [],
       importance: null,
       readingMinutes: null,
@@ -254,6 +300,30 @@ export const upgrade = {
       writerVersion: 0,
       hidden: false,
     });
+    // Eski uygulama sürümlerinin okuduğu ilk biçim artık yayımlanmıyor.
+    item['article'] = null;
+    if (item['area'] === undefined) {
+      const title = String(item['titleOriginal'] ?? '');
+      const excerpt = String(item['excerptOriginal'] ?? '');
+      const fallback = areaFromCategory(item['category'] as string) ?? findSource(String(item['sourceId']))?.area ?? null;
+      const area: Area | null = classifyArea(title, excerpt, fallback);
+      item['area'] = area;
+      item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
+      if (area && (item['category'] === 'industry' || item['category'] === 'science')) item['category'] = categoryFromArea(area);
+    }
+    if (item['subtopic'] === undefined) item['subtopic'] = null;
+    // Sürüm 2-3 anlatımı yeni editör yeniden yazana kadar sürüm 4 biçimine aktarılır.
+    // Türkçe harfleri olmadan yazılmış (bozuk) eski metinler aktarılmaz; yeni editör yeniden yazar.
+    if (item['content'] === null && item['story'] && isStory(item['story'])) {
+      const content: ArticleContent | null = contentFromStory(item['story'] as Story);
+      if (content && !lacksTurkishLetters(modeText(content.simple))) {
+        item['content'] = content;
+        item['readingMinutes'] = readingMinutes(content.simple);
+      }
+    }
+    // Aktarılan eski anlatım ikinci kez yayımlanmaz (dosya boyutu).
+    item['story'] = null;
+    return item;
   },
   models(value: unknown): unknown {
     const item = obj(value);

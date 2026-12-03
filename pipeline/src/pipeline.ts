@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { mergeKev, mergeModels, mergeNews, mergePapers, mergeRepos } from './merge.ts';
 import { FEEDS, findSource, HACKER_NEWS } from './sources/feeds.ts';
-import { fetchReadme, fetchTrendingRepos } from './sources/github.ts';
+import { fetchTrendingRepos } from './sources/github.ts';
 import { fetchHackerNews } from './sources/hackernews.ts';
 import { enrichModel, fetchDailyPapers, fetchTrendingModels } from './sources/huggingface.ts';
 import { fetchKev } from './sources/kev.ts';
@@ -12,6 +12,8 @@ import { isPromotion, isRelevant } from './classify.ts';
 import { fetchArticle, type ArticlePage } from './article.ts';
 import type { LlmClient } from './llm.ts';
 import { applyCategories, polishState, translatePending, type TranslateSummary } from './translate.ts';
+import { knownImage, wikipediaImage } from './images.ts';
+import { buildWeekly, type Weekly } from './weekly.ts';
 import { runEditor, type EditorSummary } from './writer.ts';
 import type { AiModel, Envelope, FeedSource, Meta, Paper, RawNews, Repo, SourceStatus, State, Vulnerability } from './types.ts';
 import { SCHEMA_VERSION } from './types.ts';
@@ -28,8 +30,8 @@ export interface Fetchers {
   kev: () => Promise<Vulnerability[]>;
   /** Haber sayfası (kapak görseli ve metin). */
   page: (url: string) => Promise<ArticlePage>;
-  /** Projenin sadeleştirilmiş README metni. */
-  readme: (repo: Repo) => Promise<string>;
+  /** Görseli olmayan haber için konu adıyla görsel arar (Wikipedia). */
+  image: (query: string) => Promise<string | null>;
 }
 
 export interface PipelineOptions {
@@ -53,10 +55,29 @@ export interface PipelineOptions {
 export interface PipelineResult {
   state: State;
   meta: Meta;
+  weekly: Weekly;
 }
 
 const FILES = ['news', 'models', 'papers', 'repos', 'security'] as const;
 type FileKey = (typeof FILES)[number];
+
+/** Önceki yayının haftalık özeti (yoksa null). */
+async function loadPreviousWeekly(options: PipelineOptions): Promise<Weekly | null> {
+  try {
+    let weekly: Weekly;
+    if (options.previousDir) {
+      weekly = JSON.parse(await readFile(join(options.previousDir, 'v1', 'weekly.json'), 'utf8'));
+    } else if (options.previousBaseUrl) {
+      const base = options.previousBaseUrl.replace(/\/+$/, '');
+      weekly = await fetchJson<Weekly>(`${base}/v1/weekly.json?t=${Date.now()}`, { retries: 1, timeoutMs: 20_000 });
+    } else {
+      return null;
+    }
+    return weekly && typeof weekly.generatedAt === 'string' && weekly.areas && weekly.topics ? weekly : null;
+  } catch {
+    return null;
+  }
+}
 
 async function loadPrevious(options: PipelineOptions): Promise<State> {
   const state: State = { news: [], models: [], papers: [], repos: [], security: [] };
@@ -93,7 +114,7 @@ function defaultFetchers(token: string | undefined): Fetchers {
     repos: () => fetchTrendingRepos(token),
     kev: () => fetchKev(),
     page: (url) => fetchArticle(url),
-    readme: (repo) => fetchReadme(repo, token),
+    image: (query) => wikipediaImage(query),
   };
 }
 
@@ -118,6 +139,9 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const now = options.now ?? new Date();
   const fetchers: Fetchers = { ...defaultFetchers(options.token), ...(options.fetchers ?? {}) };
   const previous = await loadPrevious(options);
+  const previousWeekly = await loadPreviousWeekly(options);
+  // Kaldırılan kaynakların eski haberleri yayımlanmaz.
+  previous.news = previous.news.filter((n) => findSource(n.sourceId));
   log.info(
     `Önceki yayın: ${previous.news.length} haber, ${previous.models.length} model, ${previous.papers.length} makale, ` +
       `${previous.repos.length} proje, ${previous.security.length} güvenlik kaydı`,
@@ -184,6 +208,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // 4) Türkçe metinler. Yapay zekâ editörü varsa kaynakları okuyup özgün metin yazar; yoksa (veya editör
   //    durursa) açık kaynak OPUS-MT ile başlık ve kısa açıklama çevrilir.
   applyCategories(state);
+  // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
+  const weekly = await buildWeekly(state.news, previousWeekly, options.llm, now);
   let editor: EditorSummary | null = null;
   if (options.llm) {
     const feedContent = new Map(freshNews.filter((n) => n.content).map((n) => [n.id, n.content!]));
@@ -193,7 +219,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       deadlineMs: options.aiDeadlineMs,
       feedContent,
       fetchPage: fetchers.page,
-      fetchReadme: fetchers.readme,
+      findImage: fetchers.image,
     });
   } else {
     await fetchNewImages(state, fetchers, now);
@@ -247,13 +273,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     sources: statuses.sort((a, b) => a.name.localeCompare(b.name, 'tr')),
   };
 
-  await writeOutput(options.outDir, output, meta);
-  return { state: output, meta };
+  await writeOutput(options.outDir, output, meta, weekly);
+  return { state: output, meta, weekly };
 }
 
 /** Editör yokken: bu çalışmada ilk kez görülen ve görseli olmayan haberlerin sayfasından kapak görselini okur. */
 async function fetchNewImages(state: State, fetchers: Fetchers, now: Date): Promise<void> {
   const nowIso = now.toISOString();
+  for (const item of state.news) item.imageUrl ??= knownImage(item.url);
   const targets = state.news.filter((n) => !n.imageUrl && n.firstSeenAt === nowIso).slice(0, 80);
   if (targets.length === 0) return;
   let found = 0;
@@ -271,7 +298,7 @@ async function fetchNewImages(state: State, fetchers: Fetchers, now: Date): Prom
   log.info(`Kapak görseli: ${targets.length} haberden ${found} tanesinde bulundu.`);
 }
 
-async function writeOutput(outDir: string, state: State, meta: Meta): Promise<void> {
+async function writeOutput(outDir: string, state: State, meta: Meta, weekly: Weekly): Promise<void> {
   const dir = join(outDir, 'v1');
   await mkdir(dir, { recursive: true });
   for (const key of FILES) {
@@ -283,6 +310,7 @@ async function writeOutput(outDir: string, state: State, meta: Meta): Promise<vo
     await writeFile(join(dir, `${key}.json`), JSON.stringify(envelope));
   }
   await writeFile(join(dir, 'meta.json'), JSON.stringify(meta, null, 2));
+  await writeFile(join(dir, 'weekly.json'), JSON.stringify(weekly));
   await writeFile(join(outDir, '.nojekyll'), '');
   await writeFile(join(outDir, 'index.html'), landingPage(meta));
 }
@@ -297,7 +325,7 @@ code{background:#eef;padding:2px 6px;border-radius:4px}table{border-collapse:col
 <body><h1>TechPulse Veri API</h1><p>TechPulse mobil uygulamasının okuduğu statik JSON uçları. Son güncelleme: <b>${escapeHtml(meta.generatedAt)}</b></p>
 <ul><li><code>v1/news.json</code> — haberler (${meta.counts.news})</li><li><code>v1/models.json</code> — trend modeller (${meta.counts.models})</li>
 <li><code>v1/papers.json</code> — makaleler (${meta.counts.papers})</li><li><code>v1/repos.json</code> — yükselen projeler (${meta.counts.repos})</li>
-<li><code>v1/security.json</code> — CISA KEV (${meta.counts.security})</li><li><code>v1/meta.json</code> — kaynak durumu</li></ul>
+<li><code>v1/security.json</code> — CISA KEV (${meta.counts.security})</li><li><code>v1/weekly.json</code> — haftalık özet ve gündemdeki konular</li><li><code>v1/meta.json</code> — kaynak durumu</li></ul>
 <h2>Kaynaklar</h2><table>${rows}</table><p>İçeriklerin tüm hakları kaynaklarına aittir; TechPulse yalnızca başlık, kısa Türkçe özet ve bağlantı yayımlar.</p></body></html>`;
 }
 

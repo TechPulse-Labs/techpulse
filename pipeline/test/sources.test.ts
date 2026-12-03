@@ -20,6 +20,7 @@ const source: FeedSource = {
   url: 'https://example.com/feed',
   homepage: 'https://example.com',
   defaultCategory: 'ai',
+  area: 'ai',
   maxItems: 10,
 };
 
