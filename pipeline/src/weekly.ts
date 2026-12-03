@@ -31,7 +31,7 @@ export const WEEKLY_SYSTEM = `Sen TechPulse'un editörüsün. Uygulamanın Keşf
 1) areas: Listede haberi olan her alan için:
 - badge: O alanda bu haftanın öne çıkan gelişmesini SAYIYLA anlatan kısa ifade; en fazla 40 karakter, küçük harfle başlar ve şu cümlenin içine oturur: "Bu hafta X, Y ve Z öne çıktı." Örnekler: "1 yeni açık ağırlıklı model", "2 kritik güvenlik yaması", "1 majör dil sürümü", "2 SDK güncellemesi", "1 oyun motoru güncellemesi". Sayı listedeki haberlerle doğrulanabilmeli.
 - detail: Alanın haftadaki en önemli gelişmesi; tek cümle, en fazla 120 karakter, somut (ürün, sürüm ya da kurum adıyla). Örnek: "TypeScript 6.0 sürüm notlarındaki kırıcı değişiklikler kesinleşti."
-2) topics: Listede haberi olan her alt başlık için gündemdeki konuları anlatan kısa bir isim öbeği; en fazla 60 karakter, nokta yok. Örnekler: "Açık ağırlıklı modeller, benchmark ve yerel çalıştırma", "Godot 4.5, Unity ve Unreal Engine güncellemeleri", "npm, PyPI ve CI/CD paket güvenliği uyarıları".
+2) topics: Listede haberi olan her alt başlık için gündemdeki konuları anlatan kısa bir isim öbeği; en fazla 55 karakter, nokta yok. Cümle ya da haber başlığı değil; öne çıkan 2-3 ürün, teknoloji ya da konuyu virgülle sıralayan bir öbek. Örnekler: "Açık ağırlıklı modeller, benchmark ve yerel çalıştırma", "Godot 4.5, Unity ve Unreal Engine güncellemeleri", "npm, PyPI ve CI/CD paket güvenliği uyarıları".
 
 Yalnızca listedeki haberlere dayan; olgu uydurma. Doğal ve doğru bir Türkçe kullan, "yapay zekâ" yaz.`;
 
@@ -125,8 +125,9 @@ export function applyWeekly(out: WeeklyOut, byArea: Map<Area, NewsItem[]>, now: 
   }
   for (const t of Array.isArray(out.topics) ? out.topics : []) {
     if (!SUBTOPIC_NAMES.includes(t.name)) continue;
-    const summary = plain(t.summary, 72).replace(/[.]+$/, '');
-    if (summary) weekly.topics[t.name] = summary;
+    // Uzun yanıt kesilip "…" ile gösterilmez; özet yoksa uygulama konunun son haberini gösterir.
+    const summary = plain(t.summary, 400).replace(/[.]+$/, '');
+    if (summary && summary.length <= 80) weekly.topics[t.name] = summary;
   }
   return weekly;
 }

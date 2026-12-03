@@ -303,7 +303,7 @@ describe('yapay zekâ editörü', () => {
     const deepRequest = requests.find((r) => r.schema === DEEP_SCHEMA && r.user.includes('seven billion'))!;
     assert.match(deepRequest.user, /phi5 = Phi-5; parametre = Parametre/);
     assert.match(deepRequest.user, /Temel anlatımın bölüm başlıkları: "Küçük model nasıl akıl yürütüyor\?"/);
-    assert.match(deepRequest.user, /toplam 900-1\.500 kelime/, 'önemli haberde teknik yazı daha uzun istenir');
+    assert.match(deepRequest.user, /toplam 1\.000-1\.500 kelime/, 'önemli haberde teknik yazı daha uzun istenir');
     // Kısa kalan yanıt bir kez daha istenir.
     assert.ok(requests.some((r) => r.schema === NEWS_SCHEMA && /Önceki denemende Temel anlatım \d+ kelimeydi/.test(r.user)));
 
