@@ -5,13 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../core/categories.dart';
+import '../core/areas.dart';
 import '../core/config.dart';
 import '../core/theme.dart';
 import '../data/data_source.dart';
 import '../data/local_store.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import 'feed_logic.dart';
 
 // ---------------------------------------------------------------------------
 // Altyapı. main.dart gerçek nesneleri, testler sahtelerini verir (override).
@@ -33,506 +34,539 @@ final repositoryProvider = Provider<TechPulseRepository>(
 final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 // ---------------------------------------------------------------------------
-// Veri akışları: her biri önce önbelleği, sonra ağdan geleni yayar.
+// Veri: önce önbellek, sonra ağ.
 // ---------------------------------------------------------------------------
 
 Feed<NewsItem> parseNews(String body) => Feed.parse(body, NewsItem.fromJson);
-Feed<AiModel> parseModels(String body) => Feed.parse(body, AiModel.fromJson);
-Feed<Paper> parsePapers(String body) => Feed.parse(body, Paper.fromJson);
-Feed<Repo> parseRepos(String body) => Feed.parse(body, Repo.fromJson);
-Feed<Vulnerability> parseSecurity(String body) => Feed.parse(body, Vulnerability.fromJson);
 
 final newsProvider = StreamProvider<Snapshot<Feed<NewsItem>>>(
   (ref) => ref.watch(repositoryProvider).watch(Endpoint.news, parseNews),
 );
 
-final modelsProvider = StreamProvider<Snapshot<Feed<AiModel>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.models, parseModels),
+final weeklyProvider = StreamProvider<Snapshot<Weekly>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.weekly, Weekly.parse),
 );
 
-final papersProvider = StreamProvider<Snapshot<Feed<Paper>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.papers, parsePapers),
-);
-
-final reposProvider = StreamProvider<Snapshot<Feed<Repo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.repos, parseRepos),
-);
-
-final securityProvider = StreamProvider<Snapshot<Feed<Vulnerability>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.security, parseSecurity),
-);
-
-final metaProvider = StreamProvider<Snapshot<FeedMeta>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.meta, parseMeta),
-);
-
-/// Uygulamada gösterilecek haberler (editörün gizlediği ilgisiz kayıtlar hariç), en yeniden eskiye.
-final visibleNewsProvider = Provider<List<NewsItem>>((ref) {
+/// Uygulamada gösterilen haberler (alanı ve metni olanlar), en yeniden eskiye.
+final articlesProvider = Provider<List<NewsItem>>((ref) {
   final items = ref.watch(newsProvider).value?.data.items ?? const <NewsItem>[];
-  return items.where((n) => !n.hidden).toList()..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+  return items.where((n) => n.readable).toList()..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
 });
 
-/// Aşağı çekip yenileme. Başarısız olursa kullanıcıya gösterilecek hatayı döndürür.
-Future<AppException?> refreshFeed<T>(
-  WidgetRef ref,
-  Endpoint endpoint,
-  T Function(String body) parse,
-  void Function() invalidate,
-) async {
+final weeklyDataProvider = Provider<Weekly>((ref) => ref.watch(weeklyProvider).value?.data ?? Weekly.empty);
+
+/// Akışı ağdan yeniler. Başarısız olursa kullanıcıya gösterilecek hatayı döndürür.
+Future<AppException?> refreshFeeds(WidgetRef ref) async {
+  final repo = ref.read(repositoryProvider);
   try {
-    await ref.read(repositoryProvider).refresh(endpoint, parse);
-    invalidate();
-    return null;
+    await repo.refresh(Endpoint.news, parseNews);
+    ref.invalidate(newsProvider);
   } catch (error) {
     return AppException.from(error);
   }
-}
-
-/// Haber akışını ve kaynak durumunu birlikte yeniler.
-Future<AppException?> refreshNews(WidgetRef ref) async {
-  final error = await refreshFeed(ref, Endpoint.news, parseNews, () => ref.invalidate(newsProvider));
-  unawaited(refreshFeed(ref, Endpoint.meta, parseMeta, () => ref.invalidate(metaProvider)));
-  unawaited(refreshFeed(ref, Endpoint.security, parseSecurity, () => ref.invalidate(securityProvider)));
-  return error;
+  try {
+    await repo.refresh(Endpoint.weekly, Weekly.parse);
+    ref.invalidate(weeklyProvider);
+  } catch (_) {
+    // Haftalık özet alınamazsa akış yine günceldir.
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
-// Ayarlar (telefonda saklanır)
+// Tercihler (telefonda saklanır)
 // ---------------------------------------------------------------------------
 
-/// Haber metninin yazı boyutu.
-enum ReadingSize {
-  small('Küçük', 0.9),
-  normal('Normal', 1.0),
-  large('Büyük', 1.15),
-  xlarge('Çok büyük', 1.3);
-
-  const ReadingSize(this.label, this.scale);
-
-  final String label;
-  final double scale;
-
-  ReadingSize get smaller => index == 0 ? this : ReadingSize.values[index - 1];
-  ReadingSize get larger => index == ReadingSize.values.length - 1 ? this : ReadingSize.values[index + 1];
-}
-
-/// Haber anlatımının seviyesi.
-enum ReadingLevel {
-  simple('Sade anlatım', 'Konuyu bilmeyen biri için, günlük dille'),
-  technical('Teknik derinlik', 'Sürümler, mimari ve teknik ayrıntılarla');
-
-  const ReadingLevel(this.label, this.description);
-
-  final String label;
-  final String description;
+abstract final class PrefKeys {
+  static const onboardingSeen = 'techpulse_onboarding_seen';
+  static const userName = 'techpulse_user_name';
+  static const interests = 'techpulse_interests';
+  static const theme = 'techpulse_theme';
+  static const font = 'techpulse_font_size';
+  static const originalTitle = 'techpulse_original_title';
+  static const notifications = 'techpulse_notifications';
+  static const notifiedIds = 'techpulse_notified_ids';
 }
 
 @immutable
-class AppSettings {
-  const AppSettings({
+class Settings {
+  const Settings({
     required this.themeMode,
-    required this.accent,
-    required this.readingSize,
-    required this.readingLevel,
-    required this.showOriginalTitles,
-    required this.recordHistory,
+    required this.font,
+    required this.showOriginalTitle,
+    required this.name,
+    required this.interests,
+    required this.onboardingSeen,
   });
 
   final ThemeMode themeMode;
+  final FontScale font;
+  final bool showOriginalTitle;
+  final String name;
 
-  /// Uygulamanın vurgu rengi (düğmeler, seçili sekme, logo).
-  final AccentColor accent;
-  final ReadingSize readingSize;
+  /// Seçili alanlar, prototipteki sırayla.
+  final List<Area> interests;
+  final bool onboardingSeen;
 
-  /// Haber açıldığında önce hangi anlatım gösterilsin.
-  final ReadingLevel readingLevel;
-
-  /// Türkçe başlığın altında kaynağın orijinal başlığını da göster.
-  final bool showOriginalTitles;
-
-  /// Okunan haberler okuma geçmişine kaydedilsin mi?
-  final bool recordHistory;
-
-  AppSettings copyWith({
+  Settings copyWith({
     ThemeMode? themeMode,
-    AccentColor? accent,
-    ReadingSize? readingSize,
-    ReadingLevel? readingLevel,
-    bool? showOriginalTitles,
-    bool? recordHistory,
-  }) => AppSettings(
+    FontScale? font,
+    bool? showOriginalTitle,
+    String? name,
+    List<Area>? interests,
+    bool? onboardingSeen,
+  }) => Settings(
     themeMode: themeMode ?? this.themeMode,
-    accent: accent ?? this.accent,
-    readingSize: readingSize ?? this.readingSize,
-    readingLevel: readingLevel ?? this.readingLevel,
-    showOriginalTitles: showOriginalTitles ?? this.showOriginalTitles,
-    recordHistory: recordHistory ?? this.recordHistory,
+    font: font ?? this.font,
+    showOriginalTitle: showOriginalTitle ?? this.showOriginalTitle,
+    name: name ?? this.name,
+    interests: interests ?? this.interests,
+    onboardingSeen: onboardingSeen ?? this.onboardingSeen,
   );
 }
 
-class SettingsController extends Notifier<AppSettings> {
-  static const _theme = 'settings.themeMode';
-  static const _accent = 'settings.accent';
-  static const _size = 'settings.readingSize';
-  static const _level = 'settings.readingLevel';
-  static const _original = 'settings.showOriginalTitles';
-  static const _history = 'settings.recordHistory';
-
+class SettingsController extends Notifier<Settings> {
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
 
   @override
-  AppSettings build() {
-    final prefs = ref.watch(sharedPreferencesProvider);
-    T pick<T extends Enum>(List<T> values, String key, T fallback) =>
-        values.where((v) => v.name == prefs.getString(key)).firstOrNull ?? fallback;
-    return AppSettings(
-      // Varsayılan: telefonun açık/koyu tema ayarı.
-      themeMode: pick(ThemeMode.values, _theme, ThemeMode.system),
-      accent: AccentColor.fromName(prefs.getString(_accent)),
-      readingSize: pick(ReadingSize.values, _size, ReadingSize.normal),
-      readingLevel: pick(ReadingLevel.values, _level, ReadingLevel.simple),
-      showOriginalTitles: prefs.getBool(_original) ?? false,
-      recordHistory: prefs.getBool(_history) ?? true,
+  Settings build() {
+    final p = _prefs;
+    final storedInterests = p.getStringList(PrefKeys.interests);
+    return Settings(
+      themeMode: switch (p.getString(PrefKeys.theme)) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
+      font: FontScale.fromName(p.getString(PrefKeys.font)),
+      showOriginalTitle: p.getBool(PrefKeys.originalTitle) ?? true,
+      name: p.getString(PrefKeys.userName) ?? '',
+      interests: storedInterests == null
+          ? Area.defaultInterests
+          : _ordered(storedInterests.map(Area.fromId).whereType<Area>()),
+      onboardingSeen: p.getString(PrefKeys.onboardingSeen) == '1',
     );
   }
 
-  void setThemeMode(ThemeMode mode) {
+  static List<Area> _ordered(Iterable<Area> areas) {
+    final set = areas.toSet();
+    return Area.topicOrder.where(set.contains).toList();
+  }
+
+  void setTheme(ThemeMode mode) {
     state = state.copyWith(themeMode: mode);
-    unawaited(_prefs.setString(_theme, mode.name));
+    unawaited(
+      _prefs.setString(PrefKeys.theme, switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      }),
+    );
   }
 
-  void setAccent(AccentColor accent) {
-    state = state.copyWith(accent: accent);
-    unawaited(_prefs.setString(_accent, accent.name));
+  void setFont(FontScale font) {
+    state = state.copyWith(font: font);
+    unawaited(_prefs.setString(PrefKeys.font, font.name));
   }
 
-  void setReadingSize(ReadingSize size) {
-    state = state.copyWith(readingSize: size);
-    unawaited(_prefs.setString(_size, size.name));
+  void setShowOriginalTitle(bool value) {
+    state = state.copyWith(showOriginalTitle: value);
+    unawaited(_prefs.setBool(PrefKeys.originalTitle, value));
   }
 
-  void setReadingLevel(ReadingLevel level) {
-    state = state.copyWith(readingLevel: level);
-    unawaited(_prefs.setString(_level, level.name));
+  /// Boşluklar sadeleştirilir, en fazla 42 karakter.
+  String setName(String raw) {
+    var name = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (name.length > 42) name = name.substring(0, 42);
+    state = state.copyWith(name: name);
+    unawaited(_prefs.setString(PrefKeys.userName, name));
+    return name;
   }
 
-  void setShowOriginalTitles(bool value) {
-    state = state.copyWith(showOriginalTitles: value);
-    unawaited(_prefs.setBool(_original, value));
+  void setInterests(Iterable<Area> areas) {
+    final list = _ordered(areas);
+    state = state.copyWith(interests: list);
+    unawaited(_prefs.setStringList(PrefKeys.interests, list.map((a) => a.name).toList()));
   }
 
-  void setRecordHistory(bool value) {
-    state = state.copyWith(recordHistory: value);
-    unawaited(_prefs.setBool(_history, value));
+  void finishOnboarding() {
+    state = state.copyWith(onboardingSeen: true);
+    unawaited(_prefs.setString(PrefKeys.onboardingSeen, '1'));
+  }
+
+  /// "Başlangıç Tanıtımını Tekrar Gör".
+  void showOnboarding() => state = state.copyWith(onboardingSeen: false);
+
+  /// "Tüm verileri sil": alanlar varsayılana döner, isim silinir, orijinal başlık açılır, yazı boyutu Normal.
+  void resetPreferences() {
+    setInterests(Area.defaultInterests);
+    setName('');
+    setShowOriginalTitle(true);
+    setFont(FontScale.normal);
   }
 }
 
-final settingsProvider = NotifierProvider<SettingsController, AppSettings>(SettingsController.new);
+final settingsProvider = NotifierProvider<SettingsController, Settings>(SettingsController.new);
 
 // ---------------------------------------------------------------------------
-// Profil (yalnızca bu telefonda saklanır; hesap gerekmez)
+// Kaydedilenler ve çalışma notları (SQLite'ta; haberin tamamı saklanır)
 // ---------------------------------------------------------------------------
+
+/// Okuma modu: Temel (sade) veya Teknik.
+enum ReadingMode { simple, technical }
 
 @immutable
-class Profile {
-  const Profile({required this.name, required this.interests, required this.onboarded});
+class SavedEntry {
+  const SavedEntry({required this.item, required this.savedAt, this.note = '', this.paraComments = const {}});
 
-  /// Ana sayfadaki selamda kullanılır ("Günaydın, Esma").
-  final String name;
+  final NewsItem item;
+  final DateTime savedAt;
 
-  /// Kullanıcının seçtiği konular. "Sizin İçin" akışı bu konulardan oluşur.
-  final List<TechCategory> interests;
-  final bool onboarded;
+  /// Kişisel çalışma notu (en fazla 100 kelime).
+  final String note;
 
-  String get firstName => name.trim().split(RegExp(r'\s+')).first;
+  /// Satır arası notlar: `simple:0`, `technical:3` → not.
+  final Map<String, String> paraComments;
 
-  String get displayName => name.trim().isEmpty ? 'TechPulse okuru' : name.trim();
+  String get id => item.id;
 
-  String get initials {
-    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return '';
-    final first = parts.first.characters.first;
-    final second = parts.length > 1 ? parts[1].characters.first : '';
-    return trUpper('$first$second');
+  SavedEntry copyWith({String? note, Map<String, String>? paraComments}) => SavedEntry(
+    item: item,
+    savedAt: savedAt,
+    note: note ?? this.note,
+    paraComments: paraComments ?? this.paraComments,
+  );
+
+  static String paraKey(ReadingMode mode, int index) => '${mode.name}:$index';
+
+  /// Yedek dosyası ve PDF için: "simple:2" → (Temel, 3. paragraf).
+  static (ReadingMode, int)? parseParaKey(String key) {
+    final parts = key.split(':');
+    if (parts.length != 2) return null;
+    final mode = ReadingMode.values.where((m) => m.name == parts[0]).firstOrNull;
+    final index = int.tryParse(parts[1]);
+    return mode == null || index == null ? null : (mode, index);
   }
 
-  Profile copyWith({String? name, List<TechCategory>? interests, bool? onboarded}) =>
-      Profile(name: name ?? this.name, interests: interests ?? this.interests, onboarded: onboarded ?? this.onboarded);
+  Map<String, dynamic> toJson() => {'v': 4, 'item': item.toJson(), 'note': note, 'paraComments': paraComments};
+
+  static SavedEntry? fromRecord(BookmarkRecord record) {
+    if (record.kind != BookmarkKind.news) return null;
+    try {
+      final decoded = jsonDecode(record.payload);
+      if (decoded is! Map<String, dynamic>) return null;
+      // 3. sürümde kaydın kendisi saklanıyordu; 4. sürümde not ve satır arası notlarla birlikte.
+      final itemJson = decoded['v'] == 4 && decoded['item'] is Map<String, dynamic>
+          ? decoded['item'] as Map<String, dynamic>
+          : decoded;
+      final comments = <String, String>{};
+      final raw = decoded['paraComments'];
+      if (raw is Map<String, dynamic>) {
+        for (final e in raw.entries) {
+          if (e.value is String && (e.value as String).trim().isNotEmpty) comments[e.key] = e.value as String;
+        }
+      }
+      return SavedEntry(
+        item: NewsItem.fromJson(itemJson),
+        savedAt: record.savedAt,
+        note: decoded['note'] is String ? decoded['note'] as String : '',
+        paraComments: comments,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  BookmarkRecord toRecord() => BookmarkRecord(
+    key: BookmarkRecord.keyFor(BookmarkKind.news, id),
+    kind: BookmarkKind.news,
+    payload: jsonEncode(toJson()),
+    savedAt: savedAt,
+  );
+
+  int get bytes => utf8.encode(jsonEncode(toJson())).length;
 }
 
-class ProfileController extends Notifier<Profile> {
-  static const _name = 'profile.name';
-  static const _interests = 'profile.interests';
-  static const _onboarded = 'profile.onboarded';
-
-  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
-
-  @override
-  Profile build() {
-    final prefs = ref.watch(sharedPreferencesProvider);
-    return Profile(
-      name: prefs.getString(_name) ?? '',
-      interests: [for (final key in prefs.getStringList(_interests) ?? const <String>[]) ?TechCategory.tryKey(key)],
-      onboarded: prefs.getBool(_onboarded) ?? false,
-    );
-  }
-
-  void setName(String name) {
-    state = state.copyWith(name: name.trim());
-    unawaited(_prefs.setString(_name, name.trim()));
-  }
-
-  void setInterests(List<TechCategory> interests) {
-    state = state.copyWith(interests: List.unmodifiable(interests));
-    unawaited(_prefs.setStringList(_interests, [for (final c in interests) c.key]));
-  }
-
-  void completeOnboarding({required String name, required List<TechCategory> interests}) {
-    setName(name);
-    setInterests(interests);
-    state = state.copyWith(onboarded: true);
-    unawaited(_prefs.setBool(_onboarded, true));
-  }
-}
-
-final profileProvider = NotifierProvider<ProfileController, Profile>(ProfileController.new);
-
-/// Bu telefondaki bütün kişisel verileri siler: profil, ayarlar, kaydedilenler, okuma geçmişi ve önbellek.
-/// Uygulama ilk açılış ekranına döner.
-Future<void> resetAllUserData(WidgetRef ref) async {
-  await ref.read(localStoreProvider).clearAll();
-  await ref.read(sharedPreferencesProvider).clear();
-  ref.invalidate(bookmarksProvider);
-  ref.invalidate(historyProvider);
-  ref.invalidate(settingsProvider);
-  ref.invalidate(profileProvider);
-  ref.invalidate(homeFeedProvider);
-  ref.invalidate(appTabProvider);
-}
-
-// ---------------------------------------------------------------------------
-// Kişisel listeler: kaydedilenler ve okuma geçmişi (telefondaki SQLite veritabanında)
-// ---------------------------------------------------------------------------
-
-class UserListController extends AsyncNotifier<List<BookmarkRecord>> {
-  UserListController(this.list);
-
-  final UserList list;
-
-  @override
-  Future<List<BookmarkRecord>> build() => ref.watch(localStoreProvider).records(list);
-
+class SavedController extends AsyncNotifier<List<SavedEntry>> {
   LocalStore get _store => ref.read(localStoreProvider);
 
-  bool contains(String key) => state.value?.any((b) => b.key == key) ?? false;
-
-  /// Listede varsa çıkarır, yoksa ekler. Yeni durumu (listede mi) döndürür.
-  Future<bool> toggle(BookmarkKind kind, Entry entry) async {
-    final key = BookmarkRecord.keyFor(kind, entry.id);
-    final current = state.value ?? await future;
-    if (current.any((b) => b.key == key)) {
-      await _store.deleteRecord(list, key);
-      state = AsyncData(current.where((b) => b.key != key).toList());
-      return false;
-    }
-    await add(kind, entry);
-    return true;
+  @override
+  Future<List<SavedEntry>> build() async {
+    final records = await _store.records(UserList.bookmarks);
+    return records.map(SavedEntry.fromRecord).whereType<SavedEntry>().toList();
   }
 
-  /// Ekler veya (geçmişte) zamanını günceller.
-  Future<void> add(BookmarkKind kind, Entry entry) async {
-    final key = BookmarkRecord.keyFor(kind, entry.id);
-    final current = state.value ?? await future;
-    final record = BookmarkRecord(
-      key: key,
-      kind: kind,
-      payload: jsonEncode(entry.raw),
-      savedAt: ref.read(clockProvider)(),
-    );
-    await _store.saveRecord(list, record);
-    if (list == UserList.history) {
-      // Depo, saklama süresini ve sınırı uygular; liste depodan yeniden okunur.
-      state = AsyncData(await _store.records(list));
+  List<SavedEntry> get _list => state.value ?? const [];
+
+  SavedEntry? entry(String id) => _list.where((e) => e.id == id).firstOrNull;
+
+  Future<SavedEntry> save(NewsItem item) async {
+    final existing = entry(item.id);
+    if (existing != null) return existing;
+    final entry0 = SavedEntry(item: item, savedAt: ref.read(clockProvider)());
+    state = AsyncData([entry0, ..._list]);
+    await _store.saveRecord(UserList.bookmarks, entry0.toRecord());
+    return entry0;
+  }
+
+  Future<void> remove(String id) async {
+    state = AsyncData(_list.where((e) => e.id != id).toList());
+    await _store.deleteRecord(UserList.bookmarks, BookmarkRecord.keyFor(BookmarkKind.news, id));
+  }
+
+  Future<void> _update(SavedEntry updated) async {
+    state = AsyncData([for (final e in _list) e.id == updated.id ? updated : e]);
+    await _store.saveRecord(UserList.bookmarks, updated.toRecord());
+  }
+
+  Future<void> setNote(String id, String note) async {
+    final current = entry(id);
+    if (current != null) await _update(current.copyWith(note: note.trim()));
+  }
+
+  Future<void> setParaComment(String id, String key, String text) async {
+    final current = entry(id);
+    if (current == null) return;
+    final comments = Map<String, String>.of(current.paraComments);
+    if (text.trim().isEmpty) {
+      comments.remove(key);
     } else {
-      state = AsyncData([record, ...current.where((b) => b.key != key)]);
+      comments[key] = text.trim();
     }
+    await _update(current.copyWith(paraComments: comments));
   }
 
-  Future<void> remove(BookmarkRecord record) async {
-    final current = state.value ?? await future;
-    await _store.deleteRecord(list, record.key);
-    state = AsyncData(current.where((b) => b.key != record.key).toList());
-  }
-
-  Future<void> restore(BookmarkRecord record) async {
-    final current = state.value ?? await future;
-    await _store.saveRecord(list, record);
-    final next = [record, ...current.where((b) => b.key != record.key)]..sort((a, b) => b.savedAt.compareTo(a.savedAt));
-    state = AsyncData(next);
+  /// Yedekten geri yükleme: kayıtlar aynen yazılır (aynı haber varsa yedektekiyle değişir).
+  Future<void> restore(List<SavedEntry> entries) async {
+    await _store.clearList(UserList.bookmarks);
+    for (final e in entries) {
+      await _store.saveRecord(UserList.bookmarks, e.toRecord());
+    }
+    state = AsyncData([...entries]..sort((a, b) => b.savedAt.compareTo(a.savedAt)));
   }
 
   Future<void> clear() async {
-    await _store.clearList(list);
     state = const AsyncData([]);
+    await _store.clearList(UserList.bookmarks);
   }
 }
 
-final bookmarksProvider = AsyncNotifierProvider<UserListController, List<BookmarkRecord>>(
-  () => UserListController(UserList.bookmarks),
-);
-final historyProvider = AsyncNotifierProvider<UserListController, List<BookmarkRecord>>(
-  () => UserListController(UserList.history),
-);
+final savedProvider = AsyncNotifierProvider<SavedController, List<SavedEntry>>(SavedController.new);
 
-final isBookmarkedProvider = Provider.family<bool, String>(
-  (ref, key) => ref.watch(bookmarksProvider).value?.any((b) => b.key == key) ?? false,
-);
-final isReadProvider = Provider.family<bool, String>(
-  (ref, key) => ref.watch(historyProvider).value?.any((b) => b.key == key) ?? false,
-);
+final savedListProvider = Provider<List<SavedEntry>>((ref) => ref.watch(savedProvider).value ?? const []);
 
-/// Okuma geçmişindeki son 40 haberin konu dağılımı (0-1). "Sizin İçin" sıralamasında hafif bir etki yapar.
-final readingAffinityProvider = Provider<Map<TechCategory, double>>((ref) {
-  final records = ref.watch(historyProvider).value ?? const <BookmarkRecord>[];
-  final counts = <TechCategory, int>{};
-  var total = 0;
-  for (final record in records.where((r) => r.kind == BookmarkKind.news).take(40)) {
+// ---------------------------------------------------------------------------
+// Bildirimler (en fazla 50 kayıt; telefonda saklanır)
+// ---------------------------------------------------------------------------
+
+@immutable
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.area,
+    required this.title,
+    required this.publishedAt,
+    required this.unread,
+  });
+
+  /// Haber kimliği.
+  final String id;
+  final Area area;
+  final String title;
+  final DateTime publishedAt;
+  final bool unread;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'area': area.name,
+    'title': title,
+    'publishedAt': publishedAt.toUtc().toIso8601String(),
+    'unread': unread,
+  };
+
+  static AppNotification? fromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final area = Area.fromId(json['area']);
+    final date = json['publishedAt'] is String ? DateTime.tryParse(json['publishedAt'] as String)?.toLocal() : null;
+    if (area == null || date == null || json['id'] is! String || json['title'] is! String) return null;
+    return AppNotification(
+      id: json['id'] as String,
+      area: area,
+      title: json['title'] as String,
+      publishedAt: date,
+      unread: json['unread'] == true,
+    );
+  }
+}
+
+class NotificationsController extends Notifier<List<AppNotification>> {
+  static const limit = 50;
+
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  @override
+  List<AppNotification> build() {
+    final raw = _prefs.getString(PrefKeys.notifications);
+    if (raw == null) return const [];
     try {
-      final json = jsonDecode(record.payload);
-      if (json is! Map<String, dynamic>) continue;
-      final category = TechCategory.fromKey(json['category']);
-      counts[category] = (counts[category] ?? 0) + 1;
-      total++;
+      final list = jsonDecode(raw);
+      if (list is! List<dynamic>) return const [];
+      return list.map(AppNotification.fromJson).whereType<AppNotification>().toList();
     } catch (_) {
-      continue;
+      return const [];
     }
   }
-  if (total == 0) return const {};
-  return {for (final e in counts.entries) e.key: e.value / total};
-});
 
-// ---------------------------------------------------------------------------
-// Ana sayfa akışı: görünüm (Sizin İçin / Tüm Gündem) ve filtreler (konu, zaman, sıralama)
-// ---------------------------------------------------------------------------
+  void _save(List<AppNotification> list) {
+    state = list;
+    unawaited(_prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
+  }
 
-enum FeedMode { forYou, all }
+  /// Yeni gelen önemli gelişmeleri (önem 4-5, son 48 saat) okunmamış bildirim olarak ekler.
+  /// Bir kez bildirilen haber, silinse de yeniden eklenmez.
+  void sync(List<NewsItem> items, DateTime now) {
+    final notified = (_prefs.getStringList(PrefKeys.notifiedIds) ?? const <String>[]).toSet();
+    final firstRun = !_prefs.containsKey(PrefKeys.notifiedIds);
+    final fresh =
+        items
+            .where(
+              (n) =>
+                  n.readable &&
+                  (n.importance ?? 0) >= 4 &&
+                  now.difference(n.publishedAt).inHours < 48 &&
+                  !notified.contains(n.id),
+            )
+            .toList()
+          ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    if (fresh.isEmpty) {
+      if (firstRun) unawaited(_prefs.setStringList(PrefKeys.notifiedIds, const []));
+      return;
+    }
+    final added = fresh
+        .take(firstRun ? 5 : 10)
+        .map((n) => AppNotification(id: n.id, area: n.area!, title: n.title, publishedAt: n.publishedAt, unread: true))
+        .toList();
+    final list = [...added, ...state];
+    _save(list.take(limit).toList());
+    final ids = [...added.map((n) => n.id), ...notified];
+    unawaited(_prefs.setStringList(PrefKeys.notifiedIds, ids.take(400).toList()));
+  }
 
-enum TimeRange {
-  any('Tüm zamanlar', null),
-  hour('Son 1 saat', Duration(hours: 1)),
-  day('Son 24 saat', Duration(hours: 24)),
-  week('Son 7 gün', Duration(days: 7)),
-  month('Son 30 gün', Duration(days: 30));
+  void markRead(String id) => _save([
+    for (final n in state)
+      n.id == id
+          ? AppNotification(id: n.id, area: n.area, title: n.title, publishedAt: n.publishedAt, unread: false)
+          : n,
+  ]);
 
-  const TimeRange(this.label, this.duration);
-
-  final String label;
-  final Duration? duration;
+  void clearRead() => _save(state.where((n) => n.unread).toList());
 }
 
-enum FeedSort {
-  recommended('Önerilen'),
-  newest('En yeni'),
-  oldest('En eski');
+final notificationsProvider = NotifierProvider<NotificationsController, List<AppNotification>>(
+  NotificationsController.new,
+);
 
-  const FeedSort(this.label);
+// ---------------------------------------------------------------------------
+// Ekran durumu (oturum boyunca)
+// ---------------------------------------------------------------------------
 
-  final String label;
+class _Value<T> extends Notifier<T> {
+  _Value(this._initial);
+
+  final T _initial;
+
+  @override
+  T build() => _initial;
+
+  void set(T value) => state = value;
 }
+
+final homeTabProvider = NotifierProvider<_Value<HomeTab>, HomeTab>(() => _Value(HomeTab.forYou));
 
 @immutable
 class FeedFilter {
-  const FeedFilter({this.categories = const {}, this.range = TimeRange.any, this.sort = FeedSort.recommended});
+  const FeedFilter({this.time = TimeFilter.all, this.sort = SortOrder.recommended, this.areas = const {}});
 
-  final Set<TechCategory> categories;
-  final TimeRange range;
-  final FeedSort sort;
+  final TimeFilter time;
+  final SortOrder sort;
 
-  bool get isActive => categories.isNotEmpty || range != TimeRange.any || sort != FeedSort.recommended;
+  /// Yalnızca kaydedilenler filtresinde.
+  final Set<Area> areas;
 
-  FeedFilter copyWith({Set<TechCategory>? categories, TimeRange? range, FeedSort? sort}) =>
-      FeedFilter(categories: categories ?? this.categories, range: range ?? this.range, sort: sort ?? this.sort);
+  bool get active => time != TimeFilter.all || sort != SortOrder.recommended || areas.isNotEmpty;
 }
+
+final homeFilterProvider = NotifierProvider<_Value<FeedFilter>, FeedFilter>(() => _Value(const FeedFilter()));
+final hubFilterProvider = NotifierProvider<_Value<FeedFilter>, FeedFilter>(() => _Value(const FeedFilter()));
+final savedFilterProvider = NotifierProvider<_Value<FeedFilter>, FeedFilter>(() => _Value(const FeedFilter()));
+
+/// Okuma modu bir haberden diğerine korunur.
+final readingModeProvider = NotifierProvider<_Value<ReadingMode>, ReadingMode>(() => _Value(ReadingMode.simple));
+
+enum AppTab { home, explore, saved, settings }
 
 @immutable
-class HomeFeedState {
-  const HomeFeedState({this.mode = FeedMode.forYou, this.filter = const FeedFilter()});
+class NavState {
+  const NavState({this.tab = AppTab.home, this.detail, this.hubArea, this.hubTab = 0});
 
-  final FeedMode mode;
-  final FeedFilter filter;
+  final AppTab tab;
+
+  /// Açık haber (detay ekranı); null ise sekme gösterilir.
+  final NewsItem? detail;
+
+  /// Keşfet'te açık alan sayfası.
+  final Area? hubArea;
+  final int hubTab;
+
+  NavState copyWith({AppTab? tab, NewsItem? Function()? detail, Area? Function()? hubArea, int? hubTab}) => NavState(
+    tab: tab ?? this.tab,
+    detail: detail != null ? detail() : this.detail,
+    hubArea: hubArea != null ? hubArea() : this.hubArea,
+    hubTab: hubTab ?? this.hubTab,
+  );
 }
 
-class HomeFeedController extends Notifier<HomeFeedState> {
+class NavController extends Notifier<NavState> {
   @override
-  HomeFeedState build() => const HomeFeedState();
+  NavState build() => const NavState();
 
-  void setMode(FeedMode mode) => state = HomeFeedState(mode: mode, filter: state.filter);
+  /// Alt menüden sekme seçimi: açık haber kapanır; Keşfet'e dönüşte alan sayfası kapanır.
+  void selectTab(AppTab tab) => state = NavState(tab: tab);
 
-  void setFilter(FeedFilter filter) => state = HomeFeedState(mode: state.mode, filter: filter);
+  void openDetail(NewsItem item) => state = state.copyWith(detail: () => item);
 
-  void clearFilter() => state = HomeFeedState(mode: state.mode);
+  void closeDetail() => state = state.copyWith(detail: () => null);
+
+  void openHub(Area area, {int tab = 0}) =>
+      state = state.copyWith(tab: AppTab.explore, hubArea: () => area, hubTab: tab);
+
+  void selectHubTab(int index) => state = state.copyWith(hubTab: index);
+
+  void closeHub() => state = state.copyWith(hubArea: () => null, hubTab: 0);
 }
 
-final homeFeedProvider = NotifierProvider<HomeFeedController, HomeFeedState>(HomeFeedController.new);
+final navProvider = NotifierProvider<NavController, NavState>(NavController.new);
 
-// ---------------------------------------------------------------------------
-// Gezinme
-// ---------------------------------------------------------------------------
+/// Ekranın altında beliren kısa bilgi.
+@immutable
+class ToastMessage {
+  const ToastMessage(this.text, this.serial);
 
-/// Alt gezinme çubuğundaki sekmeler.
-enum AppTab { home, discover, radar, saved, profile }
+  final String text;
+  final int serial;
+}
 
-class AppTabController extends Notifier<AppTab> {
+class ToastController extends Notifier<ToastMessage?> {
+  int _serial = 0;
+
   @override
-  AppTab build() => AppTab.home;
+  ToastMessage? build() => null;
 
-  void select(AppTab tab) {
-    if (tab == state) {
-      // Açık sekmeye yeniden dokunulursa sayfa en başa kayar.
-      ref.read(scrollToTopProvider.notifier).request(tab);
-    }
-    state = tab;
+  void show(String text) => state = ToastMessage(text, ++_serial);
+
+  void hide(int serial) {
+    if (state?.serial == serial) state = null;
   }
 }
 
-final appTabProvider = NotifierProvider<AppTabController, AppTab>(AppTabController.new);
-
-/// Radar sekmesinin bölümleri.
-enum RadarSection {
-  papers('Makaleler'),
-  threats('Tehditler'),
-  repos('Projeler'),
-  models('Modeller');
-
-  const RadarSection(this.label);
-
-  final String label;
-}
-
-/// Radar'da açık bölüm. Başka bir ekrandan (ör. ana sayfadaki "Siber tehdit" kartı) belirli bir bölüm açılabilir.
-class RadarSectionController extends Notifier<RadarSection> {
-  @override
-  RadarSection build() => RadarSection.papers;
-
-  void select(RadarSection section) => state = section;
-}
-
-final radarSectionProvider = NotifierProvider<RadarSectionController, RadarSection>(RadarSectionController.new);
-
-/// Radar sekmesini belirli bir bölümle açar.
-void openRadar(WidgetRef ref, RadarSection section) {
-  ref.read(radarSectionProvider.notifier).select(section);
-  ref.read(appTabProvider.notifier).select(AppTab.radar);
-}
-
-/// "Başa dön" isteği: hangi sekme ve kaçıncı istek.
-class ScrollToTopController extends Notifier<({AppTab tab, int tick})> {
-  @override
-  ({AppTab tab, int tick}) build() => (tab: AppTab.home, tick: 0);
-
-  void request(AppTab tab) => state = (tab: tab, tick: state.tick + 1);
-}
-
-final scrollToTopProvider = NotifierProvider<ScrollToTopController, ({AppTab tab, int tick})>(
-  ScrollToTopController.new,
-);
+final toastProvider = NotifierProvider<ToastController, ToastMessage?>(ToastController.new);

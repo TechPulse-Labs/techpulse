@@ -5,11 +5,7 @@ import 'local_store.dart';
 /// Veri hattının yayınladığı uç noktalar.
 enum Endpoint {
   news('news.json'),
-  models('models.json'),
-  papers('papers.json'),
-  repos('repos.json'),
-  security('security.json'),
-  meta('meta.json');
+  weekly('weekly.json');
 
   const Endpoint(this.path);
 

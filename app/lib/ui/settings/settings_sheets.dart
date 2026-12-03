@@ -1,0 +1,525 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/areas.dart';
+import '../../core/config.dart';
+import '../../core/format.dart';
+import '../../core/theme.dart';
+import '../../data/backup.dart';
+import '../../state/providers.dart';
+import '../widgets/common.dart';
+import '../widgets/sheet.dart';
+import 'settings_screen.dart';
+
+/// Haber görsellerinin önbelleğini boşaltır (testlerde görseller ağdan yüklenmediği için atlanır).
+Future<void> _clearImageCache() async {
+  if (!AppConfig.networkImages) return;
+  try {
+    await DefaultCacheManager().emptyCache();
+  } catch (_) {
+    // Görsel önbelleği yoksa yok sayılır.
+  }
+}
+
+/// Yedekleme dosya işlemleri (testlerde sahtesi verilir).
+final backupIoProvider = Provider<BackupIo>((ref) => const FilePickerBackupIo());
+
+Widget _subpage(BuildContext context, String title, List<Widget> children) {
+  final t = context.tp;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SheetHeader(title: title, actions: [SheetAction('Kapat', () => Navigator.of(context).pop())]),
+      SizedBox(height: t.rem(1)),
+      DefaultTextStyle.merge(
+        style: t.text(t.rem(0.75), height: 1 / 0.75),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[if (i > 0) SizedBox(height: t.rem(0.75)), children[i]],
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Yazı boyutu
+// ---------------------------------------------------------------------------
+
+Future<void> showFontSheet(BuildContext context) => showTpSheet(context, builder: (_) => const _FontBody());
+
+class _FontBody extends ConsumerWidget {
+  const _FontBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    final current = ref.watch(settingsProvider.select((s) => s.font));
+    return _subpage(context, 'Yazı Boyutu', [
+      Container(
+        padding: EdgeInsets.all(t.rem(0.75)),
+        decoration: BoxDecoration(
+          color: t.c.bgSubtle,
+          borderRadius: BorderRadius.circular(t.rem(0.75)),
+          border: Border.all(color: t.c.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MonoLabel('Canlı Önizleme', color: t.c.accent, weight: FontWeight.w600),
+            SizedBox(height: t.rem(0.25)),
+            Text(
+              'Seçtiğiniz yazı boyutu ana akıştaki başlıklara ve makale okuma metinlerine anında uygulanır.',
+              style: t.text(t.rem(0.875), color: t.c.textMuted, height: 1.625),
+            ),
+          ],
+        ),
+      ),
+      Column(
+        children: [
+          for (final f in FontScale.values) ...[
+            if (f != FontScale.small) SizedBox(height: t.rem(0.5)),
+            Press(
+              onTap: () => ref.read(settingsProvider.notifier).setFont(f),
+              pressedOpacity: 0.85,
+              child: Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(t.rem(0.75)),
+                decoration: BoxDecoration(
+                  color: current == f ? t.c.accentSoft : null,
+                  borderRadius: BorderRadius.circular(t.rem(0.75)),
+                  border: Border.all(color: current == f ? t.c.accent : t.c.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        f.label,
+                        style: t.text(
+                          t.rem(0.75),
+                          weight: current == f ? FontWeight.w700 : FontWeight.w400,
+                          color: current == f ? t.c.accent : t.c.textMain,
+                          height: 1 / 0.75,
+                        ),
+                      ),
+                    ),
+                    if (current == f)
+                      Text(
+                        '✓',
+                        style: t.text(t.rem(0.75), weight: FontWeight.w700, color: t.c.accent, height: 1 / 0.75),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tutulan veri ve yedekleme
+// ---------------------------------------------------------------------------
+
+Future<void> showStorageSheet(BuildContext context) => showTpSheet(context, builder: (_) => const _StorageBody());
+
+class _StorageBody extends ConsumerStatefulWidget {
+  const _StorageBody();
+
+  @override
+  ConsumerState<_StorageBody> createState() => _StorageBodyState();
+}
+
+class _StorageBodyState extends ConsumerState<_StorageBody> {
+  String? _status;
+
+  DateTime get _now => ref.read(clockProvider)();
+
+  Future<void> _exportJson() async {
+    final entries = ref.read(savedListProvider);
+    final now = _now;
+    final json = buildBackupJson(
+      interests: ref.read(settingsProvider).interests,
+      entries: entries,
+      now: now,
+      version: AppConfig.appVersion,
+    );
+    final name = backupFileName(now);
+    try {
+      final ok = await ref.read(backupIoProvider).save(name, Uint8List.fromList(utf8.encode(json)), 'application/json');
+      if (ok && mounted) setState(() => _status = 'JSON yedeği hazırlandı: $name (${entries.length} kayıt).');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Yedek dosyası kaydedilemedi.');
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    final entries = ref.read(savedListProvider);
+    final now = _now;
+    final name = pdfFileName(now);
+    try {
+      final bytes = await buildNotesPdf(entries, now);
+      final ok = await ref.read(backupIoProvider).save(name, bytes, 'application/pdf');
+      if (ok && mounted) setState(() => _status = 'PDF arşivi hazırlandı: $name (${entries.length} kayıt).');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'PDF dosyası oluşturulamadı.');
+    }
+  }
+
+  Future<void> _restore() async {
+    try {
+      final bytes = await ref.read(backupIoProvider).pickJson();
+      if (bytes == null) return;
+      final backup = parseBackup(utf8.decode(bytes), _now);
+      await ref.read(savedProvider.notifier).restore(backup.entries);
+      if (backup.interests != null) ref.read(settingsProvider.notifier).setInterests(backup.interests!);
+      if (mounted) setState(() => _status = 'Yedek başarıyla geri yüklendi (${backup.entries.length} kayıt).');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Geçersiz yedek dosyası. Lütfen TechPulse JSON yedeği seçin.');
+    }
+  }
+
+  Future<void> _clearCache() async {
+    await ref.read(localStoreProvider).clearCache();
+    await _clearImageCache();
+    ref.invalidate(storageSizeProvider);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    ref.read(toastProvider.notifier).show('Önbellek temizlendi.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    final size = ref.watch(storageSizeProvider).value;
+    final saved = ref.watch(savedListProvider);
+    Widget row(String label, String value) => Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1 / 0.75),
+          ),
+        ),
+        Text(
+          value,
+          style: t.mono(t.rem(0.75), weight: FontWeight.w600, height: 1 / 0.75),
+        ),
+      ],
+    );
+    Widget exportButton(String title, String sub, VoidCallback onTap) => Expanded(
+      child: Press(
+        onTap: onTap,
+        pressedOpacity: 0.85,
+        child: Container(
+          padding: EdgeInsets.all(t.rem(0.625)),
+          decoration: BoxDecoration(
+            color: t.c.bgCard,
+            borderRadius: BorderRadius.circular(t.rem(0.75)),
+            border: Border.all(color: t.c.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: t.text(t.rem(0.75), weight: FontWeight.w700, color: t.c.accent, height: 1 / 0.75),
+              ),
+              SizedBox(height: t.rem(0.125)),
+              Text(sub, style: t.text(10, color: t.c.textMuted)),
+            ],
+          ),
+        ),
+      ),
+    );
+    return _subpage(context, 'Tutulan Veri ve Yedekleme', [
+      Container(
+        padding: EdgeInsets.all(t.rem(0.875)),
+        decoration: BoxDecoration(
+          color: t.c.bgSubtle,
+          borderRadius: BorderRadius.circular(t.rem(0.75)),
+          border: Border.all(color: t.c.border),
+        ),
+        child: Column(
+          children: [
+            row('Önbellek makaleler', '${Fmt.mb(size?.cacheBytes ?? 0)} MB'),
+            SizedBox(height: t.rem(0.375)),
+            row('Kaydedilenler ve notlar (${saved.length} kayıt)', '${Fmt.mb(size?.savedBytes ?? 0)} MB'),
+          ],
+        ),
+      ),
+      Padding(
+        padding: EdgeInsets.only(top: t.rem(0.25)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const MonoLabel('Yedeği Dışa Aktar', size: 10.5),
+            SizedBox(height: t.rem(0.5)),
+            Row(
+              children: [
+                exportButton('JSON Yedeği', 'Yeni telefona aktarım için', _exportJson),
+                SizedBox(width: t.rem(0.5)),
+                exportButton('PDF Oluştur', 'Okunabilir not arşivi', _exportPdf),
+              ],
+            ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: EdgeInsets.only(top: t.rem(0.25)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const MonoLabel('Yedekten Geri Yükle', size: 10.5),
+            SizedBox(height: t.rem(0.5)),
+            Press(
+              onTap: _restore,
+              pressedOpacity: 0.9,
+              child: Container(
+                padding: EdgeInsets.symmetric(vertical: t.rem(0.625)),
+                decoration: BoxDecoration(
+                  color: t.c.accentSoft,
+                  borderRadius: BorderRadius.circular(t.rem(0.75)),
+                  border: Border.all(color: t.c.accent),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'Yedek Dosyası Seç ve Geri Yükle (.json)',
+                  style: t.text(t.rem(0.75), weight: FontWeight.w600, color: t.c.accent, height: 1 / 0.75),
+                ),
+              ),
+            ),
+            if (_status != null) ...[
+              SizedBox(height: t.rem(0.5) + t.rem(0.125)),
+              Text(
+                _status!,
+                textAlign: TextAlign.center,
+                style: t.mono(11, color: t.c.accent),
+              ),
+            ],
+          ],
+        ),
+      ),
+      PrimaryButton(
+        label: 'Önbelleği Temizle',
+        weight: FontWeight.w600,
+        verticalPadding: t.rem(0.625),
+        onTap: _clearCache,
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tüm verileri sil
+// ---------------------------------------------------------------------------
+
+Future<void> showDeleteSheet(BuildContext context) => showTpSheet(context, builder: (_) => const _DeleteBody());
+
+class _DeleteBody extends ConsumerWidget {
+  const _DeleteBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    return _subpage(context, 'Tüm Verileri Sil', [
+      Text(
+        'Bu cihazdaki tüm kaydedilen makaleler, satır arası notlar ve alan tercihleri kalıcı olarak silinecek.',
+        style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625),
+      ),
+      PrimaryButton(
+        label: 'Evet, Tüm Verileri Sil',
+        weight: FontWeight.w600,
+        verticalPadding: t.rem(0.625),
+        color: t.c.danger,
+        textColor: Colors.white,
+        onTap: () async {
+          await ref.read(savedProvider.notifier).clear();
+          ref.read(settingsProvider.notifier).resetPreferences();
+          await ref.read(localStoreProvider).clearCache();
+          await _clearImageCache();
+          ref.invalidate(storageSizeProvider);
+          if (!context.mounted) return;
+          Navigator.of(context).pop();
+          ref.read(toastProvider.notifier).show('Tüm kayıtlar, notlar ve tercihler sıfırlandı.');
+        },
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Hakkında
+// ---------------------------------------------------------------------------
+
+Future<void> showAboutSheet(BuildContext context) => showTpSheet(context, builder: (_) => const _AboutBody());
+
+class _AboutBody extends ConsumerWidget {
+  const _AboutBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    final body = t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625);
+    return _subpage(context, 'Hakkında', [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text.rich(
+            TextSpan(
+              style: body,
+              children: const [
+                TextSpan(
+                  text: 'TechPulse',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                TextSpan(
+                  text:
+                      ', dünya genelindeki teknoloji kaynaklarını sizin için takip eder ve öne çıkan gelişmeleri anlaşılır bir Türkçeyle özetler. Her haberde konuyu bilmeyenler için sade bir anlatım, isteyenler için teknik ayrıntılar, metinde geçen kavramların açıklamaları, olayın arka planı ve haberin aslına bağlantı bulunur.',
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: t.rem(0.625)),
+          Text(
+            'Hesap açmanız gerekmez. Seçtiğiniz alanlar, kaydettiğiniz haberler ve notlarınız yalnızca bu cihazda saklanır.',
+            style: body,
+          ),
+          SizedBox(height: t.rem(0.625)),
+          Text(
+            'Özetlenen haberlerin tüm hakları ilgili yayıncılara aittir. Her haberin orijinaline tek dokunuşla ulaşabilirsiniz.',
+            style: body,
+          ),
+        ],
+      ),
+      Container(
+        padding: EdgeInsets.only(top: t.rem(0.25)),
+        decoration: BoxDecoration(
+          border: Border(top: BorderSide(color: t.c.border)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text('Uygulama Sürümü', style: t.mono(11, color: t.c.textMuted)),
+            ),
+            Text(
+              'Sürüm ${AppConfig.appVersion}',
+              style: t.mono(11, weight: FontWeight.w600, color: t.c.accent),
+            ),
+          ],
+        ),
+      ),
+      Press(
+        onTap: () {
+          Navigator.of(context).pop();
+          ref.read(navProvider.notifier).selectTab(AppTab.home);
+          ref.read(settingsProvider.notifier).showOnboarding();
+        },
+        pressedOpacity: 0.85,
+        child: Container(
+          padding: EdgeInsets.symmetric(vertical: t.rem(0.625)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(t.rem(0.75)),
+            border: Border.all(color: t.c.border),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            'Başlangıç Tanıtımını Tekrar Gör',
+            style: t.text(t.rem(0.75), weight: FontWeight.w600, height: 1 / 0.75),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// İlgilendiğiniz alanlar
+// ---------------------------------------------------------------------------
+
+Future<void> showInterestsSheet(BuildContext context) =>
+    showTpSheet(context, maxHeightFactor: 0.8, builder: (_) => const _InterestsBody());
+
+class _InterestsBody extends ConsumerStatefulWidget {
+  const _InterestsBody();
+
+  @override
+  ConsumerState<_InterestsBody> createState() => _InterestsBodyState();
+}
+
+class _InterestsBodyState extends ConsumerState<_InterestsBody> {
+  late Set<Area> _draft = {...ref.read(settingsProvider).interests};
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetHeader(
+          title: 'İlgilendiğiniz Alanlar',
+          subtitle: 'Ana akışınız seçtiğiniz alanlara göre sıralanır',
+          actions: [SheetAction('Vazgeç', () => Navigator.of(context).pop())],
+        ),
+        SizedBox(height: t.rem(1)),
+        Container(
+          padding: EdgeInsets.only(top: t.rem(0.125), bottom: t.rem(0.625)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: t.c.border)),
+          ),
+          child: Row(
+            children: [
+              Press(
+                onTap: () => setState(() => _draft = {...Area.values}),
+                child: Text(
+                  'Tümünü seç',
+                  style: t.mono(11, weight: FontWeight.w600, color: t.c.accent),
+                ),
+              ),
+              const Spacer(),
+              Press(
+                onTap: () => setState(() => _draft = {}),
+                child: Text('Seçimi kaldır', style: t.mono(11, color: t.c.textMuted)),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: t.rem(1)),
+        Wrap(
+          spacing: t.rem(0.5),
+          runSpacing: t.rem(0.5),
+          children: [
+            for (final area in Area.topicOrder)
+              ChoiceButton(
+                label: area.label,
+                selected: _draft.contains(area),
+                selectedBorder: true,
+                fontSize: 11.5,
+                radius: t.rem(0.75),
+                padding: EdgeInsets.symmetric(horizontal: t.rem(0.75), vertical: t.rem(0.375)),
+                onTap: () => setState(() => _draft.contains(area) ? _draft.remove(area) : _draft.add(area)),
+              ),
+          ],
+        ),
+        SizedBox(height: t.rem(1)),
+        PrimaryButton(
+          label: 'Seçimi Kaydet',
+          onTap: () {
+            ref.read(settingsProvider.notifier).setInterests(_draft);
+            Navigator.of(context).pop();
+          },
+        ),
+      ],
+    );
+  }
+}

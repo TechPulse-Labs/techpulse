@@ -116,6 +116,12 @@ class SqfliteStore implements LocalStore {
   }
 
   @override
+  Future<int> cacheBytes() async {
+    final rows = await _db.rawQuery('SELECT COALESCE(SUM(bytes), 0) AS total FROM cache_index');
+    return (rows.first['total'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
   Future<List<BookmarkRecord>> records(UserList list) async {
     final rows = await _db.query(list.name, orderBy: 'saved_at DESC');
     final out = <BookmarkRecord>[];

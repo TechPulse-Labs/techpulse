@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Android emülatöründe yayın APK'sını kurar, ilk açılış ekranını geçer, sekmeleri ve haber ayrıntısını gezer,
+# Android emülatöründe yayın APK'sını kurar, tanıtım ekranını geçer, dört sekmeyi, haber ayrıntısını ve alan sayfasını gezer,
 # ekran görüntüsü alır
 # ve uygulama çöktü mü diye sistem kayıtlarını (logcat) kontrol eder.
 # Kullanım: bash tools/emulator_smoke.sh TechPulse.apk cikti-klasoru
@@ -61,9 +61,9 @@ tap() { adb shell input tap "$1" "$2"; }
 
 read -r W H < <(adb shell wm size | tr -d '\r' | awk -F'[ x]' '/Physical/ {print $3, $4}')
 echo "ekran: ${W}x${H}"
-NAV_Y=$((H * 2222 / 2400))
-# Alt çubukta beş sekme var: Akış, Keşfet, Radar, Kaydedilen, Profil.
-col() { echo $((W * (2 * $1 + 1) / 10)); }
+NAV_Y=$((H * 2250 / 2400))
+# Alt menüde dört sekme var: Akış, Keşfet, Kaydedilen, Ayarlar.
+col() { echo $((W * (2 * $1 + 1) / 8)); }
 
 # Ekrandaki yazıyı erişilebilirlik ağacında (uiautomator) bulup ortasına dokunur; bulamazsa verilen koordinata dokunur.
 tap_text() {
@@ -87,39 +87,34 @@ tap_text() {
 swipe_up() { dismiss_system_dialog; adb shell input swipe $((W / 2)) $((H * 72 / 100)) $((W / 2)) $((H * 38 / 100)) 900; sleep 1; }
 
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
-shot 01_karsilama 15
+shot 01_tanitim 15
 
-tap_text "Devam" $((W / 2)) $((H * 2235 / 2400))
-shot 02_konu_secimi 4
-tap_text "Tüm konularla başla" $((W / 2)) $((H * 2235 / 2400))
-shot 03_akis 14
+tap_text "Başla" $((W / 2)) $((H * 2280 / 2400))
+shot 02_akis 14
 
-# Günün manşetinin ayrıntısı. (Not: Emülatörün yazılım tabanlı grafik sürücüsü, çok sayıda görselin
-# hızla kaydırıldığı uzun listelerde kendisi çökebiliyor; bu yüzden ana sayfa listesi burada kaydırılmaz.
-# Uzun liste kaydırma, gerçek telefonda kabul testinde denenir.)
-tap_text "Günün manşeti" $((W / 2)) $((H * 1000 / 2400))
-shot 04_haber_detayi 6
+# İlk haber kartının ayrıntısı. (Not: Emülatörün yazılım tabanlı grafik sürücüsü, çok sayıda görselin
+# hızla kaydırıldığı uzun listelerde kendisi çökebiliyor; bu yüzden ana sayfa listesi burada kaydırılmaz.)
+tap $((W / 2)) $((H * 800 / 2400))
+shot 03_haber_detayi 6
+tap_text "Teknik" $((W * 85 / 100)) $((H * 870 / 2400))
+shot 04_haber_teknik 3
 swipe_up
-shot 05_haber_detayi_devami 3
-swipe_up
-swipe_up
-shot 06_haber_detayi_devami 3
+shot 05_haber_teknik_devami 3
 adb shell input keyevent 4
 sleep 3
 
 tap_text "Keşfet" "$(col 1)" "$NAV_Y"
-shot 07_kesfet 6
+shot 06_kesfet 6
+tap_text "Yapay Zekâ" $((W * 27 / 100)) $((H * 900 / 2400))
+shot 07_alan_sayfasi 4
+adb shell input keyevent 4
+sleep 2
 
-tap_text "Radar" "$(col 2)" "$NAV_Y"
-shot 08_radar 6
-tap_text "Projeler" $((W * 6 / 10)) $((H * 300 / 2400))
-shot 09_radar_projeler 5
+tap_text "Kaydedilen" "$(col 2)" "$NAV_Y"
+shot 08_kaydedilen 4
 
-tap_text "Kaydedilen" "$(col 3)" "$NAV_Y"
-shot 10_kaydedilenler 4
-
-tap_text "Profil" "$(col 4)" "$NAV_Y"
-shot 11_profil 4
+tap_text "Ayarlar" "$(col 3)" "$NAV_Y"
+shot 09_ayarlar 4
 
 tap_text "Akış" "$(col 0)" "$NAV_Y"
 sleep 2

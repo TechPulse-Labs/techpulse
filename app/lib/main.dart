@@ -7,13 +7,13 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/config.dart';
 import 'data/local_store.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Türkçe tarih ve sayı biçimleri ("24 Kasım", "1,2 Mn").
   Intl.defaultLocale = 'tr';
   await initializeDateFormatting('tr');
 
@@ -21,7 +21,7 @@ Future<void> main() async {
   LicenseRegistry.addLicense(() async* {
     for (final (family, file) in const [
       ('Inter', 'OFL-Inter.txt'),
-      ('Source Serif 4', 'OFL-SourceSerif4.txt'),
+      ('Newsreader', 'OFL-Newsreader.txt'),
       ('JetBrains Mono', 'OFL-JetBrainsMono.txt'),
     ]) {
       final text = await rootBundle.loadString('assets/fonts/$file');
@@ -31,6 +31,7 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final store = await openLocalStore();
+  await AppConfig.loadVersion();
 
   runApp(
     ProviderScope(
