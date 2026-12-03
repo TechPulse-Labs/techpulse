@@ -355,7 +355,7 @@ const TURKISH_NOTE =
 
 /** Yanıttaki metnin Türkçe harfleri olmadan yazılıp yazılmadığı. */
 function asciiOnly(out: { title?: unknown; summary?: unknown; overview?: unknown; sections?: unknown }): boolean {
-  const text = [typeof out.title === 'string' ? out.title : '', typeof out.summary === 'string' ? out.summary : '', modeText(cleanModeOut(out))].join(' ');
+  const text = [typeof out.title === 'string' ? out.title : '', typeof out.summary === 'string' ? out.summary : '', modeText(cleanModeOut(out))].join('\n');
   return lacksTurkishLetters(text);
 }
 
