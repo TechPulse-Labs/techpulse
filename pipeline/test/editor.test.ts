@@ -16,7 +16,7 @@ import { normalizeImageUrl, parseFeed } from '../src/sources/rss.ts';
 import type { Envelope, NewsItem } from '../src/types.ts';
 import { NEWS_WRITER_VERSION } from '../src/types.ts';
 import { WEEKLY_SCHEMA, type Weekly } from '../src/weekly.ts';
-import { applyNews, danglingMarks, DEEP_SCHEMA, NEWS_SCHEMA, paragraphs, plain } from '../src/writer.ts';
+import { applyNews, danglingMarks, DEEP_SCHEMA, editorQueue, NEWS_SCHEMA, paragraphs, plain } from '../src/writer.ts';
 import { cleanMarks, contentFromStory, lacksTurkishLetters, markFirst, stripMarks, termKey } from '../src/content.ts';
 import { knownImage, wikipediaImage } from '../src/images.ts';
 
@@ -228,6 +228,18 @@ describe('editör çıktısının temizliği', () => {
     });
     assert.equal(ok, false);
     assert.equal(item.writer, null);
+  });
+});
+
+describe('yazım sırası', () => {
+  it('alanlar arasında sırayla, her alanda en yeniden eskiye ilerler', () => {
+    const at = (id: string, area: NewsItem['area'], day: number) =>
+      ({ id, area, publishedAt: `2026-11-${String(day).padStart(2, '0')}T10:00:00.000Z` }) as NewsItem;
+    const queue = editorQueue([at('ai-1', 'ai', 28), at('ai-2', 'ai', 27), at('ai-3', 'ai', 26), at('data-1', 'data', 20), at('yok-1', null, 25), at('ai-4', 'ai', 25)]);
+    assert.deepEqual(
+      queue.map((n) => n.id),
+      ['ai-1', 'yok-1', 'data-1', 'ai-2', 'ai-3', 'ai-4'],
+    );
   });
 });
 
