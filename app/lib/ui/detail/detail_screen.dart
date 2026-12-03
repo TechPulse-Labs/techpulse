@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../state/feed_logic.dart';
 import '../../state/providers.dart';
+import '../home/news_card.dart';
 import '../saved/note_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
 import 'rich_paragraph.dart';
+import 'share_sheet.dart';
 import 'term_sheet.dart';
 
-/// Haber detayı: Temel/Teknik okuma modu, "Özet" ve ayrıntılar, kavram kartları, satır arası notlar,
-/// kişisel çalışma notu, olayın arka planı ve kaynağa bağlantı.
+/// Haber detayı: Temel/Teknik okuma modu, çerçeveli "Özet" ve hemen altında "Olayın Arka Planı", başlıklı bölümler,
+/// kavram kartları, satır arası notlar, kişisel çalışma notu, kaynağa bağlantı ve en altta benzer haberler.
 class DetailScreen extends ConsumerStatefulWidget {
   const DetailScreen({super.key, required this.item});
 
@@ -28,6 +31,9 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   final _scroll = ScrollController();
   final _progress = ValueNotifier<double>(0);
 
+  /// Haber metninin bittiği nokta: ilerleme çubuğu benzer haberleri değil, yalnızca haberin kendisini ölçer.
+  final _endKey = GlobalKey();
+
   /// Notu açık (görünür) paragraflar.
   final Set<String> _expanded = {};
 
@@ -35,7 +41,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_updateProgress);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _updateProgress());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _updateProgress();
+      // Okuma geçmişi (son 20 haber).
+      ref.read(historyProvider.notifier).add(item);
+    });
   }
 
   @override
@@ -45,23 +56,36 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     super.dispose();
   }
 
+  /// Okuma ilerlemesi: kaydırma konumunun, haber metninin sonunun ekranın altına geldiği konuma oranı. Metnin tamamı
+  /// tek seferde yerleştirildiği için uzunluk kaydırırken değişmez; çubuk titremez ve konumu doğru gösterir.
   void _updateProgress() {
     if (!_scroll.hasClients) return;
-    final max = _scroll.position.maxScrollExtent;
-    _progress.value = max <= 0 ? 1 : (_scroll.offset / max).clamp(0, 1);
+    final position = _scroll.position;
+    var end = position.maxScrollExtent;
+    final target = _endKey.currentContext?.findRenderObject();
+    if (target != null && target.attached) {
+      final viewport = RenderAbstractViewport.maybeOf(target);
+      if (viewport != null) end = viewport.getOffsetToReveal(target, 1).offset;
+    }
+    end = end.clamp(0.0, position.maxScrollExtent);
+    final value = end <= 0 ? 1.0 : (position.pixels / end).clamp(0.0, 1.0);
+    if ((value - _progress.value).abs() > 0.0005 || value == 0 || value == 1) _progress.value = value;
   }
 
   NewsItem get item => widget.item;
 
   Future<void> _toggleSave(SavedEntry? entry) async {
     final saved = ref.read(savedProvider.notifier);
+    final toast = ref.read(toastProvider.notifier);
     if (entry != null) {
       await saved.remove(item.id);
+      toast.show('Haber kaydedilenlerden çıkarıldı.');
       return;
     }
-    final created = await saved.save(item);
+    await saved.save(item);
+    toast.show('Haber kaydedilenlere eklendi.');
     if (!mounted) return;
-    await showNoteSheet(context, entryId: created.id, autoPrompt: true);
+    await showNoteSheet(context, item: item, autoPrompt: true);
   }
 
   Future<void> _paragraphTap(SavedEntry? entry, String key, int number) async {
@@ -73,20 +97,16 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     await _openParagraphNote(key, number);
   }
 
+  /// Paragraf notu: haber burada kaydedilmez; "Notu Kaydet"e basılınca notla birlikte kaydedilir.
   Future<void> _openParagraphNote(String key, int number) async {
-    final created = await ref.read(savedProvider.notifier).save(item);
-    setState(() => _expanded.add(key));
+    await showNoteSheet(context, item: item, paraKey: key, paraNumber: number);
     if (!mounted) return;
-    await showNoteSheet(context, entryId: created.id, paraKey: key, paraNumber: number);
-  }
-
-  void _share() {
-    Clipboard.setData(ClipboardData(text: '${item.title} — ${item.desc} (TechPulse)'));
-    ref.read(toastProvider.notifier).show('Haber özeti paylaşım için panoya kopyalandı.');
+    final saved = ref.read(savedProvider.notifier).entry(item.id);
+    if (saved?.paraComments[key]?.isNotEmpty ?? false) setState(() => _expanded.add(key));
   }
 
   Future<void> _openSource() async {
-    ref.read(toastProvider.notifier).show('Orijinal kaynak bağlantısı hazırlanıyor (${item.sourceName}).');
+    ref.read(toastProvider.notifier).show('Orijinal kaynak açılıyor (${item.sourceName}).');
     final uri = Uri.tryParse(item.url);
     if (uri == null || !uri.hasScheme) return;
     try {
@@ -105,134 +125,157 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     var mode = ref.watch(readingModeProvider);
     if (mode == ReadingMode.technical && content?.technical == null) mode = ReadingMode.simple;
     final text = mode == ReadingMode.technical ? content!.technical! : content?.simple;
-    final minutes = text?.minutes ?? 1;
-    // Satır yalnızca • işaretlerinde kırılsın ("2 dk" ile "okuma" ayrı satıra düşmesin).
-    final meta = [
-      item.area?.label,
-      item.sourceName,
-      '$minutes dk okuma',
-    ].whereType<String>().map((s) => s.replaceAll(' ', '\u00A0')).join(' • ');
+    final meta = [item.area?.label, item.sourceName].whereType<String>().join(' • ');
+    final related = relatedItems(item, ref.watch(articlesProvider), ref.watch(clockProvider)());
 
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-      child: CustomScrollView(
-        controller: _scroll,
-        physics: const ClampingScrollPhysics(),
-        slivers: [
-          PinnedHeaderSliver(
-            child: _Header(
-              saved: entry != null,
-              onBack: () => ref.read(navProvider.notifier).closeDetail(),
-              onShare: _share,
-              onSave: () => _toggleSave(entry),
-              progress: _progress,
+    // Not açılıp kapanınca ya da yazı boyutu değişince metnin sonu yer değiştirir.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _updateProgress();
+    });
+
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (_) {
+        _updateProgress();
+        return false;
+      },
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+        child: CustomScrollView(
+          controller: _scroll,
+          physics: const ClampingScrollPhysics(),
+          slivers: [
+            PinnedHeaderSliver(
+              child: _Header(
+                saved: entry != null,
+                onBack: () => ref.read(navProvider.notifier).closeDetail(),
+                onShare: () => showShareSheet(context, item),
+                onSave: () => _toggleSave(entry),
+                progress: _progress,
+              ),
             ),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1), t.rem(1.25), 0),
-            sliver: SliverList.list(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(t.rem(1)),
-                  child: SizedBox(
-                    height: t.rem(11),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ColoredBox(color: t.c.neutral900),
-                        NewsImage(url: item.imageUrl, area: item.area),
-                      ],
-                    ),
-                  ),
-                ),
-                SizedBox(height: t.rem(1)),
-                Row(
+            // Haberin tamamı tek parça yerleştirilir (tembel liste değil): uzunluk baştan bellidir.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1), t.rem(1.25), 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      child: Text(meta, style: t.mono(10, color: t.c.textMuted)),
-                    ),
-                    SizedBox(width: t.rem(0.5)),
-                    _ModeToggle(
-                      mode: mode,
-                      technicalAvailable: content?.technical != null,
-                      onChanged: (m) => ref.read(readingModeProvider.notifier).set(m),
-                    ),
-                  ],
-                ),
-                SizedBox(height: t.rem(1)),
-                Text(item.title, style: t.serif(t.rem(1.35), height: 1.25)),
-                if (showOriginal && item.titleOriginal.isNotEmpty && item.titleOriginal != item.title) ...[
-                  SizedBox(height: t.rem(0.375)),
-                  Text(item.titleOriginal, style: t.mono(11, color: t.c.textMuted, italic: true, height: 1.375)),
-                ],
-                SizedBox(height: t.rem(1)),
-                if (text != null)
-                  _Body(
-                    text: text,
-                    mode: mode,
-                    terms: content!.terms,
-                    entry: entry,
-                    expanded: _expanded,
-                    onTerm: (key) {
-                      final term = content.terms[key];
-                      if (term != null) showTermSheet(context, term);
-                    },
-                    onTrigger: (key, number) => _paragraphTap(entry, key, number),
-                    onEditComment: (key, number) => _openParagraphNote(key, number),
-                  )
-                else
-                  Text(item.desc, style: t.text(t.rem(0.875), color: t.c.textMuted, height: 1.625)),
-                if (entry != null && entry.note.isNotEmpty) ...[
-                  SizedBox(height: t.rem(1)),
-                  _MainNote(
-                    note: entry.note,
-                    onTap: () => showNoteSheet(context, entryId: entry.id),
-                  ),
-                ],
-                if ((content?.background ?? '').isNotEmpty) ...[
-                  SizedBox(height: t.rem(1)),
-                  Container(
-                    padding: EdgeInsets.all(t.rem(0.875)),
-                    decoration: BoxDecoration(
-                      color: t.c.bgCard,
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(t.rem(1)),
-                      border: Border.all(color: t.c.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        MonoLabel('Olayın Arka Planı', color: t.c.accent, weight: FontWeight.w600),
-                        SizedBox(height: t.rem(0.375)),
-                        Text(content!.background, style: t.text(11.5, color: t.c.textMuted, height: 1.625)),
-                      ],
-                    ),
-                  ),
-                ],
-                SizedBox(height: t.rem(1)),
-                if (item.url.isNotEmpty)
-                  Press(
-                    onTap: _openSource,
-                    pressedOpacity: 0.9,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(vertical: t.rem(0.625)),
-                      decoration: BoxDecoration(color: t.c.accent, borderRadius: BorderRadius.circular(t.rem(0.75))),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'Orijinal haberi kaynağından incele →',
-                        style: t.text(
-                          t.rem(0.75),
-                          weight: FontWeight.w600,
-                          color: t.c.accentContrast,
-                          height: 1 / 0.75,
+                      child: SizedBox(
+                        height: t.rem(11),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ColoredBox(color: t.c.neutral900),
+                            NewsImage(url: item.imageUrl, area: item.area),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-                const BottomSpacer(),
-              ],
+                    SizedBox(height: t.rem(1)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(meta, style: t.mono(10, color: t.c.textMuted)),
+                        ),
+                        SizedBox(width: t.rem(0.5)),
+                        _ModeToggle(
+                          mode: mode,
+                          technicalAvailable: content?.technical != null,
+                          onChanged: (m) => ref.read(readingModeProvider.notifier).set(m),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: t.rem(1)),
+                    Text(item.title, style: t.serif(t.rem(1.4), height: 1.25)),
+                    if (showOriginal && item.titleOriginal.isNotEmpty && item.titleOriginal != item.title) ...[
+                      SizedBox(height: t.rem(0.375)),
+                      Text(item.titleOriginal, style: t.mono(11, color: t.c.textMuted, italic: true, height: 1.375)),
+                    ],
+                    SizedBox(height: t.rem(1.25)),
+                    if (text != null)
+                      _Body(
+                        text: text,
+                        mode: mode,
+                        terms: content!.terms,
+                        background: content.background,
+                        entry: entry,
+                        expanded: _expanded,
+                        onTerm: (key) {
+                          final term = content.terms[key];
+                          if (term != null) showTermSheet(context, term);
+                        },
+                        onTrigger: (key, number) => _paragraphTap(entry, key, number),
+                        onEditComment: (key, number) => _openParagraphNote(key, number),
+                      )
+                    else
+                      Text(
+                        item.desc,
+                        textAlign: TextAlign.justify,
+                        style: t.text(t.rem(0.9375), color: t.c.textBody, height: 1.8),
+                      ),
+                    if (entry != null && entry.note.isNotEmpty) ...[
+                      SizedBox(height: t.rem(1.25)),
+                      _MainNote(
+                        note: entry.note,
+                        onTap: () => showNoteSheet(context, item: item),
+                      ),
+                    ],
+                    SizedBox(height: t.rem(1.25)),
+                    if (item.url.isNotEmpty)
+                      Press(
+                        onTap: _openSource,
+                        pressedOpacity: 0.9,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(vertical: t.rem(0.625)),
+                          decoration: BoxDecoration(
+                            color: t.c.accent,
+                            borderRadius: BorderRadius.circular(t.rem(0.75)),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Orijinal haberi kaynağından incele →',
+                            style: t.text(
+                              t.rem(0.75),
+                              weight: FontWeight.w600,
+                              color: t.c.accentContrast,
+                              height: 1 / 0.75,
+                            ),
+                          ),
+                        ),
+                      ),
+                    SizedBox(key: _endKey, height: t.rem(0.25)),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ],
+            if (related.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1.75), t.rem(1.25), 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(height: 1, color: t.c.border),
+                      SizedBox(height: t.rem(1.25)),
+                      Text('Benzer Haberler', style: t.serif(t.rem(1.2), height: 1.3)),
+                      SizedBox(height: t.rem(0.25)),
+                      Text(
+                        'Bu konuyu farklı açılardan ele alan ve aynı alandan güncel haberler',
+                        style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.5),
+                      ),
+                      for (final other in related) ...[
+                        SizedBox(height: t.rem(1)),
+                        NewsCard(item: other, onTap: () => ref.read(navProvider.notifier).openDetail(other)),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            const SliverToBoxAdapter(child: BottomSpacer()),
+          ],
+        ),
       ),
     );
   }
@@ -327,16 +370,13 @@ class _Header extends StatelessWidget {
             ),
           ),
           // Canlı okuma ilerleme çubuğu
-          Container(
+          SizedBox(
             height: 3,
-            color: t.c.bgSubtle,
-            alignment: Alignment.centerLeft,
             child: ValueListenableBuilder<double>(
               valueListenable: progress,
-              builder: (context, value, _) => FractionallySizedBox(
-                widthFactor: value,
-                heightFactor: 1,
-                child: ColoredBox(color: t.c.accent),
+              builder: (context, value, _) => CustomPaint(
+                size: Size.infinite,
+                painter: ReadingProgressPainter(value: value, track: t.c.bgSubtle, fill: t.c.accent),
               ),
             ),
           ),
@@ -344,6 +384,25 @@ class _Header extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Okuma ilerleme çubuğu tek bir boyamayla çizilir (yerleşim yeniden hesaplanmaz).
+class ReadingProgressPainter extends CustomPainter {
+  const ReadingProgressPainter({required this.value, required this.track, required this.fill});
+
+  /// 0 (başlangıç) ile 1 (haberin sonu) arası.
+  final double value;
+  final Color track;
+  final Color fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = track);
+    if (value > 0) canvas.drawRect(Rect.fromLTWH(0, 0, size.width * value, size.height), Paint()..color = fill);
+  }
+
+  @override
+  bool shouldRepaint(ReadingProgressPainter old) => old.value != value || old.track != track || old.fill != fill;
 }
 
 class _ModeToggle extends StatelessWidget {
@@ -399,13 +458,15 @@ class _ModeToggle extends StatelessWidget {
   }
 }
 
-/// Okuma metni: "Özet" başlığı ve özet paragrafı, ardından ayrıntı bölümleri. Her paragrafın sonunda satır arası
-/// not düğmesi; not açıksa paragrafın altında gösterilir.
+/// Okuma metni. Sıra: çerçeveli "Özet", hemen altında çerçeveli "Olayın Arka Planı", ardından başlıklı bölümler.
+/// Bölüm başlıkları paragraftan büyük (serif), paragraflar iki yana yaslı ve geniş satır aralıklı; her paragrafın
+/// sonunda satır arası not düğmesi, not açıksa paragrafın altında not kutusu.
 class _Body extends StatelessWidget {
   const _Body({
     required this.text,
     required this.mode,
     required this.terms,
+    required this.background,
     required this.entry,
     required this.expanded,
     required this.onTerm,
@@ -416,6 +477,7 @@ class _Body extends StatelessWidget {
   final ModeText text;
   final ReadingMode mode;
   final Map<String, Term> terms;
+  final String background;
   final SavedEntry? entry;
   final Set<String> expanded;
   final ValueChanged<String> onTerm;
@@ -425,51 +487,110 @@ class _Body extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tp;
-    final body = t.text(t.rem(0.875), color: t.c.textMuted, height: 1.625);
-    final heading = t.text(t.rem(0.9375), weight: FontWeight.w700, color: t.c.textMain, height: 1.375);
-    final children = <Widget>[];
+    final body = t.text(t.rem(0.9375), color: t.c.textBody, height: 1.8);
+    final heading = t.serif(t.rem(1.175), color: t.c.textMain, height: 1.3);
     var index = 0;
 
-    void addHeading(String title, {required bool first}) {
-      if (!first) children.add(SizedBox(height: t.rem(0.25)));
-      children.add(Text(title, style: heading));
-      children.add(SizedBox(height: t.rem(0.375)));
-    }
-
-    void addParagraph(String paragraph) {
+    List<Widget> paragraph(String text, {TextStyle? style}) {
       final key = SavedEntry.paraKey(mode, index);
       final number = index + 1;
+      index++;
       final comment = entry?.paraComments[key];
       final hasComment = comment != null && comment.isNotEmpty;
-      children.add(
+      return [
         RichParagraph(
-          text: paragraph,
-          style: body,
+          text: text,
+          style: style ?? body,
           terms: terms,
           onTerm: onTerm,
           trailing: CommentTrigger(hasComment: hasComment, onTap: () => onTrigger(key, number)),
         ),
-      );
-      if (hasComment && expanded.contains(key)) {
-        children.add(SizedBox(height: t.rem(0.375)));
-        children.add(CommentBox(text: comment, onTap: () => onEditComment(key, number)));
-      }
-      children.add(SizedBox(height: t.rem(0.75)));
-      index++;
+        if (hasComment && expanded.contains(key)) ...[
+          SizedBox(height: t.rem(0.5)),
+          CommentBox(text: comment, onTap: () => onEditComment(key, number)),
+        ],
+      ];
     }
 
+    final children = <Widget>[];
     if (text.overview.isNotEmpty) {
-      addHeading('Özet', first: true);
-      addParagraph(text.overview);
+      children.add(
+        _Frame(
+          label: 'Özet',
+          emphasized: true,
+          children: paragraph(text.overview, style: body.copyWith(color: t.c.textMain)),
+        ),
+      );
+    }
+    if (background.isNotEmpty) {
+      if (children.isNotEmpty) children.add(SizedBox(height: t.rem(0.875)));
+      children.add(
+        _Frame(
+          label: 'Olayın Arka Planı',
+          children: [
+            Text(
+              background,
+              textAlign: TextAlign.justify,
+              style: t.text(t.rem(0.875), color: t.c.textBody, height: 1.75),
+            ),
+          ],
+        ),
+      );
     }
     for (final section in text.sections) {
-      if (section.heading.isNotEmpty) addHeading(section.heading, first: children.isEmpty);
-      for (final p in section.paragraphs) {
-        addParagraph(p);
+      if (section.heading.isNotEmpty) {
+        children.add(SizedBox(height: t.rem(1.75)));
+        children.add(Text(section.heading, style: heading));
+        children.add(SizedBox(height: t.rem(0.625)));
+      } else {
+        children.add(SizedBox(height: t.rem(1)));
+      }
+      for (var i = 0; i < section.paragraphs.length; i++) {
+        if (i > 0) children.add(SizedBox(height: t.rem(1)));
+        children.addAll(paragraph(section.paragraphs[i]));
       }
     }
-    if (children.isNotEmpty) children.removeLast();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+  }
+}
+
+/// Temaya uygun çerçeve: "Özet" vurgulu (yumuşak vurgu zemini, vurgu çizgisi), "Olayın Arka Planı" kart zemini.
+class _Frame extends StatelessWidget {
+  const _Frame({required this.label, required this.children, this.emphasized = false});
+
+  final String label;
+  final List<Widget> children;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    return Container(
+      padding: EdgeInsets.fromLTRB(t.rem(1), t.rem(0.875), t.rem(1), t.rem(1)),
+      decoration: BoxDecoration(
+        color: emphasized ? t.c.accentSoft : t.c.bgCard,
+        borderRadius: BorderRadius.circular(t.rem(1)),
+        border: Border.all(color: emphasized ? t.c.accentBorder : t.c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 3,
+                height: t.rem(0.875),
+                decoration: BoxDecoration(color: t.c.accent, borderRadius: BorderRadius.circular(2)),
+              ),
+              SizedBox(width: t.rem(0.5)),
+              MonoLabel(label, color: t.c.accent, weight: FontWeight.w700, size: 10.5),
+            ],
+          ),
+          SizedBox(height: t.rem(0.625)),
+          ...children,
+        ],
+      ),
+    );
   }
 }
 

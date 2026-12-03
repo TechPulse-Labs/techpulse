@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../core/areas.dart';
+import '../core/format.dart';
 import '../data/models.dart';
 
 /// Akış, alan sayfası ve kaydedilenlerdeki zaman filtresi.
@@ -53,7 +54,12 @@ List<NewsItem> sortItems(List<NewsItem> items, SortOrder order, DateTime now) {
   return list;
 }
 
-/// Ana akış: "Sizin İçin" seçili alanlardan, "Tümü" bütün alanlardan; zaman filtresi ve sıralama uygulanır.
+/// "Tümü" listeleri alan alan ya da puana göre değil, o an ne yayımlandıysa ona göre (en yeni en üstte) sıralanır;
+/// kullanıcı filtreden "Eskiden yeniye"yi seçerse o uygulanır.
+SortOrder chronological(SortOrder sort) => sort == SortOrder.recommended ? SortOrder.newest : sort;
+
+/// Ana akış: "Sizin İçin" seçili alanlardan (önerilen sırayla), "Tümü" bütün alanlardan (en yeniden eskiye);
+/// zaman filtresi ve sıralama uygulanır.
 List<NewsItem> homeFeed(
   List<NewsItem> items, {
   required HomeTab tab,
@@ -66,7 +72,7 @@ List<NewsItem> homeFeed(
     final topicMatch = tab == HomeTab.all || (interests.isNotEmpty && interests.contains(item.area));
     return topicMatch && time.accepts(item.publishedAt, now);
   }).toList();
-  return sortItems(filtered, sort, now);
+  return sortItems(filtered, tab == HomeTab.all ? chronological(sort) : sort, now);
 }
 
 /// "Şu an popüler": son üç günün haberleri önem ve topluluk ilgisine göre.
@@ -119,17 +125,67 @@ List<TrendTopic> trendingTopics(List<NewsItem> items, Weekly weekly, DateTime no
   return topics;
 }
 
-/// Alan sayfasının bir sekmesi: alanın o alt başlığındaki haberler.
+/// Alan sayfasının bir sekmesi: [subtopic] null ise ("Tümü") alanın bütün haberleri en yeniden eskiye, değilse o alt
+/// başlıktaki haberler.
 List<NewsItem> hubItems(
   List<NewsItem> items, {
   required Area area,
-  required String subtopic,
+  required String? subtopic,
   required TimeFilter time,
   required SortOrder sort,
   required DateTime now,
 }) {
   final filtered = items
-      .where((n) => n.area == area && n.subtopic == subtopic && time.accepts(n.publishedAt, now))
+      .where((n) => n.area == area && (subtopic == null || n.subtopic == subtopic) && time.accepts(n.publishedAt, now))
       .toList();
-  return sortItems(filtered, sort, now);
+  return sortItems(filtered, subtopic == null ? chronological(sort) : sort, now);
+}
+
+final _wordSplit = RegExp(r"[^\p{L}\p{N}]+", unicode: true);
+
+/// Başlıktaki anlamlı kelimeler (4 harf ve üstü, küçük harfle).
+Set<String> _titleWords(NewsItem item) => {
+  for (final w in Fmt.lower(item.title).split(_wordSplit))
+    if (w.length >= 4) w,
+};
+
+Set<String> _topics(NewsItem item) {
+  final raw = item.raw['topics'];
+  return {
+    if (raw is List)
+      for (final t in raw)
+        if (t is String && t.trim().isNotEmpty) Fmt.lower(t.trim()),
+  };
+}
+
+/// Haberin altındaki "Benzer Haberler": aynı alt başlık, ortak konu etiketleri, ortak kavramlar ve başlıktaki ortak
+/// kelimelere göre puanlanır; yeni haberler hafifçe öne çıkar. Yeterli benzer haber yoksa aynı alanın en yeni
+/// haberleriyle tamamlanır.
+List<NewsItem> relatedItems(NewsItem item, List<NewsItem> all, DateTime now, {int limit = 5}) {
+  final topics = _topics(item);
+  final terms = item.content?.terms.keys.toSet() ?? const <String>{};
+  final words = _titleWords(item);
+  final scored = <(NewsItem, double)>[];
+  for (final other in all) {
+    if (other.id == item.id || !other.readable) continue;
+    var score = 0.0;
+    if (item.subtopic != null && other.subtopic == item.subtopic) score += 4;
+    if (item.area != null && other.area == item.area) score += 2;
+    score += 2.5 * _topics(other).intersection(topics).length;
+    score += 1.5 * (other.content?.terms.keys.toSet().intersection(terms).length ?? 0);
+    score += 1.0 * _titleWords(other).intersection(words).length;
+    if (score < 3) continue;
+    final ageDays = math.max(0, now.difference(other.publishedAt).inHours / 24);
+    score += math.max(0, 1.5 - ageDays * 0.2);
+    scored.add((other, score));
+  }
+  scored.sort((a, b) => b.$2.compareTo(a.$2));
+  final out = [for (final s in scored.take(limit)) s.$1];
+  if (out.length < limit && item.area != null) {
+    final taken = {item.id, ...out.map((n) => n.id)};
+    final fill = all.where((n) => n.readable && n.area == item.area && !taken.contains(n.id)).toList()
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    out.addAll(fill.take(limit - out.length));
+  }
+  return out;
 }

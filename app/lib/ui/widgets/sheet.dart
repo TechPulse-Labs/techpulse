@@ -9,11 +9,12 @@ import '../../state/providers.dart';
 import 'common.dart';
 
 /// Alttan açılan pencere: arkası `bg-black/50 backdrop-blur-[2px]`, kendisi `rounded-t-3xl border-t p-5`.
-/// Prototipte yalnızca kavram kartı arka plana dokununca kapanır; diğerleri kendi düğmeleriyle (ve geri tuşuyla).
+/// Güncel uygulamalardaki gibi pencerenin dışındaki boş alana dokununca da kapanır (Kapat düğmesi ve geri tuşu da
+/// kapatır).
 Future<T?> showTpSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
-  bool dismissible = false,
+  bool dismissible = true,
   double? maxHeightFactor,
   EdgeInsets? padding,
   bool shadow = false,
@@ -210,7 +211,8 @@ class PrimaryButton extends StatelessWidget {
   }
 }
 
-/// Ekranın altında beliren kısa bilgi (`bottom-[84px] inset-x-5`, 2,4 saniye).
+/// Ekranın üstünde, durum çubuğunun hemen altında beliren kısa bilgi (2,4 saniye). Alttaki menünün üstünde kolay
+/// gözden kaçtığı için yukarıya taşındı; yukarıdan kayarak gelir.
 class ToastLayer extends ConsumerStatefulWidget {
   const ToastLayer({super.key});
 
@@ -237,42 +239,54 @@ class _ToastLayerState extends ConsumerState<ToastLayer> {
     });
     final toast = ref.watch(toastProvider);
     final t = context.tp;
-    final bottom = 84 + MediaQuery.paddingOf(context).bottom;
+    final top = MediaQuery.paddingOf(context).top + 10;
     return Positioned(
       left: t.rem(1.25),
       right: t.rem(1.25),
-      bottom: bottom,
+      top: top,
       child: IgnorePointer(
         ignoring: toast == null,
         child: Material(
           type: MaterialType.transparency,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 150),
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, -0.6), end: Offset.zero).animate(animation),
+                child: child,
+              ),
+            ),
             child: toast == null
                 ? const SizedBox.shrink()
-                : Container(
+                : Semantics(
                     key: ValueKey(toast.serial),
-                    padding: EdgeInsets.symmetric(horizontal: t.rem(0.875), vertical: t.rem(0.625)),
-                    decoration: BoxDecoration(
-                      color: t.c.bgCard,
-                      borderRadius: BorderRadius.circular(t.rem(0.75)),
-                      border: Border.all(color: t.c.accent),
-                      boxShadow: const [
-                        BoxShadow(color: Color(0x1A000000), blurRadius: 15, offset: Offset(0, 10), spreadRadius: -3),
-                        BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Offset(0, 4), spreadRadius: -4),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(toast.text, style: t.text(11, weight: FontWeight.w500, height: 1.375)),
-                        ),
-                        SizedBox(width: t.rem(0.5)),
-                        Text(
-                          '✓',
-                          style: t.mono(10, weight: FontWeight.w700, color: t.c.accent),
-                        ),
-                      ],
+                    liveRegion: true,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: t.rem(0.875), vertical: t.rem(0.625)),
+                      decoration: BoxDecoration(
+                        color: t.c.bgCard,
+                        borderRadius: BorderRadius.circular(t.rem(0.75)),
+                        border: Border.all(color: t.c.accent),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x26000000), blurRadius: 18, offset: Offset(0, 8), spreadRadius: -3),
+                          BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Offset(0, 3), spreadRadius: -4),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(toast.text, style: t.text(11.5, weight: FontWeight.w500, height: 1.375)),
+                          ),
+                          SizedBox(width: t.rem(0.5)),
+                          Text(
+                            '✓',
+                            style: t.mono(10, weight: FontWeight.w700, color: t.c.accent),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),

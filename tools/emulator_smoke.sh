@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Android emülatöründe yayın APK'sını kurar, tanıtım ekranını geçer, dört sekmeyi, haber ayrıntısını ve alan sayfasını gezer,
-# ekran görüntüsü alır
+# Android emülatöründe yayın APK'sını kurar; açılış ekranını, tanıtımı ve tercih ekranını geçer, dört sekmeyi, haber
+# ayrıntısını, paylaşım penceresini, alan sayfasını ve paylaşılan bağlantıyla haber açmayı gezer, ekran görüntüsü alır
 # ve uygulama çöktü mü diye sistem kayıtlarını (logcat) kontrol eder.
 # Kullanım: bash tools/emulator_smoke.sh TechPulse.apk cikti-klasoru
 set -euo pipefail
@@ -87,37 +87,65 @@ tap_text() {
 swipe_up() { dismiss_system_dialog; adb shell input swipe $((W / 2)) $((H * 72 / 100)) $((W / 2)) $((H * 38 / 100)) 900; sleep 1; }
 
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
-shot 01_tanitim 15
+shot 00_acilis_ekrani 2
+shot 01_tanitim 13
 
-tap_text "Başla" $((W / 2)) $((H * 2280 / 2400))
-shot 02_akis 14
+tap_text "Anladım" $((W / 2)) $((H * 2280 / 2400))
+shot 02_tercihler 4
+tap_text "Yapay Zekâ" $((W * 25 / 100)) $((H * 700 / 2400))
+tap_text "Siber Güvenlik" $((W * 55 / 100)) $((H * 700 / 2400))
+tap_text "Kaydet ve Başla" $((W / 2)) $((H * 2280 / 2400))
+# Android 13 ve sonrasında bildirim izni sorulur (API 28'de sorulmaz).
+if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -q "Allow"; then
+  tap_text "Allow" $((W / 2)) $((H * 1500 / 2400))
+fi
+shot 03_akis 12
 
 # İlk haber kartının ayrıntısı. (Not: Emülatörün yazılım tabanlı grafik sürücüsü, çok sayıda görselin
 # hızla kaydırıldığı uzun listelerde kendisi çökebiliyor; bu yüzden ana sayfa listesi burada kaydırılmaz.)
 tap $((W / 2)) $((H * 800 / 2400))
-shot 03_haber_detayi 6
-tap_text "Teknik" $((W * 85 / 100)) $((H * 870 / 2400))
-shot 04_haber_teknik 3
+shot 04_haber_detayi 6
 swipe_up
-shot 05_haber_teknik_devami 3
+shot 05_ozet_ve_arka_plan 3
+tap_text "Paylaş" $((W * 80 / 100)) $((H * 130 / 2400))
+shot 06_paylasim 3
+adb shell input keyevent 4
+sleep 2
 adb shell input keyevent 4
 sleep 3
 
 tap_text "Keşfet" "$(col 1)" "$NAV_Y"
-shot 06_kesfet 6
+shot 07_kesfet 6
 tap_text "Yapay Zekâ" $((W * 27 / 100)) $((H * 900 / 2400))
-shot 07_alan_sayfasi 4
+shot 08_alan_sayfasi_tumu 4
+tap_text "Modeller" $((W * 35 / 100)) $((H * 350 / 2400))
+shot 09_alan_modeller 4
 adb shell input keyevent 4
 sleep 2
 
 tap_text "Kaydedilen" "$(col 2)" "$NAV_Y"
-shot 08_kaydedilen 4
+shot 10_kaydedilen 4
 
 tap_text "Ayarlar" "$(col 3)" "$NAV_Y"
-shot 09_ayarlar 4
+shot 11_ayarlar 4
+tap_text "Okuma geçmişi" $((W / 2)) $((H * 1500 / 2400))
+shot 12_okuma_gecmisi 3
+adb shell input keyevent 4
+sleep 2
 
 tap_text "Akış" "$(col 0)" "$NAV_Y"
 sleep 2
+
+# Paylaşılan bağlantı: uygulama açıkken bağlantı gelince açılış ekranından sonra haber açılır.
+ID=$(curl -s --max-time 30 "https://esmanuryildizhan.github.io/techpulse/v1/news.json" | python3 -c '
+import json, sys
+items = json.load(sys.stdin)["items"]
+ok = [i for i in items if not i.get("hidden") and i.get("area") and i.get("content")]
+print(ok[0]["id"] if ok else "")' || true)
+if [ -n "$ID" ]; then
+  adb shell am start -a android.intent.action.VIEW -d "techpulse://h/$ID" "$PKG" > /dev/null
+  shot 13_baglantiyla_acilan_haber 6
+fi
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -q "FATAL EXCEPTION" "$OUT/logcat.txt"; then

@@ -75,19 +75,11 @@ class NewsCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       border: Border(top: BorderSide(color: t.c.border)),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${item.sourceName} • ${Fmt.ago(item.publishedAt)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: meta,
-                          ),
-                        ),
-                        SizedBox(width: t.rem(0.5)),
-                        Text('${item.minutes} dk okuma', style: meta),
-                      ],
+                    child: Text(
+                      '${item.sourceName} • ${Fmt.ago(item.publishedAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: meta,
                     ),
                   ),
                 ],

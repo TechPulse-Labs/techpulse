@@ -3,9 +3,10 @@
 Prussian lacivert degrade zemin üzerinde, nabız çizgisinden oluşan "P" harfi ve pudra tonunda hareli bir nokta.
 SVG çizimi uygulamadaki `PulseMark` (app/lib/ui/widgets/common.dart) ile aynıdır; PNG'ler Chrome ile çizilir:
 
-    python3 tools/brand/logo.py app/assets/icon
+    python3 tools/brand/logo.py app/assets/icon app/android-config/res
 
-Üretilenler: icon.png (iOS ve eski Android), icon_foreground.png ve icon_background.png (uyarlanabilir simge).
+Üretilenler: icon.png (iOS ve eski Android), icon_foreground.png ve icon_background.png (uyarlanabilir simge);
+ikinci klasör verilirse açılış ekranı görselleri (drawable-*/splash_mark.png ve splash_icon.png).
 """
 import asyncio
 import sys
@@ -36,24 +37,43 @@ def page(size: int, mark: int | None, background: str | None) -> str:
     )
 
 
-async def render(out: Path) -> None:
+# Açılış ekranı: işaret 200 dp'lik kutuda çizilir (uygulamadaki SplashScreen ile aynı boyut ve konum).
+# Android 12+ açılış simgesi 288 dp tuvalin ortasındaki 192 dp çaplı daireye sığmalıdır; işaretin en uç
+# pikseli kutu kenarının 0,47 katı uzaklıkta olduğundan 200 dp kutu bu daireye sığar.
+SPLASH_BOX_DP = 200
+SPLASH_CANVAS_DP = 288
+DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+
+
+async def render(out: Path, splash_res: Path | None = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
     async with async_playwright() as p:
         browser = await p.chromium.launch()
-        tab = await browser.new_page(viewport={"width": 1024, "height": 1024})
+        tab = await browser.new_page(viewport={"width": 1152, "height": 1152})
         jobs = [
-            # Tam simge: prototipteki 80 px kutuda 54 px işaret oranı (0,675).
-            ("icon.png", page(1024, 691, BACKGROUND), False),
-            # Uyarlanabilir simge: 108 dp tuvalin ortadaki 72 dp'si görünür; işaret aynı oranda.
-            ("icon_foreground.png", page(1024, 461, None), True),
-            ("icon_background.png", page(1024, None, BACKGROUND), False),
+            # Tam simge (iOS ve Android 7): işaret tuvalin %80'i (eskiden %67,5).
+            (out / "icon.png", page(1024, 820, BACKGROUND), False),
+            # Uyarlanabilir simge: 108 dp tuvalde maskeler ortadaki 72 dp'yi gösterir. İşaretin belirgin çizgileri
+            # 66 dp'lik güvenli dairede kalacak kadar büyük (eskiden 461 px, şimdi 700 px: yaklaşık 1,5 kat).
+            (out / "icon_foreground.png", page(1024, 700, None), True),
+            (out / "icon_background.png", page(1024, None, BACKGROUND), False),
         ]
-        for name, html, transparent in jobs:
+        if splash_res is not None:
+            for folder, factor in DENSITIES.items():
+                box = round(SPLASH_BOX_DP * factor)
+                canvas = round(SPLASH_CANVAS_DP * factor)
+                target = splash_res / f"drawable-{folder}"
+                target.mkdir(parents=True, exist_ok=True)
+                jobs.append((target / "splash_mark.png", page(box, box, None), True))
+                jobs.append((target / "splash_icon.png", page(canvas, box, None), True))
+        for path, html, transparent in jobs:
             await tab.set_content(html)
-            await tab.locator("#c").screenshot(path=str(out / name), omit_background=transparent)
-            print("yazıldı:", out / name)
+            await tab.locator("#c").screenshot(path=str(path), omit_background=transparent)
+            print("yazıldı:", path)
         await browser.close()
 
 
 if __name__ == "__main__":
-    asyncio.run(render(Path(sys.argv[1] if len(sys.argv) > 1 else "app/assets/icon")))
+    icon_dir = Path(sys.argv[1] if len(sys.argv) > 1 else "app/assets/icon")
+    res_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    asyncio.run(render(icon_dir, res_dir))

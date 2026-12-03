@@ -23,8 +23,20 @@ abstract final class AppConfig {
 
   static const String appName = 'TechPulse';
 
+  /// Paylaşılan haber sayfalarının kökü (veri adresinin bir üstü): `<site>/h/<kimlik>`.
+  static String get siteUrl => apiBaseUrl.replaceFirst(RegExp(r'/v1/?$'), '').replaceFirst(RegExp(r'/+$'), '');
+
+  /// Bir haberin paylaşım bağlantısı.
+  static String shareLink(String id) => '$siteUrl/h/$id';
+
+  /// Uygulamanın Android kurulum dosyası (GitHub sürümü).
+  static const String apkUrl = 'https://github.com/esmanuryildizhan/techpulse/releases/latest/download/TechPulse.apk';
+
+  /// Açılış ekranının en kısa süresi (logo görünür kalsın).
+  static Duration splashMinimum = const Duration(milliseconds: 1400);
+
   /// Uygulama sürümü: kurulu paketten okunur (pubspec.yaml → version).
-  static String appVersion = '4.0.0';
+  static String appVersion = '5.0.0';
 
   static Future<void> loadVersion() async {
     try {

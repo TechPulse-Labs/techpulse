@@ -147,7 +147,7 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
                   first: i == 0,
                   onDelete: () => ref.read(savedProvider.notifier).remove(entries[i].id),
                   onOpen: () => ref.read(navProvider.notifier).openDetail(entries[i].item),
-                  onNote: () => showNoteSheet(context, entryId: entries[i].id),
+                  onNote: () => showNoteSheet(context, item: entries[i].item),
                 ),
               ),
             ),

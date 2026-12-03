@@ -10,9 +10,10 @@ import '../core/config.dart';
 import '../data/data_source.dart';
 import '../state/providers.dart';
 
-/// Telefon bildirimleri. Uygulama kapalıyken de saatte bir (Android'in uygun gördüğü zamanda, internet varken)
-/// akış denetlenir; seçili alanlarda yeni önemli gelişme varsa bildirim gösterilir ve uygulamadaki bildirim
-/// listesine eklenir. Bildirimler telefonun ayarlarından açılır ya da kapatılır; uygulama izin istemez.
+/// Telefon bildirimleri. Uygulamadaki bildirim listesine eklenen her yeni önemli gelişme (seçili alanlarda) telefona
+/// da SMS gibi bildirim olarak gelir: uygulama açıkken akış yenilenince, kapalıyken de saatte bir (Android'in uygun
+/// gördüğü zamanda, internet varken) arka planda denetlenir. İzin, ilk açılıştaki tercihler kaydedilince istenir;
+/// telefonun ayarlarından da açılıp kapatılabilir.
 abstract final class PhoneNotifications {
   static const syncTask = 'techpulse-akis-denetimi';
   static const _channelId = 'onemli-gelismeler';
@@ -34,6 +35,8 @@ abstract final class PhoneNotifications {
     ),
   );
 
+  static bool _foregroundReady = false;
+
   static Future<void> _initPlugin({void Function(NotificationResponse)? onTap}) async {
     await _plugin.initialize(
       settings: const InitializationSettings(android: AndroidInitializationSettings('ic_notification')),
@@ -41,10 +44,50 @@ abstract final class PhoneNotifications {
     );
   }
 
+  /// Uygulama açıkken eklentiyi (dokunma olayıyla birlikte) bir kez başlatır.
+  static Future<void> _ensureForeground() async {
+    if (_foregroundReady) return;
+    await _initPlugin(onTap: (r) => opened.value = r.payload);
+    _foregroundReady = true;
+  }
+
+  /// Android 13 ve sonrasında bildirim iznini ister (ilk açılıştaki tercihler kaydedilince).
+  static Future<bool> requestPermission() async {
+    try {
+      await _ensureForeground();
+      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      return await android?.requestNotificationsPermission() ?? false;
+    } catch (error) {
+      debugPrint('Bildirim izni istenemedi: $error');
+      return false;
+    }
+  }
+
+  /// Uygulama açıkken listeye eklenen yeni bildirimleri telefona da gönderir (en fazla üç).
+  static Future<void> showAll(List<AppNotification> list) async {
+    if (list.isEmpty) return;
+    try {
+      await _ensureForeground();
+      for (final n in list.take(3)) {
+        await _show(n);
+      }
+    } catch (error) {
+      debugPrint('Bildirim gösterilemedi: $error');
+    }
+  }
+
+  static Future<void> _show(AppNotification n) => _plugin.show(
+    id: n.id.hashCode & 0x7fffffff,
+    title: n.area.label,
+    body: n.title,
+    notificationDetails: _details,
+    payload: n.id,
+  );
+
   /// Uygulama açılırken: bildirime dokunma olayları ve arka plan görevi kaydı. Hata uygulamayı durdurmaz.
   static Future<void> start() async {
     try {
-      await _initPlugin(onTap: (r) => opened.value = r.payload);
+      await _ensureForeground();
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) opened.value = launch!.notificationResponse?.payload;
       await Workmanager().initialize(callbackDispatcher);
@@ -74,13 +117,7 @@ abstract final class PhoneNotifications {
     if (relevant.isEmpty) return;
     await _initPlugin();
     for (final n in relevant) {
-      await _plugin.show(
-        id: n.id.hashCode & 0x7fffffff,
-        title: n.area.label,
-        body: n.title,
-        notificationDetails: _details,
-        payload: n.id,
-      );
+      await _show(n);
     }
   }
 }

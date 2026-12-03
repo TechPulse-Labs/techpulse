@@ -15,21 +15,37 @@ Future<void> showFilterSheet(
   required FeedFilter initial,
   required ValueChanged<FeedFilter> onApply,
   bool withAreas = false,
+  bool chronological = false,
 }) {
   return showTpSheet(
     context,
     maxHeightFactor: withAreas ? 0.85 : null,
-    builder: (_) => _FilterBody(title: title, initial: initial, onApply: onApply, withAreas: withAreas),
+    builder: (_) => _FilterBody(
+      title: title,
+      initial: initial,
+      onApply: onApply,
+      withAreas: withAreas,
+      chronological: chronological,
+    ),
   );
 }
 
 class _FilterBody extends StatefulWidget {
-  const _FilterBody({required this.title, required this.initial, required this.onApply, required this.withAreas});
+  const _FilterBody({
+    required this.title,
+    required this.initial,
+    required this.onApply,
+    required this.withAreas,
+    required this.chronological,
+  });
 
   final String title;
   final FeedFilter initial;
   final ValueChanged<FeedFilter> onApply;
   final bool withAreas;
+
+  /// "Tümü" listeleri: yalnızca zamana göre sıralama (varsayılan yeniden eskiye).
+  final bool chronological;
 
   @override
   State<_FilterBody> createState() => _FilterBodyState();
@@ -46,6 +62,11 @@ class _FilterBodyState extends State<_FilterBody> {
   Widget build(BuildContext context) {
     final t = context.tp;
     final gap = SizedBox(height: t.rem(1));
+    // "Tümü"nde varsayılan (önerilen) sıralama yeniden eskiyedir; seçenekler yalnızca zamana göredir.
+    final sorts = widget.chronological
+        ? const [(SortOrder.recommended, 'Yeniden eskiye'), (SortOrder.oldest, 'Eskiden yeniye')]
+        : [for (final s in SortOrder.values) (s, s.label)];
+    final effective = widget.chronological && _sort == SortOrder.newest ? SortOrder.recommended : _sort;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -97,15 +118,15 @@ class _FilterBodyState extends State<_FilterBody> {
         SizedBox(height: t.rem(0.5)),
         Row(
           children: [
-            for (var i = 0; i < SortOrder.values.length; i++) ...[
+            for (var i = 0; i < sorts.length; i++) ...[
               if (i > 0) SizedBox(width: t.rem(0.375)),
               Expanded(
                 child: ChoiceButton(
-                  label: SortOrder.values[i].label,
-                  selected: _sort == SortOrder.values[i],
+                  label: sorts[i].$2,
+                  selected: effective == sorts[i].$1,
                   expand: true,
                   padding: EdgeInsets.symmetric(vertical: t.rem(0.5), horizontal: t.rem(0.25)),
-                  onTap: () => setState(() => _sort = SortOrder.values[i]),
+                  onTap: () => setState(() => _sort = sorts[i].$1),
                 ),
               ),
             ],

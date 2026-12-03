@@ -9,6 +9,7 @@ import '../core/areas.dart';
 import '../core/config.dart';
 import '../core/theme.dart';
 import '../data/data_source.dart';
+import '../data/hub_models.dart';
 import '../data/local_store.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -55,6 +56,29 @@ final articlesProvider = Provider<List<NewsItem>>((ref) {
 
 final weeklyDataProvider = Provider<Weekly>((ref) => ref.watch(weeklyProvider).value?.data ?? Weekly.empty);
 
+// Alan sayfalarının veri sekmeleri; yalnızca ilgili sekme açılınca yüklenir.
+final modelsProvider = StreamProvider<Snapshot<List<ModelInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.models, ModelInfo.parse),
+);
+final papersProvider = StreamProvider<Snapshot<List<PaperInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.papers, PaperInfo.parse),
+);
+final kevProvider = StreamProvider<Snapshot<List<KevInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.security, KevInfo.parse),
+);
+final cvesProvider = StreamProvider<Snapshot<List<CveInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.cves, CveInfo.parse),
+);
+final releasesProvider = StreamProvider<Snapshot<List<ReleaseInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.releases, ReleaseInfo.parse),
+);
+final datasetsProvider = StreamProvider<Snapshot<List<DatasetInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.datasets, DatasetInfo.parse),
+);
+final incidentsProvider = StreamProvider<Snapshot<List<IncidentInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.incidents, IncidentInfo.parse),
+);
+
 /// Akışı ağdan yeniler. Başarısız olursa kullanıcıya gösterilecek hatayı döndürür.
 Future<AppException?> refreshFeeds(WidgetRef ref) async {
   final repo = ref.read(repositoryProvider);
@@ -86,6 +110,7 @@ abstract final class PrefKeys {
   static const originalTitle = 'techpulse_original_title';
   static const notifications = 'techpulse_notifications';
   static const notifiedIds = 'techpulse_notified_ids';
+  static const notificationOrder = 'techpulse_notification_order';
 }
 
 @immutable
@@ -139,7 +164,7 @@ class SettingsController extends Notifier<Settings> {
         _ => ThemeMode.system,
       },
       font: FontScale.fromName(p.getString(PrefKeys.font)),
-      showOriginalTitle: p.getBool(PrefKeys.originalTitle) ?? true,
+      showOriginalTitle: p.getBool(PrefKeys.originalTitle) ?? false,
       name: p.getString(PrefKeys.userName) ?? '',
       interests: storedInterests == null
           ? Area.defaultInterests
@@ -197,12 +222,28 @@ class SettingsController extends Notifier<Settings> {
   /// "Başlangıç Tanıtımını Tekrar Gör".
   void showOnboarding() => state = state.copyWith(onboardingSeen: false);
 
-  /// "Tüm verileri sil": alanlar varsayılana döner, isim silinir, orijinal başlık açılır, yazı boyutu Normal.
+  /// "Tüm verileri sil": alanlar varsayılana döner, isim silinir, orijinal başlık kapanır, yazı boyutu Normal.
   void resetPreferences() {
     setInterests(Area.defaultInterests);
     setName('');
-    setShowOriginalTitle(true);
+    setShowOriginalTitle(false);
     setFont(FontScale.normal);
+  }
+
+  /// İlk açılıştaki tercih ekranı: hepsi birlikte kaydedilir ve tanıtım tamamlanır.
+  void savePreferences({
+    required Iterable<Area> interests,
+    required String name,
+    required bool showOriginalTitle,
+    required FontScale font,
+    required ThemeMode themeMode,
+  }) {
+    setInterests(interests);
+    setName(name);
+    setShowOriginalTitle(showOriginalTitle);
+    setFont(font);
+    setTheme(themeMode);
+    finishOnboarding();
   }
 }
 
@@ -412,10 +453,11 @@ class NotificationsController extends Notifier<List<AppNotification>> {
     unawaited(_prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
   }
 
-  /// Yeni gelen önemli gelişmeleri bildirim listesine ekler (bkz. [addNotifications]).
-  void sync(List<NewsItem> items, DateTime now) {
+  /// Yeni gelen önemli gelişmeleri bildirim listesine ekler (bkz. [addNotifications]) ve eklenenleri döndürür.
+  List<AppNotification> sync(List<NewsItem> items, DateTime now) {
     final added = addNotifications(_prefs, items, now);
     if (added.isNotEmpty) state = build();
+    return added;
   }
 
   /// Arka planda eklenenler dahil, telefonda saklanan listeyi yeniden okur.
@@ -428,8 +470,85 @@ class NotificationsController extends Notifier<List<AppNotification>> {
           : n,
   ]);
 
+  /// "Hepsi okundu".
+  void markAllRead() => _save([
+    for (final n in state)
+      AppNotification(id: n.id, area: n.area, title: n.title, publishedAt: n.publishedAt, unread: false),
+  ]);
+
   void clearRead() => _save(state.where((n) => n.unread).toList());
 }
+
+/// Bildirim listesinin sıralaması (telefonda saklanır): yeniden eskiye ya da eskiden yeniye.
+class NotificationOrderController extends Notifier<bool> {
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  /// true: yeniden eskiye.
+  @override
+  bool build() => _prefs.getString(PrefKeys.notificationOrder) != 'oldest';
+
+  void set(bool newestFirst) {
+    state = newestFirst;
+    unawaited(_prefs.setString(PrefKeys.notificationOrder, newestFirst ? 'newest' : 'oldest'));
+  }
+}
+
+final notificationOrderProvider = NotifierProvider<NotificationOrderController, bool>(NotificationOrderController.new);
+
+// ---------------------------------------------------------------------------
+// Okuma geçmişi (son 20 haber; SQLite'ta, haberin tamamıyla)
+// ---------------------------------------------------------------------------
+
+@immutable
+class HistoryEntry {
+  const HistoryEntry({required this.item, required this.readAt});
+
+  final NewsItem item;
+  final DateTime readAt;
+
+  static HistoryEntry? fromRecord(BookmarkRecord record) {
+    try {
+      final decoded = jsonDecode(record.payload);
+      if (decoded is! Map<String, dynamic>) return null;
+      return HistoryEntry(item: NewsItem.fromJson(decoded), readAt: record.savedAt);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+class HistoryController extends AsyncNotifier<List<HistoryEntry>> {
+  LocalStore get _store => ref.read(localStoreProvider);
+
+  @override
+  Future<List<HistoryEntry>> build() async {
+    final records = await _store.records(UserList.history);
+    return records.map(HistoryEntry.fromRecord).whereType<HistoryEntry>().take(historyLimit).toList();
+  }
+
+  /// Açılan haberi geçmişin başına ekler (aynı haber yeniden okunursa öne taşınır).
+  Future<void> add(NewsItem item) async {
+    final entry = HistoryEntry(item: item, readAt: ref.read(clockProvider)());
+    final current = state.value ?? const <HistoryEntry>[];
+    state = AsyncData([entry, ...current.where((e) => e.item.id != item.id)].take(historyLimit).toList());
+    await _store.saveRecord(
+      UserList.history,
+      BookmarkRecord(
+        key: BookmarkRecord.keyFor(BookmarkKind.news, item.id),
+        kind: BookmarkKind.news,
+        payload: jsonEncode(item.toJson()),
+        savedAt: entry.readAt,
+      ),
+    );
+  }
+
+  Future<void> clear() async {
+    state = const AsyncData([]);
+    await _store.clearList(UserList.history);
+  }
+}
+
+final historyProvider = AsyncNotifierProvider<HistoryController, List<HistoryEntry>>(HistoryController.new);
 
 final notificationsProvider = NotifierProvider<NotificationsController, List<AppNotification>>(
   NotificationsController.new,
@@ -519,35 +638,52 @@ enum AppTab { home, explore, saved, settings }
 
 @immutable
 class NavState {
-  const NavState({this.tab = AppTab.home, this.detail, this.hubArea, this.hubTab = 0});
+  const NavState({this.tab = AppTab.home, this.details = const [], this.hubArea, this.hubTab = 0});
 
   final AppTab tab;
 
-  /// Açık haber (detay ekranı); null ise sekme gösterilir.
-  final NewsItem? detail;
+  /// Açık haberler (en üstteki gösterilir). Benzer haberlerden açılan haber yığına eklenir; "Geri" bir öncekine döner.
+  final List<NewsItem> details;
 
   /// Keşfet'te açık alan sayfası.
   final Area? hubArea;
   final int hubTab;
 
-  NavState copyWith({AppTab? tab, NewsItem? Function()? detail, Area? Function()? hubArea, int? hubTab}) => NavState(
+  /// Gösterilen haber; null ise sekme gösterilir.
+  NewsItem? get detail => details.isEmpty ? null : details.last;
+
+  NavState copyWith({AppTab? tab, List<NewsItem>? details, Area? Function()? hubArea, int? hubTab}) => NavState(
     tab: tab ?? this.tab,
-    detail: detail != null ? detail() : this.detail,
+    details: details ?? this.details,
     hubArea: hubArea != null ? hubArea() : this.hubArea,
     hubTab: hubTab ?? this.hubTab,
   );
 }
 
 class NavController extends Notifier<NavState> {
+  /// Yığında tutulan en fazla haber.
+  static const maxDetails = 12;
+
   @override
   NavState build() => const NavState();
 
-  /// Alt menüden sekme seçimi: açık haber kapanır; Keşfet'e dönüşte alan sayfası kapanır.
+  /// Alt menüden sekme seçimi: açık haberler kapanır; Keşfet'e dönüşte alan sayfası kapanır.
   void selectTab(AppTab tab) => state = NavState(tab: tab);
 
-  void openDetail(NewsItem item) => state = state.copyWith(detail: () => item);
+  void openDetail(NewsItem item) {
+    if (state.detail?.id == item.id) return;
+    final stack = [...state.details.where((d) => d.id != item.id), item];
+    state = state.copyWith(details: stack.length > maxDetails ? stack.sublist(stack.length - maxDetails) : stack);
+  }
 
-  void closeDetail() => state = state.copyWith(detail: () => null);
+  /// Bir önceki habere ya da sekmeye döner.
+  void closeDetail() {
+    if (state.details.isEmpty) return;
+    state = state.copyWith(details: state.details.sublist(0, state.details.length - 1));
+  }
+
+  /// Bütün açık haberleri kapatır.
+  void closeAllDetails() => state = state.copyWith(details: const []);
 
   void openHub(Area area, {int tab = 0}) =>
       state = state.copyWith(tab: AppTab.explore, hubArea: () => area, hubTab: tab);
@@ -559,7 +695,7 @@ class NavController extends Notifier<NavState> {
 
 final navProvider = NotifierProvider<NavController, NavState>(NavController.new);
 
-/// Ekranın altında beliren kısa bilgi.
+/// Ekranın üstünde beliren kısa bilgi.
 @immutable
 class ToastMessage {
   const ToastMessage(this.text, this.serial);

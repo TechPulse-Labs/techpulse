@@ -80,4 +80,44 @@ abstract final class TpGlyphs {
   );
   static const chevronRight = TpGlyph('<polyline points="9 18 15 12 9 6"></polyline>', round: true);
   static const message = TpGlyph('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>');
+
+  // Yeni ekranlar için Lucide simgeleri (ISC lisansı).
+  static const chevronDown = TpGlyph('<polyline points="6 9 12 15 18 9"></polyline>', round: true);
+  static const copy = TpGlyph(
+    '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>',
+    round: true,
+  );
+  static const messageCircle = TpGlyph('<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path>', round: true);
+  static const camera = TpGlyph(
+    '<rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><circle cx="12" cy="12" r="4"></circle><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>',
+    round: true,
+  );
+  static const messageSquare = TpGlyph(
+    '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
+    round: true,
+  );
+  static const send = TpGlyph(
+    '<line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>',
+    round: true,
+  );
+  static const moreHorizontal = TpGlyph(
+    '<circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle>',
+    round: true,
+  );
+  static const clock = TpGlyph(
+    '<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>',
+    round: true,
+  );
+  static const arrowRight = TpGlyph(
+    '<line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline>',
+    round: true,
+  );
+  static const externalLink = TpGlyph(
+    '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line>',
+    round: true,
+  );
+  static const checkAll = TpGlyph(
+    '<path d="M18 6 7 17l-5-5"></path><path d="m22 10-7.5 7.5L13 16"></path>',
+    round: true,
+  );
 }

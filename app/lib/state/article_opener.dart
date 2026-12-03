@@ -1,0 +1,39 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/data_source.dart';
+import '../data/models.dart';
+import 'providers.dart';
+
+/// Kimliği bilinen bir haberi açar (bildirim, paylaşılan bağlantı, okuma geçmişi). Önce akışta, sonra kaydedilenlerde
+/// ve okuma geçmişinde, bulunamazsa 21 günlük arşivde arar. Haber açıldıysa true döner.
+Future<bool> openArticleById(WidgetRef ref, String id) async {
+  final item =
+      ref.read(articlesProvider).where((n) => n.id == id).firstOrNull ??
+      ref.read(savedListProvider).where((e) => e.id == id).firstOrNull?.item ??
+      ref.read(historyProvider).value?.where((e) => e.item.id == id).firstOrNull?.item ??
+      await fetchArchivedArticle(ref.read(dataSourceProvider), id);
+  if (item == null || !item.readable) return false;
+  ref.read(navProvider.notifier).openDetail(item);
+  return true;
+}
+
+/// Akıştan düşmüş bir haberi arşivden (v1/archive) okur; bulunamazsa null.
+Future<NewsItem?> fetchArchivedArticle(DataSource source, String id) async {
+  try {
+    final index = jsonDecode(await source.getText('archive/index.json'));
+    final ids = index is Map<String, dynamic> ? index['ids'] : null;
+    final day = ids is Map<String, dynamic> ? ids[id] : null;
+    if (day is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) return null;
+    final shard = jsonDecode(await source.getText('archive/$day.json'));
+    final items = shard is Map<String, dynamic> ? shard['items'] : null;
+    if (items is! List) return null;
+    for (final raw in items) {
+      if (raw is Map<String, dynamic> && raw['id'] == id) return NewsItem.fromJson(raw);
+    }
+  } catch (_) {
+    // Ağ yoksa ya da arşiv bozuksa haber açılamaz; çağıran kullanıcıya bildirir.
+  }
+  return null;
+}

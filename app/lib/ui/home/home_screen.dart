@@ -29,7 +29,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   final _scroll = ScrollController();
   late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(seconds: 1));
 
-  double _pull = 0;
+  /// Aşağı çekme miktarı. Yalnızca gösterge yeniden çizilir (bütün akış değil): çekerken titreme olmaz.
+  final _pull = ValueNotifier<double>(0);
   bool _pulling = false;
   bool _dragging = false;
   bool _refreshing = false;
@@ -39,6 +40,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   void dispose() {
     _scroll.dispose();
     _spin.dispose();
+    _pull.dispose();
     super.dispose();
   }
 
@@ -46,10 +48,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
 
   Future<void> _refresh(String doneLabel) async {
     if (_refreshing) return;
-    setState(() {
-      _refreshing = true;
-      _pull = 0;
-    });
+    _pull.value = 0;
+    setState(() => _refreshing = true);
     unawaited(_spin.repeat());
     final started = DateTime.now();
     final error = await refreshFeeds(ref);
@@ -57,7 +57,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     if (elapsed < const Duration(milliseconds: 520)) {
       await Future<void>.delayed(const Duration(milliseconds: 520) - elapsed);
     }
-    await Future<void>.delayed(const Duration(milliseconds: 520) - elapsed);
     if (!mounted) return;
     _spin.stop();
     setState(() => _refreshing = false);
@@ -109,51 +108,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
       feed = const SizedBox.shrink();
     }
 
-    final indicatorHeight = _refreshing ? 38.0 : _pull;
-    final indicatorOpacity = _refreshing ? 1.0 : math.min(1.0, _pull / _threshold);
-    final indicatorText = _refreshing
-        ? 'Akış güncelleniyor...'
-        : _pull >= _threshold
-        ? 'Yenilemek için bırakın'
-        : 'Yenilemek için aşağı çekin';
-
     return Listener(
       onPointerDown: (e) {
         if (_offset <= 0 && !_refreshing) {
           _startY = e.position.dy;
           _pulling = true;
-          _dragging = false;
+          if (_dragging) setState(() => _dragging = false);
         }
       },
       onPointerMove: (e) {
         if (!_pulling) return;
         final delta = e.position.dy - _startY;
         if (delta > 0 && _offset <= 0) {
-          setState(() {
-            _dragging = true;
-            _pull = math.min(82, delta * 0.55);
-          });
+          if (!_dragging) setState(() => _dragging = true);
+          _pull.value = math.min(82, delta * 0.55);
         } else if (delta < 0) {
           _pulling = false;
-          if (_pull != 0) setState(() => _pull = 0);
+          _pull.value = 0;
         }
       },
       onPointerUp: (_) {
         if (!_pulling) return;
         _pulling = false;
         setState(() => _dragging = false);
-        if (_pull >= _threshold) {
+        if (_pull.value >= _threshold) {
           _refresh('Akış güncellendi.');
-        } else if (_pull != 0) {
-          setState(() => _pull = 0);
+        } else {
+          _pull.value = 0;
         }
       },
       onPointerCancel: (_) {
         _pulling = false;
-        setState(() {
-          _dragging = false;
-          _pull = 0;
-        });
+        _pull.value = 0;
+        setState(() => _dragging = false);
       },
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
@@ -194,6 +181,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                         context,
                         title: 'Akış Filtresi',
                         initial: filter,
+                        chronological: tab == HomeTab.all,
                         onApply: (f) => ref.read(homeFilterProvider.notifier).set(f),
                       ),
                     ),
@@ -212,26 +200,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
               ),
             ),
             SliverToBoxAdapter(
-              child: AnimatedContainer(
-                duration: _dragging ? Duration.zero : const Duration(milliseconds: 200),
-                height: indicatorHeight,
-                alignment: Alignment.center,
-                child: Opacity(
-                  opacity: indicatorOpacity,
-                  child: indicatorHeight < 12
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            RotationTransition(
-                              turns: _spin,
-                              child: TpIcon(TpGlyphs.spinner, size: t.rem(0.875), color: t.c.accent, strokeWidth: 2.2),
+              child: ValueListenableBuilder<double>(
+                valueListenable: _pull,
+                builder: (context, pull, _) {
+                  final indicatorHeight = _refreshing ? 38.0 : pull;
+                  final indicatorOpacity = _refreshing ? 1.0 : math.min(1.0, pull / _threshold);
+                  final indicatorText = _refreshing
+                      ? 'Akış güncelleniyor...'
+                      : pull >= _threshold
+                      ? 'Yenilemek için bırakın'
+                      : 'Yenilemek için aşağı çekin';
+                  return AnimatedContainer(
+                    duration: _dragging ? Duration.zero : const Duration(milliseconds: 200),
+                    height: indicatorHeight,
+                    alignment: Alignment.center,
+                    child: Opacity(
+                      opacity: indicatorOpacity,
+                      child: indicatorHeight < 12
+                          ? null
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                RotationTransition(
+                                  turns: _spin,
+                                  child: TpIcon(
+                                    TpGlyphs.spinner,
+                                    size: t.rem(0.875),
+                                    color: t.c.accent,
+                                    strokeWidth: 2.2,
+                                  ),
+                                ),
+                                SizedBox(width: t.rem(0.5)),
+                                Text(indicatorText, style: t.mono(11, color: t.c.accent)),
+                              ],
                             ),
-                            SizedBox(width: t.rem(0.5)),
-                            Text(indicatorText, style: t.mono(11, color: t.c.accent)),
-                          ],
-                        ),
-                ),
+                    ),
+                  );
+                },
               ),
             ),
             SliverToBoxAdapter(

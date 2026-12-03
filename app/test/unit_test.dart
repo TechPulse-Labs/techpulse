@@ -1,10 +1,18 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpulse/core/areas.dart';
 import 'package:techpulse/core/format.dart';
+import 'package:techpulse/core/config.dart';
+import 'package:techpulse/core/platform_bridge.dart';
+import 'package:techpulse/core/theme.dart';
+import 'package:techpulse/data/hub_models.dart';
+import 'package:techpulse/ui/detail/share_sheet.dart';
+import 'package:techpulse/ui/explore/owasp.dart';
 import 'package:techpulse/data/backup.dart';
 import 'package:techpulse/data/data_source.dart';
 import 'package:techpulse/data/local_store.dart';
@@ -39,7 +47,6 @@ void main() {
       expect(keys.every(c.terms.containsKey), isTrue);
       expect(c.terms.values.every((t) => t.tag.isNotEmpty && t.title.isNotEmpty && t.desc.isNotEmpty), isTrue);
       expect(withTech.area, isNotNull);
-      expect(withTech.minutes, greaterThanOrEqualTo(1));
     });
 
     test('özet paragrafı 0. paragraftır; işaretler düz metne çevrilebilir', () {
@@ -323,15 +330,64 @@ void main() {
       await setUpContainer();
       final s = container.read(settingsProvider);
       expect(s.interests, Area.defaultInterests);
-      expect(s.showOriginalTitle, isTrue);
+      expect(s.showOriginalTitle, isFalse, reason: 'Orijinal başlık varsayılan olarak gizli');
       expect(s.onboardingSeen, isFalse);
       final controller = container.read(settingsProvider.notifier);
       expect(controller.setName('  Ayşe   Nur  ${'x' * 60}'), hasLength(42));
       controller.setInterests([Area.gamedev, Area.ai]);
       expect(container.read(settingsProvider).interests, [Area.ai, Area.gamedev]);
+      controller.setShowOriginalTitle(true);
       controller.resetPreferences();
       expect(container.read(settingsProvider).name, '');
       expect(container.read(settingsProvider).interests, Area.defaultInterests);
+      expect(container.read(settingsProvider).showOriginalTitle, isFalse);
+
+      controller.savePreferences(
+        interests: [Area.data, Area.security],
+        name: '  Esma ',
+        showOriginalTitle: true,
+        font: FontScale.large,
+        themeMode: ThemeMode.dark,
+      );
+      final saved = container.read(settingsProvider);
+      expect(saved.interests, [Area.security, Area.data]);
+      expect(saved.name, 'Esma');
+      expect(saved.showOriginalTitle, isTrue);
+      expect(saved.font, FontScale.large);
+      expect(saved.themeMode, ThemeMode.dark);
+      expect(saved.onboardingSeen, isTrue);
+    });
+
+    test('bildirimler: hepsi okundu ve sıralama tercihi', () async {
+      await setUpContainer();
+      final items = parseNews(fixture('news.json')).items;
+      final added = container.read(notificationsProvider.notifier).sync(items, testNow);
+      expect(added, isNotEmpty);
+      expect(container.read(notificationsProvider).any((n) => n.unread), isTrue);
+      container.read(notificationsProvider.notifier).markAllRead();
+      expect(container.read(notificationsProvider).every((n) => !n.unread), isTrue);
+      expect(container.read(notificationOrderProvider), isTrue);
+      container.read(notificationOrderProvider.notifier).set(false);
+      expect(container.read(notificationOrderProvider), isFalse);
+    });
+
+    test('okuma geçmişi: en yeni başta, tekrar okunan öne geçer, en fazla 20 kayıt', () async {
+      await setUpContainer();
+      final items = parseNews(fixture('news.json')).items.where((n) => n.readable).toList();
+      final history = container.read(historyProvider.notifier);
+      await container.read(historyProvider.future);
+      for (final item in items.take(25)) {
+        await history.add(item);
+      }
+      var list = container.read(historyProvider).value!;
+      expect(list, hasLength(historyLimit));
+      expect(list.first.item.id, items[24].id);
+      await history.add(items[10]);
+      list = container.read(historyProvider).value!;
+      expect(list.first.item.id, items[10].id);
+      expect(list.where((e) => e.item.id == items[10].id), hasLength(1));
+      await history.clear();
+      expect(container.read(historyProvider).value, isEmpty);
     });
   });
 
@@ -383,6 +439,128 @@ void main() {
       source.files['weekly.json'] = '<html>hata</html>';
       await expectLater(repo().watch(Endpoint.weekly, Weekly.parse).toList(), throwsA(isA<AppException>()));
       expect(await store.readCache('weekly'), isNull);
+    });
+  });
+
+  group('Yeni özellikler', () {
+    final items = parseNews(fixture('news.json')).items.where((n) => n.readable).toList();
+
+    test('Tümü en yeniden eskiye; filtreden "Eskiden yeniye" seçilirse o uygulanır', () {
+      final all = homeFeed(
+        items,
+        tab: HomeTab.all,
+        interests: Area.defaultInterests,
+        time: TimeFilter.all,
+        sort: SortOrder.recommended,
+        now: testNow,
+      );
+      for (var i = 1; i < all.length; i++) {
+        expect(all[i - 1].publishedAt.isBefore(all[i].publishedAt), isFalse);
+      }
+      final oldest = homeFeed(
+        items,
+        tab: HomeTab.all,
+        interests: const [],
+        time: TimeFilter.all,
+        sort: SortOrder.oldest,
+        now: testNow,
+      );
+      expect(oldest.first.publishedAt.isAfter(oldest.last.publishedAt), isFalse);
+      final hubAll = hubItems(
+        items,
+        area: Area.ai,
+        subtopic: null,
+        time: TimeFilter.all,
+        sort: SortOrder.recommended,
+        now: testNow,
+      );
+      expect(hubAll.every((n) => n.area == Area.ai), isTrue);
+      expect(hubAll.first.publishedAt.isBefore(hubAll.last.publishedAt), isFalse);
+    });
+
+    test('benzer haberler: kendisi yok, okunabilir, önce aynı alt başlık ve alan', () {
+      final item = items.firstWhere((n) => n.subtopic != null);
+      final related = relatedItems(item, items, testNow);
+      expect(related, isNotEmpty);
+      expect(related.length, lessThanOrEqualTo(5));
+      expect(related.any((n) => n.id == item.id), isFalse);
+      expect(related.every((n) => n.readable), isTrue);
+      expect(related.first.area, item.area);
+    });
+
+    test('paylaşım bağlantısı ve gelen bağlantıdan haber kimliği', () {
+      final item = items.first;
+      expect(shareText(item), '${item.title}\nhttps://esmanuryildizhan.github.io/techpulse/h/${item.id}');
+      expect(AppConfig.shareLink('abc'), 'https://esmanuryildizhan.github.io/techpulse/h/abc');
+      const id = '1dc2762f4f39da9084325249';
+      expect(PlatformBridge.articleId('techpulse://h/$id'), id);
+      expect(PlatformBridge.articleId('https://esmanuryildizhan.github.io/techpulse/h/$id'), id);
+      expect(PlatformBridge.articleId('https://esmanuryildizhan.github.io/techpulse/h/$id?utm=wa'), id);
+      expect(PlatformBridge.articleId('https://example.com/haber'), isNull);
+      expect(PlatformBridge.articleId(null), isNull);
+    });
+
+    test('veri sekmeleri ayrışır; bozuk kayıtlar atlanır', () {
+      final models = ModelInfo.parse(fixture('models.json'));
+      expect(models, isNotEmpty);
+      expect(models.first.rank, lessThanOrEqualTo(models.last.rank));
+      expect(PaperInfo.parse(fixture('papers.json')).where((p) => p.titleTr != null), isNotEmpty);
+      final kev = KevInfo.parse(fixture('security.json'));
+      expect(kev.first.dateAdded.isBefore(kev.last.dateAdded), isFalse);
+      final cves = CveInfo.parse(fixture('cves.json'));
+      expect(cves.every((c) => c.score >= 9), isTrue);
+      final releases = ReleaseInfo.parse(fixture('releases.json'));
+      expect(releases.map((r) => r.area).toSet(), hasLength(8));
+      expect(DatasetInfo.parse(fixture('datasets.json')), isNotEmpty);
+      expect(IncidentInfo.parse(fixture('incidents.json')), isNotEmpty);
+      final broken = jsonEncode({
+        'items': [
+          {'id': 'x'},
+          {'id': 'CVE-1', 'publishedAt': '2026-12-01T00:00:00Z', 'score': 9.8, 'descriptionOriginal': 'RCE'},
+          'çöp',
+        ],
+      });
+      expect(CveInfo.parse(broken).map((c) => c.id), ['CVE-1']);
+      expect(() => CveInfo.parse('[]'), throwsFormatException);
+    });
+
+    test('OWASP Top 10: 2003-2025 arası sekiz sürüm, her biri on risk', () {
+      expect(kOwaspEditions.map((e) => e.year), [2025, 2021, 2017, 2013, 2010, 2007, 2004, 2003]);
+      for (final edition in kOwaspEditions) {
+        expect(edition.risks, hasLength(10), reason: '${edition.year}');
+        expect(edition.risks.map((r) => r.code).toSet(), hasLength(10));
+        expect(edition.risks.every((r) => r.tr.isNotEmpty && r.desc.isNotEmpty && r.en.isNotEmpty), isTrue);
+      }
+      expect(kOwaspEditions.first.risks[2].en, 'Software Supply Chain Failures');
+      expect(kOwaspEditions.first.risks[9].en, 'Mishandling of Exceptional Conditions');
+      expect(kOwaspEditions[1].risks[9].en, 'Server-Side Request Forgery (SSRF)');
+    });
+
+    test('alan sekmeleri: önce Tümü, Siber Güvenlik’te OWASP; açıklamalar cümle', () {
+      for (final area in Area.values) {
+        final tabs = hubTabs(area);
+        expect(tabs.first.all, isTrue);
+        expect(tabs.skip(1).take(4).map((t) => t.subtopic), area.subtopics.map((s) => s.name));
+        for (final tab in tabs) {
+          expect(tab.desc.trim().endsWith('.'), isTrue, reason: tab.name);
+          expect(tab.desc.split(' ').length, greaterThan(8), reason: tab.name);
+        }
+      }
+      expect(hubTabs(Area.security).last.owasp, isTrue);
+      expect(hubTabs(Area.ai).any((t) => t.owasp), isFalse);
+    });
+
+    test('tema: yazı renkleri belirgin (yeterli kontrast)', () {
+      double luminance(Color c) => c.computeLuminance();
+      double contrast(Color a, Color b) {
+        final l1 = luminance(a), l2 = luminance(b);
+        return (math.max(l1, l2) + 0.05) / (math.min(l1, l2) + 0.05);
+      }
+
+      expect(contrast(TpColors.light.textMuted, TpColors.light.bgApp), greaterThan(9));
+      expect(contrast(TpColors.light.textBody, TpColors.light.bgApp), greaterThan(14));
+      expect(contrast(TpColors.darkPalette.textMuted, TpColors.darkPalette.bgApp), greaterThan(10));
+      expect(contrast(TpColors.darkPalette.textBody, TpColors.darkPalette.bgApp), greaterThan(14));
     });
   });
 }

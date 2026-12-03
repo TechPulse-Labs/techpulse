@@ -10,6 +10,7 @@ import '../../core/config.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/backup.dart';
+import '../../data/local_store.dart';
 import '../../state/providers.dart';
 import '../widgets/common.dart';
 import '../widgets/sheet.dart';
@@ -333,7 +334,7 @@ class _DeleteBody extends ConsumerWidget {
     final t = context.tp;
     return _subpage(context, 'Tüm Verileri Sil', [
       Text(
-        'Bu cihazdaki tüm kaydedilen makaleler, satır arası notlar ve alan tercihleri kalıcı olarak silinecek.',
+        'Bu cihazdaki tüm kaydedilen makaleler, satır arası notlar, okuma geçmişi ve alan tercihleri kalıcı olarak silinecek.',
         style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625),
       ),
       PrimaryButton(
@@ -344,15 +345,101 @@ class _DeleteBody extends ConsumerWidget {
         textColor: Colors.white,
         onTap: () async {
           await ref.read(savedProvider.notifier).clear();
+          await ref.read(historyProvider.notifier).clear();
           ref.read(settingsProvider.notifier).resetPreferences();
           await ref.read(localStoreProvider).clearCache();
           await _clearImageCache();
           ref.invalidate(storageSizeProvider);
           if (!context.mounted) return;
           Navigator.of(context).pop();
-          ref.read(toastProvider.notifier).show('Tüm kayıtlar, notlar ve tercihler sıfırlandı.');
+          ref.read(toastProvider.notifier).show('Tüm kayıtlar, notlar, okuma geçmişi ve tercihler sıfırlandı.');
         },
       ),
+    ]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Okuma geçmişi
+// ---------------------------------------------------------------------------
+
+Future<void> showHistorySheet(BuildContext context) =>
+    showTpSheet(context, maxHeightFactor: 0.85, builder: (_) => const _HistoryBody());
+
+class _HistoryBody extends ConsumerWidget {
+  const _HistoryBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    final entries = ref.watch(historyProvider).value ?? const <HistoryEntry>[];
+    return _subpage(context, 'Okuma Geçmişi', [
+      Text(
+        'Son okuduğunuz $historyLimit haber yalnızca bu cihazda saklanır. Kaydetmeyi unuttuğunuz bir haberi buradan '
+        'yeniden açabilirsiniz.',
+        style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625),
+      ),
+      if (entries.isEmpty)
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: t.rem(1.5)),
+          child: Text(
+            'Henüz okunan haber yok.',
+            textAlign: TextAlign.center,
+            style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.6),
+          ),
+        )
+      else ...[
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(t.rem(0.875)),
+            border: Border.all(color: t.c.border),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < entries.length; i++)
+                Press(
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    ref.read(navProvider.notifier).openDetail(entries[i].item);
+                  },
+                  pressedOpacity: 0.85,
+                  semanticLabel: entries[i].item.title,
+                  child: Container(
+                    padding: EdgeInsets.all(t.rem(0.75)),
+                    decoration: BoxDecoration(
+                      border: i == 0 ? null : Border(top: BorderSide(color: t.c.border)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            if (entries[i].item.area != null) AreaBadge(entries[i].item.area!),
+                            const Spacer(),
+                            Text('${Fmt.ago(entries[i].readAt)} okundu', style: t.mono(10, color: t.c.textMuted)),
+                          ],
+                        ),
+                        SizedBox(height: t.rem(0.375)),
+                        Text(entries[i].item.title, style: t.text(t.rem(0.8125), weight: FontWeight.w600, height: 1.4)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Press(
+          onTap: () async {
+            await ref.read(historyProvider.notifier).clear();
+            ref.read(toastProvider.notifier).show('Okuma geçmişi temizlendi.');
+          },
+          child: Text(
+            'Geçmişi temizle',
+            textAlign: TextAlign.center,
+            style: t.mono(11, color: t.c.red500, weight: FontWeight.w600),
+          ),
+        ),
+      ],
     ]);
   }
 }

@@ -4,16 +4,18 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:techpulse/app.dart';
-import 'package:techpulse/state/providers.dart';
+import 'package:techpulse/core/config.dart';
 import 'package:techpulse/data/local_store.dart';
+import 'package:techpulse/state/providers.dart';
+import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
 import 'package:techpulse/ui/home/news_card.dart';
+import 'package:techpulse/ui/onboarding.dart';
 import 'package:techpulse/ui/widgets/common.dart';
 
 import '../helpers.dart';
 
-/// Arayüzün ekran görüntüleri (açık ve koyu tema). `flutter test --tags screenshots --update-goldens` ile üretilir;
-/// prototiple yan yana karşılaştırmak için kullanılır.
+/// Arayüzün ekran görüntüleri (açık ve koyu tema). `flutter test --tags screenshots --update-goldens` ile üretilir.
 void main() {
   setUpAll(() async {
     await initTestLocale();
@@ -28,15 +30,35 @@ void main() {
       await expectLater(find.byType(TechPulseApp), matchesGoldenFile('goldens/${suffix}_$name.png'));
     }
 
-    testWidgets('tanıtım ($suffix)', (tester) async {
+    Future<void> scrollTo(WidgetTester tester, Finder target, {double delta = 300}) async {
+      await tester.scrollUntilVisible(target, delta, scrollable: find.byType(Scrollable).last);
+      await settle(tester);
+    }
+
+    testWidgets('açılış, tanıtım ve tercihler ($suffix)', (tester) async {
       usePhoneSize(tester);
       await preloadFixtureImages(tester);
-      await tester.pumpWidget(await buildTestApp(onboarded: false, prefs: theme, images: true));
-      await settle(tester);
+      final app = await buildTestApp(onboarded: false, prefs: theme, images: true);
+      AppConfig.splashMinimum = const Duration(milliseconds: 1400);
+      await tester.pumpWidget(app);
+      await tester.pump(const Duration(milliseconds: 800));
+      await shot(tester, '00_splash');
+      await settle(tester, frames: 20);
       await shot(tester, '01_onboarding');
+      await tester.tap(find.text('Anladım'));
+      await settle(tester);
+      await tester.tap(find.text('Yapay Zekâ'));
+      await tester.tap(find.text('Veri Bilimi'));
+      await tester.enterText(find.byType(TextField).first, 'Esma');
+      await settle(tester);
+      await shot(tester, '01b_preferences');
+      final list = find.descendant(of: find.byType(PreferencesScreen), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('Karanlık'), 300, scrollable: list);
+      await settle(tester);
+      await shot(tester, '01c_preferences_end');
     });
 
-    testWidgets('akış, detay ve kavram kartı ($suffix)', (tester) async {
+    testWidgets('akış, detay, kavram kartı, paylaşım ve benzer haberler ($suffix)', (tester) async {
       usePhoneSize(tester);
       await preloadFixtureImages(tester);
       await tester.pumpWidget(await buildTestApp(prefs: theme, images: true));
@@ -50,116 +72,156 @@ void main() {
 
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -420));
       await settle(tester);
-      await shot(tester, '04_detail_body');
+      await shot(tester, '04_detail_summary_background');
 
-      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 2000));
+      final item = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+      await scrollTo(tester, find.text(item.content!.simple.sections.first.heading));
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 120));
+      await settle(tester);
+      await shot(tester, '05_detail_sections');
+
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 9000));
       await settle(tester);
       await tester.tap(find.text('Teknik'));
       await settle(tester);
       await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -380));
       await settle(tester);
-      await shot(tester, '05_detail_technical');
+      await shot(tester, '06_detail_technical');
 
       // Kavram kartı
       await tester.tap(find.byType(TermChip).first);
       await settle(tester);
-      await shot(tester, '06_term_sheet');
+      await shot(tester, '07_term_sheet');
       await tester.tapAt(const Offset(200, 80));
       await settle(tester);
 
-      // Kaydet → not penceresi
-      await tester.tap(find.text('Kaydet'));
+      // Paylaş
+      await tester.tap(find.bySemanticsLabel('Paylaş'));
       await settle(tester);
-      await shot(tester, '07_note_autoprompt');
+      await shot(tester, '08_share_sheet');
+      await tester.tapAt(const Offset(200, 80));
+      await settle(tester);
+
+      // Kaydet → bilgi kutusu ve not penceresi
+      await tester.tap(find.text('Kaydet'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await shot(tester, '09_saved_toast_and_note');
       await tester.enterText(find.byType(TextField).last, 'Tez sunumu için örnek: cihaz içi görsel modeller.');
       await settle(tester);
       await tester.tap(find.text('Notu Kaydet'));
-      await settle(tester);
+      await settle(tester, frames: 30);
       // Satır arası not
       await tester.tap(find.byType(CommentTrigger).first);
       await settle(tester);
-      await tester.enterText(find.byType(TextField).last, 'Galaxy S26 ölçümü önemli.');
+      await tester.enterText(find.byType(TextField).last, 'Ölçüm sonuçları önemli.');
       await tester.tap(find.text('Notu Kaydet'));
+      await settle(tester, frames: 30);
+      await shot(tester, '10_detail_with_notes');
+
+      // Benzer haberler
+      await scrollTo(tester, find.text('Benzer Haberler'), delta: 500);
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -260));
       await settle(tester);
-      await shot(tester, '08_detail_with_notes');
-      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -6000));
-      await settle(tester);
-      await shot(tester, '09_detail_end');
+      await shot(tester, '11_related');
 
       // Kaydedilenler
       await tester.tap(find.text('Kaydedilen').last);
       await settle(tester);
-      await shot(tester, '15_saved');
-      await tester.drag(
-        find.text('Galaxy S26 ölçümü önemli.').hitTestable().evaluate().isEmpty
-            ? find.byType(Wrap).first
-            : find.byType(Wrap).first,
-        const Offset(-120, 0),
-      );
-      await settle(tester);
-      await shot(tester, '16_saved_swiped');
-      await tester.tap(find.byType(IconBoxButton).first);
-      await settle(tester);
-      await shot(tester, '17_saved_filter');
+      await shot(tester, '20_saved');
     });
 
-    testWidgets('keşfet ve alan sayfası ($suffix)', (tester) async {
+    testWidgets('keşfet ve alan sayfaları ($suffix)', (tester) async {
       usePhoneSize(tester);
       await preloadFixtureImages(tester);
       await tester.pumpWidget(await buildTestApp(prefs: theme, images: true));
       await settle(tester, frames: 20);
       await tester.tap(find.text('Keşfet').last);
       await settle(tester);
-      await shot(tester, '11_explore');
-      await tester.tap(find.text('Göster ›'));
+      await tester.tap(find.text('Göster'));
       await settle(tester);
-      await tester.drag(find.byType(ListView).first, const Offset(0, -500));
-      await settle(tester);
-      await shot(tester, '12_explore_scrolled');
-      await tester.drag(find.byType(ListView).first, const Offset(0, 1500));
-      await settle(tester);
+      await shot(tester, '12_explore_weekly_open');
+
       await tester.tap(find.text('Yapay Zekâ').first);
       await settle(tester);
-      await shot(tester, '13_hub');
-      await tester.tap(find.text('Ajanlar'));
+      await shot(tester, '13_hub_all');
+      await tester.tap(find.text('Modeller'));
       await settle(tester);
-      await shot(tester, '14_hub_tab');
+      await shot(tester, '14_hub_models');
+      await tester.tap(find.text('Araştırma'));
+      await settle(tester);
+      await shot(tester, '15_hub_research');
+      await tester.tap(find.text('Keşfet').first);
+      await settle(tester);
+
+      await tester.tap(find.text('Siber Güvenlik').first);
+      await settle(tester);
+      await tester.tap(find.text('CVE & Exploit'));
+      await settle(tester);
+      await shot(tester, '16_hub_cve');
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+      await settle(tester);
+      await tester.tap(find.text('OWASP Top 10'));
+      await settle(tester);
+      await shot(tester, '17_hub_owasp');
+      await tester.tap(find.text('Keşfet').first);
+      await settle(tester);
+
+      await tester.tap(find.text('Bulut & DevOps').first);
+      await settle(tester);
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+      await settle(tester);
+      await tester.tap(find.text('Kesinti & İzleme'));
+      await settle(tester);
+      await shot(tester, '18_hub_incidents');
+      await tester.tap(find.text('Keşfet').first);
+      await settle(tester);
+
+      await tester.tap(find.text('Veri Bilimi').first);
+      await settle(tester);
+      await tester.tap(find.text('Kütüphaneler'));
+      await settle(tester);
+      await shot(tester, '19_hub_releases');
     });
 
-    testWidgets('kaydedilenler ve ayarlar ($suffix)', (tester) async {
+    testWidgets('ayarlar, okuma geçmişi ve bildirimler ($suffix)', (tester) async {
       usePhoneSize(tester);
       final store = MemoryStore();
+      await preloadFixtureImages(tester);
       await tester.pumpWidget(await buildTestApp(prefs: theme, store: store, images: true));
       await settle(tester, frames: 20);
+      // Okuma geçmişi için iki haber aç.
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byType(NewsCard).at(i));
+        await settle(tester);
+        await tester.tap(find.text('Geri'));
+        await settle(tester);
+      }
       await tester.tap(find.text('Ayarlar').last);
       await settle(tester);
-      await shot(tester, '18_settings');
+      await shot(tester, '21_settings');
       for (final (label, name) in const [
-        ('Yazı boyutu', '19_settings_font'),
-        ('Tutulan veri', '20_settings_storage'),
-        ('Tüm verileri sil', '21_settings_delete'),
-        ('Hakkında', '22_settings_about'),
-        ('İlgilendiğiniz Alanlar', '23_interests'),
+        ('Okuma geçmişi', '22_history'),
+        ('Yazı boyutu', '23_settings_font'),
+        ('Tutulan veri', '24_settings_storage'),
+        ('Hakkında', '25_settings_about'),
       ]) {
         await tester.tap(find.text(label));
         await settle(tester);
         await shot(tester, name);
-        await tester.tap(find.text(name == '23_interests' ? 'Vazgeç' : 'Kapat').last);
+        await tester.tap(find.text('Kapat').last);
         await settle(tester);
       }
-      await tester.tap(find.text('Kaydedilen').last);
-      await settle(tester);
-      await shot(tester, '24_saved_empty');
       await tester.tap(find.text('Akış').last);
       await settle(tester);
       await tester.tap(find.byType(IconBoxButton).first);
       await settle(tester);
-      await shot(tester, '25_home_filter');
+      await shot(tester, '26_home_filter');
       await tester.tap(find.text('Kapat').last);
       await settle(tester);
       await tester.tap(find.byType(IconBoxButton).at(1));
       await settle(tester);
-      await shot(tester, '26_notifications');
+      await shot(tester, '27_notifications');
     });
   }
 }
