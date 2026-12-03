@@ -474,7 +474,27 @@ export function needsNews(item: NewsItem): boolean {
   return item.writer !== 'ai' || item.writerVersion < NEWS_WRITER_VERSION || item.content === null;
 }
 
-/** Bekleyen haberleri en yeniden eskiye yazar: önce Temel anlatım ve künye, sonra Teknik anlatım. */
+/**
+ * Yazım sırası: alanlar arasında sırayla, her alanın içinde en yeniden eskiye. Çalışma başına istek
+ * sınırı olduğundan az haber çıkan alanlar (Veri Bilimi, Bulut & DevOps …) yoğun alanların arkasında
+ * beklemez; bir alanın bekleyeni bitince kalan sıra diğer alanlara geçer. Alanı henüz belli olmayan
+ * haberler kendi grubunda sıraya girer.
+ */
+export function editorQueue(items: NewsItem[]): NewsItem[] {
+  const time = (item: NewsItem) => Date.parse(item.publishedAt) || 0;
+  const newest = [...items].sort((a, b) => time(b) - time(a));
+  const rank = new Map<NewsItem, number>();
+  const counts = new Map<string, number>();
+  for (const item of newest) {
+    const group = item.area ?? '';
+    const n = counts.get(group) ?? 0;
+    counts.set(group, n + 1);
+    rank.set(item, n);
+  }
+  return newest.sort((a, b) => rank.get(a)! - rank.get(b)! || time(b) - time(a));
+}
+
+/** Bekleyen haberleri editorQueue sırasıyla yazar: önce Temel anlatım ve künye, sonra Teknik anlatım. */
 export async function runEditor(state: State, llm: LlmClient, options: EditorOptions = {}): Promise<EditorSummary> {
   const maxItems = options.maxItems ?? 150;
   const deadline = Date.now() + (options.deadlineMs ?? 25 * 60_000);
@@ -558,7 +578,7 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     return true;
   }
 
-  const pending = state.news.filter(needsNews).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  const pending = editorQueue(state.news.filter(needsNews));
   const selected = pending.slice(0, maxItems);
   let written = 0;
   await mapLimit(selected, options.concurrency ?? 4, async (item) => {

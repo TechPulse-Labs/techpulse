@@ -48,10 +48,11 @@ export const FEEDS: FeedSource[] = [
   { id: 'databricks', name: 'Databricks Blog', kind: 'official', url: 'https://www.databricks.com/feed', homepage: 'https://www.databricks.com/blog', defaultCategory: 'data', area: 'data', maxItems: 3 },
 
   { id: 'duckdb', name: 'DuckDB', kind: 'official', url: 'https://duckdb.org/feed.xml', homepage: 'https://duckdb.org/news/', defaultCategory: 'data', area: 'data', maxItems: 2 },
+  { id: 'aws-big-data', name: 'AWS Big Data Blog', kind: 'official', url: 'https://aws.amazon.com/blogs/big-data/feed/', homepage: 'https://aws.amazon.com/blogs/big-data/', defaultCategory: 'data', area: 'data', maxItems: 3 },
+  { id: 'clickhouse', name: 'ClickHouse Blog', kind: 'official', url: 'https://clickhouse.com/rss.xml', homepage: 'https://clickhouse.com/blog', defaultCategory: 'data', area: 'data', maxItems: 2 },
 
   // Gömülü sistemler ve donanım
   { id: 'hackaday', name: 'Hackaday', kind: 'community', url: 'https://hackaday.com/blog/feed/', homepage: 'https://hackaday.com/', defaultCategory: 'hardware', area: 'embedded', maxItems: 3 },
-  { id: 'cnx-software', name: 'CNX Software', kind: 'news', url: 'https://www.cnx-software.com/feed/', homepage: 'https://www.cnx-software.com/', defaultCategory: 'hardware', area: 'embedded', maxItems: 4 },
   { id: 'raspberry-pi', name: 'Raspberry Pi', kind: 'official', url: 'https://www.raspberrypi.com/news/feed/', homepage: 'https://www.raspberrypi.com/news/', defaultCategory: 'hardware', area: 'embedded', maxItems: 2 },
   { id: 'arduino', name: 'Arduino Blog', kind: 'official', url: 'https://blog.arduino.cc/feed/', homepage: 'https://blog.arduino.cc/', defaultCategory: 'hardware', area: 'embedded', maxItems: 2 },
   { id: 'embedded-com', name: 'Embedded.com', kind: 'news', url: 'https://www.embedded.com/feed/', homepage: 'https://www.embedded.com/', defaultCategory: 'hardware', area: 'embedded', maxItems: 2 },
