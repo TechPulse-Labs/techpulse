@@ -72,6 +72,9 @@ function isStory(value: unknown): boolean {
   );
 }
 
+/** Her alandan haber yayımlayan genel kaynaklar: alanları kaynağa göre tahmin edilemez. */
+const GENERAL_SOURCES = new Set(['hacker-news', 'the-verge', 'techcrunch', 'ars-technica', 'mit-tech-review', 'new-scientist']);
+
 function isModeText(value: unknown): boolean {
   if (!conforms(value, { overview: isNonEmpty })) return false;
   const sections = (value as Record<string, unknown>)['sections'];
@@ -305,13 +308,27 @@ export const upgrade = {
     if (item['area'] === undefined) {
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
-      const fallback = areaFromCategory(item['category'] as string) ?? findSource(String(item['sourceId']))?.area ?? null;
+      // Eski "sektör" ve "bilim" kayıtları sekiz alandan birine ancak anahtar kelimeleri tutarsa girer
+      // (ör. bir yatırımcının vefatı Hacker News'te paylaşıldı diye "Web & Yazılım" sayılmaz).
+      const legacyGeneral = item['category'] === 'industry' || item['category'] === 'science';
+      const fallback = areaFromCategory(item['category'] as string) ?? (legacyGeneral ? null : (findSource(String(item['sourceId']))?.area ?? null));
       const area: Area | null = classifyArea(title, excerpt, fallback);
       item['area'] = area;
       item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
       if (area && (item['category'] === 'industry' || item['category'] === 'science')) item['category'] = categoryFromArea(area);
     }
     if (item['subtopic'] === undefined) item['subtopic'] = null;
+    // Genel kaynakların (Hacker News, The Verge …) henüz yeni editörün yazmadığı haberleri yalnızca anahtar
+    // kelimeleri tutarsa bir alana girer; tutmazsa editör karar verene kadar gösterilmez.
+    if (GENERAL_SOURCES.has(String(item['sourceId'])) && Number(item['writerVersion'] ?? 0) < NEWS_WRITER_VERSION) {
+      const title = String(item['titleOriginal'] ?? '');
+      const excerpt = String(item['excerptOriginal'] ?? '');
+      const area: Area | null = classifyArea(title, excerpt, null);
+      if (area !== item['area']) {
+        item['area'] = area;
+        item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
+      }
+    }
     // Sürüm 2-3 anlatımı yeni editör yeniden yazana kadar sürüm 4 biçimine aktarılır.
     // Türkçe harfleri olmadan yazılmış (bozuk) metinler yayımlanmaz; yeni editör yeniden yazar.
     if (item['content'] === null && item['story'] && isStory(item['story'])) {
