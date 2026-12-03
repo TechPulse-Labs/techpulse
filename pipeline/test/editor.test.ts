@@ -16,7 +16,7 @@ import { normalizeImageUrl, parseFeed } from '../src/sources/rss.ts';
 import type { Envelope, NewsItem } from '../src/types.ts';
 import { NEWS_WRITER_VERSION } from '../src/types.ts';
 import { WEEKLY_SCHEMA, type Weekly } from '../src/weekly.ts';
-import { applyNews, danglingMarks, DEEP_SCHEMA, editorQueue, NEWS_SCHEMA, paragraphs, plain } from '../src/writer.ts';
+import { applyNews, danglingMarks, DEEP_SCHEMA, editorQueue, NEWS_SCHEMA, newsPrompt, paragraphs, plain } from '../src/writer.ts';
 import { cleanMarks, contentFromStory, lacksTurkishLetters, markFirst, stripMarks, termKey } from '../src/content.ts';
 import { knownImage, wikipediaImage } from '../src/images.ts';
 
@@ -240,6 +240,15 @@ describe('yazım sırası', () => {
       queue.map((n) => n.id),
       ['ai-1', 'yok-1', 'data-1', 'ai-2', 'ai-3', 'ai-4'],
     );
+  });
+});
+
+describe('editör istemi', () => {
+  it('uzman kaynağın alanını ipucu olarak verir, genel kaynakta vermez', () => {
+    const item = (sourceId: string, sourceName: string) =>
+      ({ sourceId, sourceName, sourceKind: 'official', publishedAt: '2026-12-03T10:00:00.000Z', titleOriginal: 'X', excerptOriginal: '', points: null, comments: null }) as unknown as NewsItem;
+    assert.match(newsPrompt(item('clickhouse', 'ClickHouse Blog'), null, undefined), /Kaynağın uzmanlık alanı: data \(Veri Bilimi\)/);
+    assert.doesNotMatch(newsPrompt(item('techcrunch', 'TechCrunch'), null, undefined), /uzmanlık alanı/);
   });
 });
 

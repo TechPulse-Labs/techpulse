@@ -1,5 +1,5 @@
 import { fetchArticle, type ArticlePage } from './article.ts';
-import { AREA_IDS, AREA_INFO, areaOfSubtopic, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, AREA_INFO, areaLabel, areaOfSubtopic, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
 import {
   lacksTurkishLetters,
   cleanLine,
@@ -15,7 +15,7 @@ import {
 } from './content.ts';
 import { knownImage } from './images.ts';
 import { LlmFatalError, type LlmClient, type LlmUsage } from './llm.ts';
-import { findSource } from './sources/feeds.ts';
+import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
 import { NEWS_WRITER_VERSION } from './types.ts';
 import { errorMessage, log, mapLimit, truncate } from './util.ts';
@@ -403,6 +403,11 @@ export function newsPrompt(item: NewsItem, page: ArticlePage | null, feedContent
     `Yayın tarihi: ${item.publishedAt.slice(0, 10)}`,
     `Orijinal başlık: ${item.titleOriginal}`,
   ];
+  // Uzman kaynaklarda (ClickHouse, Kubernetes, Unity …) kaynağın alanı güçlü bir ipucudur; genel kaynaklarda değil.
+  const source = findSource(item.sourceId);
+  if (source?.area && !GENERAL_SOURCE_IDS.has(source.id)) {
+    lines.splice(1, 0, `Kaynağın uzmanlık alanı: ${source.area} (${areaLabel(source.area)}). Haber açıkça başka bir alanın konusu değilse bu alanı seç.`);
+  }
   const excerpt = item.excerptOriginal || page?.description || '';
   if (excerpt) lines.push(`Kaynağın kısa açıklaması: ${excerpt}`);
   if (item.points !== null) lines.push(`Hacker News: ${item.points} puan, ${item.comments ?? 0} yorum (bağlantı topluluk tarafından paylaşıldı).`);
