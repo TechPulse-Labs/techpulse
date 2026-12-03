@@ -96,6 +96,16 @@ export const HACKER_NEWS: Omit<FeedSource, 'url'> & { url: string } = {
   maxItems: 15,
 };
 
+/** Her alandan haber yayımlayan genel kaynaklar: haberin alanı kaynağa bakılarak tahmin edilemez. */
+export const GENERAL_SOURCE_IDS: ReadonlySet<string> = new Set([
+  'hacker-news',
+  'the-verge',
+  'techcrunch',
+  'ars-technica',
+  'mit-tech-review',
+  'new-scientist',
+]);
+
 export function findSource(id: string): FeedSource | undefined {
   if (id === HACKER_NEWS.id) return HACKER_NEWS;
   return FEEDS.find((source) => source.id === id);

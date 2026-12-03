@@ -1,7 +1,7 @@
 import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
 import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
-import { findSource } from './sources/feeds.ts';
+import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { AiModel, Area, ArticleContent, NewsItem, Paper, Repo, Story, Vulnerability } from './types.ts';
 import { CATEGORIES, NEWS_WRITER_VERSION } from './types.ts';
 
@@ -71,9 +71,6 @@ function isStory(value: unknown): boolean {
     (s['basis'] === 'full' || s['basis'] === 'excerpt')
   );
 }
-
-/** Her alandan haber yayımlayan genel kaynaklar: alanları kaynağa göre tahmin edilemez. */
-const GENERAL_SOURCES = new Set(['hacker-news', 'the-verge', 'techcrunch', 'ars-technica', 'mit-tech-review', 'new-scientist']);
 
 function isModeText(value: unknown): boolean {
   if (!conforms(value, { overview: isNonEmpty })) return false;
@@ -320,7 +317,7 @@ export const upgrade = {
     if (item['subtopic'] === undefined) item['subtopic'] = null;
     // Genel kaynakların (Hacker News, The Verge …) henüz yeni editörün yazmadığı haberleri yalnızca anahtar
     // kelimeleri tutarsa bir alana girer; tutmazsa editör karar verene kadar gösterilmez.
-    if (GENERAL_SOURCES.has(String(item['sourceId'])) && Number(item['writerVersion'] ?? 0) < NEWS_WRITER_VERSION) {
+    if (GENERAL_SOURCE_IDS.has(String(item['sourceId'])) && Number(item['writerVersion'] ?? 0) < NEWS_WRITER_VERSION) {
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
       const area: Area | null = classifyArea(title, excerpt, null);
