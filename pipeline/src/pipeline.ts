@@ -19,6 +19,8 @@ import type { AiModel, Envelope, FeedSource, Meta, Paper, RawNews, Repo, SourceS
 import { SCHEMA_VERSION } from './types.ts';
 import { errorMessage, fetchJson, log, mapLimit } from './util.ts';
 import { upgrade, validate } from './validate.ts';
+import { collectHub, defaultHubFetchers, emptyHub, loadPreviousHub, writeExtras, writeHub, type ExtrasSummary, type HubFetchers } from './hub.ts';
+import { loadArchive, updateArchive, writeArchive } from './share.ts';
 
 export interface Fetchers {
   feed: (source: FeedSource) => Promise<RawNews[]>;
@@ -50,6 +52,13 @@ export interface PipelineOptions {
   aiConcurrency?: number;
   aiDeadlineMs?: number;
   fetchers?: Partial<Fetchers>;
+  /** Veri sekmeleri (sürümler, CVE, veri setleri, kesintiler); testlerde sahteleri verilir. */
+  hubFetchers?: Partial<HubFetchers>;
+  /** Veri sekmelerinin kısa Türkçe metinleri için bir çalışmada en fazla istek. */
+  extrasMaxRequests?: number;
+  /** Paylaşım sayfalarının kök adresi ve Android kurulum dosyası. */
+  siteUrl?: string;
+  apkUrl?: string;
 }
 
 export interface PipelineResult {
@@ -140,6 +149,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const fetchers: Fetchers = { ...defaultFetchers(options.token), ...(options.fetchers ?? {}) };
   const previous = await loadPrevious(options);
   const previousWeekly = await loadPreviousWeekly(options);
+  const previousHub = options.previousBaseUrl || options.previousDir ? await loadPreviousHub(options) : emptyHub();
+  const previousArchive = await loadArchive(options, now);
   // Kaldırılan kaynakların eski haberleri yayımlanmaz.
   previous.news = previous.news.filter((n) => findSource(n.sourceId));
   log.info(
@@ -149,7 +160,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
 
   // 1) Kaynakları topla. Bir kaynağın çökmesi diğerlerini etkilemez.
   const statuses: SourceStatus[] = [];
-  const feedResults = await mapLimit(FEEDS, 6, (source) =>
+  const feedResults = await mapLimit(FEEDS, 10, (source) =>
     track(statuses, { id: source.id, name: source.name, kind: source.kind, homepage: source.homepage }, () => fetchers.feed(source)),
   );
   const hn = await track(
@@ -183,6 +194,20 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     security: kev ? mergeKev(previous.security, kev) : previous.security,
   };
 
+  // Alan sayfalarının veri sekmeleri: son sürümler, kritik CVE'ler, trend veri setleri, kesintiler.
+  // Kaynak toplayıcıları dışarıdan verilen (test) çalışmalarda veri sekmeleri de ağa çıkmaz.
+  const offlineHub: HubFetchers = {
+    release: async () => null,
+    cves: async () => [],
+    datasets: async () => [],
+    incidents: async () => ({ items: [], failed: [] }),
+  };
+  const hubFetchers: HubFetchers = {
+    ...(options.fetchers ? offlineHub : defaultHubFetchers(options.token, now)),
+    ...(options.hubFetchers ?? {}),
+  };
+  const hub = await collectHub(hubFetchers, previousHub, state, now, statuses);
+
   // İndirim yazıları her durumda ayıklanır. Yapay zekâ editörü yoksa teknolojiyle ilgisiz genel haberler
   // anahtar kelimelerle ayıklanır; editör varsa ilgisizliği o belirler (hidden).
   const before = state.news.length;
@@ -211,7 +236,10 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
   const weekly = await buildWeekly(state.news, previousWeekly, options.llm, now);
   let editor: EditorSummary | null = null;
+  let extras: ExtrasSummary | null = null;
   if (options.llm) {
+    // Veri sekmelerinin kısa Türkçe metinleri editörden önce yazılır (az sayıda toplu istek).
+    extras = await writeExtras(state, hub, options.llm, { maxRequests: options.extrasMaxRequests ?? 10, now });
     const feedContent = new Map(freshNews.filter((n) => n.content).map((n) => [n.id, n.content!]));
     editor = await runEditor(state, options.llm, {
       maxItems: options.aiMaxItems,
@@ -269,11 +297,24 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       papers: output.papers.length,
       repos: output.repos.length,
       security: output.security.length,
+      releases: hub.releases.length,
+      cves: hub.cves.length,
+      datasets: hub.datasets.length,
+      incidents: hub.incidents.length,
     },
+    extras: extras ?? undefined,
     sources: statuses.sort((a, b) => a.name.localeCompare(b.name, 'tr')),
   };
 
+  // Paylaşım sayfaları ve 21 günlük arşiv (akıştan düşen haberler de bağlantıyla açılabilsin).
+  const archive = updateArchive(previousArchive, output.news, now);
+  meta.counts.archive = archive.length;
+  const siteUrl = (options.siteUrl ?? options.previousBaseUrl ?? 'https://esmanuryildizhan.github.io/techpulse').replace(/\/+$/, '');
+  const apkUrl = options.apkUrl ?? 'https://github.com/esmanuryildizhan/techpulse/releases/latest/download/TechPulse.apk';
+
   await writeOutput(options.outDir, output, meta, weekly);
+  await writeHub(options.outDir, hub, generatedAt);
+  await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl });
   return { state: output, meta, weekly };
 }
 

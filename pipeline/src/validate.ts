@@ -1,4 +1,4 @@
-import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, SUBTOPIC_NAMES } from './areas.ts';
 import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
@@ -324,6 +324,23 @@ export const upgrade = {
       if (area !== item['area']) {
         item['area'] = area;
         item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
+      }
+    }
+    // Siber Güvenlik alanı yalnızca siber güvenlik haberlerini içerir; diğerleri anahtar kelimeyle başka alana
+    // taşınır ya da (uygun alan yoksa) gösterilmez.
+    if (item['area'] === 'security') {
+      const title = String(item['titleOriginal'] ?? '');
+      const excerpt = String(item['excerptOriginal'] ?? '');
+      const area = enforceCyberArea('security', {
+        titleOriginal: title,
+        excerptOriginal: excerpt,
+        titleTr: typeof item['titleTr'] === 'string' ? item['titleTr'] : null,
+        summaryTr: typeof item['summaryTr'] === 'string' ? item['summaryTr'] : null,
+      });
+      if (area !== 'security') {
+        item['area'] = area;
+        item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
+        if (area) item['category'] = categoryFromArea(area);
       }
     }
     // Sürüm 2-3 anlatımı yeni editör yeniden yazana kadar sürüm 4 biçimine aktarılır.

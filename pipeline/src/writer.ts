@@ -1,5 +1,5 @@
 import { fetchArticle, type ArticlePage } from './article.ts';
-import { AREA_IDS, AREA_INFO, areaLabel, areaOfSubtopic, categoryFromArea, classifyArea, classifySubtopic, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, AREA_INFO, areaLabel, areaOfSubtopic, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, SUBTOPIC_NAMES } from './areas.ts';
 import {
   lacksTurkishLetters,
   cleanLine,
@@ -293,6 +293,10 @@ export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['b
   const fallbackArea = findSource(item.sourceId)?.area ?? null;
   let area: Area | null = (AREA_IDS as readonly string[]).includes(out.area) ? (out.area as Area) : null;
   area ??= classifyArea(item.titleOriginal, item.excerptOriginal, fallbackArea);
+  // Siber Güvenlik yalnızca siber güvenlik haberlerini içerir (askerî güvenlik, dava, geri çağırma vb. giremez).
+  const checked = enforceCyberArea(area, { ...item, titleTr: title, summaryTr: summary });
+  if (checked !== area) out.subtopic = '';
+  area = checked;
   item.area = area;
   item.subtopic = area
     ? areaOfSubtopic(out.subtopic) === area

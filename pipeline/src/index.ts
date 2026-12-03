@@ -51,6 +51,10 @@ async function main(): Promise<void> {
     llm,
     aiMaxItems: Number.parseInt(process.env.AI_MAX_ITEMS || '150', 10),
     aiConcurrency: Number.parseInt(process.env.AI_CONCURRENCY || '6', 10),
+    siteUrl: process.env.PAGES_URL || undefined,
+    apkUrl: process.env.GITHUB_REPOSITORY
+      ? `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/latest/download/TechPulse.apk`
+      : undefined,
   });
 
   const failed = meta.sources.filter((s) => !s.ok);
