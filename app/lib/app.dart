@@ -218,8 +218,16 @@ class _RootScreenState extends ConsumerState<RootScreen> {
     final showSplash = _splash || _opening;
     return Stack(
       children: [
-        const AppShell(),
-        if (!onboarded) Positioned.fill(child: OnboardingFlow(onSaved: _onPreferencesSaved)),
+        // Üstte açılış ekranı ya da tanıtım varken alttaki görünmeyen ekran erişilebilirlik ağacından çıkarılır:
+        // ekran okuyucu (TalkBack) onu okumaz ve odaklanamaz.
+        ExcludeSemantics(excluding: !onboarded || showSplash, child: const AppShell()),
+        if (!onboarded)
+          Positioned.fill(
+            child: ExcludeSemantics(
+              excluding: showSplash,
+              child: OnboardingFlow(onSaved: _onPreferencesSaved),
+            ),
+          ),
         Positioned.fill(
           child: IgnorePointer(
             ignoring: !showSplash,
