@@ -443,6 +443,9 @@ describe('yapay zekâ editörü', () => {
       },
       article: { intro: 'x', primer: [], sections: [{ heading: 'h', body: 'b' }] },
     };
+    // Teknik anlatımı Türkçe harfler olmadan yazılmış eski kayıt: teknik anlatım yayımlanmaz.
+    const ascii = 'Bu teknik metin turkce harfler olmadan yazildi ve konteyner mimarisini anlatiyor. '.repeat(10);
+    (v3.story as Record<string, unknown>).technical = { intro: ascii, sections: [{ heading: 'Mimari', body: ascii }] };
     const gone = { ...base, id: 'ghi', url: 'https://example.com/c', sourceId: 'nasa', sourceName: 'NASA', titleOriginal: 'Moon', titleTr: 'Ay', category: 'science' };
     await writeFile(join(previous, 'v1', 'news.json'), JSON.stringify({ schemaVersion: 1, generatedAt: NOW.toISOString(), items: [oldNews, v3, gone] }));
     const out = await mkdtemp(join(tmpdir(), 'tp-new-'));
@@ -465,6 +468,7 @@ describe('yapay zekâ editörü', () => {
     assert.equal(converted.content!.simple.sections[0].paragraphs[0], 'Kubernetes ve [[kubelet|kubelet]] değişti.');
     assert.equal(converted.content!.background, 'Konteynerler yaygınlaştı.');
     assert.equal(converted.writerVersion, 3, 'yeni editör yeniden yazacak');
+    assert.equal(converted.content!.technical, null, 'Türkçe harfsiz teknik anlatım yayımlanmaz');
   });
 });
 
