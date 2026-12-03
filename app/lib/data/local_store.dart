@@ -39,6 +39,9 @@ abstract interface class LocalStore {
   Future<CachedBody?> readCache(String key);
   Future<void> writeCache(String key, String body);
   Future<void> clearCache();
+
+  /// Önbellekteki uç noktaların toplam boyutu (bayt).
+  Future<int> cacheBytes();
   Future<List<BookmarkRecord>> records(UserList list);
   Future<void> saveRecord(UserList list, BookmarkRecord record);
   Future<void> deleteRecord(UserList list, String key);
@@ -79,6 +82,9 @@ class MemoryStore implements LocalStore {
   Future<void> clearCache() async {
     _cache.clear();
   }
+
+  @override
+  Future<int> cacheBytes() async => _cache.values.fold<int>(0, (sum, c) => sum + c.body.length);
 
   @override
   Future<List<BookmarkRecord>> records(UserList list) async =>

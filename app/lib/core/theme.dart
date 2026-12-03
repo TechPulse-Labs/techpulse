@@ -1,446 +1,243 @@
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// TechPulse tasarım sistemi.
-///
-/// Kimlik: "kâğıt ve mürekkep". Açık temada sıcak kâğıt beyazı zemin ve koyu mürekkep metin, koyu temada
-/// lacivert değil sıcak kömür grisi. Tek bir vurgu rengi vardır ve kullanıcı Profil → Görünüm'den
-/// değiştirebilir. Başlıklar ve haber metni serif (Source Serif 4), arayüz yazıları Inter'dir.
+import 'areas.dart';
 
-/// Kullanıcının seçebildiği vurgu renkleri.
-enum AccentColor {
-  orange('Turuncu', Color(0xFFCF4520), Color(0xFFFF8A66)),
-  blue('Mavi', Color(0xFF2B66D1), Color(0xFF79A6FF)),
-  green('Yeşil', Color(0xFF1B8556), Color(0xFF55C58C)),
-  purple('Mor', Color(0xFF7246D2), Color(0xFFAE93FF)),
-  pink('Pembe', Color(0xFFCC3368), Color(0xFFFF7FA9)),
-  graphite('Grafit', Color(0xFF3A414D), Color(0xFFC7CDD8));
-
-  const AccentColor(this.label, this.light, this.dark);
-
-  final String label;
-  final Color light;
-  final Color dark;
-
-  Color tone(Brightness brightness) => brightness == Brightness.dark ? dark : light;
-
-  static AccentColor fromName(String? name) => values.where((c) => c.name == name).firstOrNull ?? AccentColor.orange;
-}
-
+/// TechPulse imza paleti "Prussian & Pudra". Değerler arayüz prototipindeki CSS değişkenleriyle birebir aynıdır
+/// (`--bg-app`, `--bg-card`, `--accent` …). Açık ve koyu tema ayrı tanımlıdır.
 @immutable
-class TpColors extends ThemeExtension<TpColors> {
+class TpColors {
   const TpColors({
-    required this.bg,
-    required this.surface,
-    required this.surfaceAlt,
+    required this.dark,
+    required this.bgApp,
+    required this.bgCard,
+    required this.bgSubtle,
     required this.border,
-    required this.text,
-    required this.textSecondary,
-    required this.textTertiary,
+    required this.textMain,
+    required this.textMuted,
     required this.accent,
-    required this.onAccent,
     required this.accentSoft,
-    required this.brand,
-    required this.success,
-    required this.warning,
+    required this.accentBorder,
+    required this.accentContrast,
     required this.danger,
-    required this.skeleton,
+    required this.areas,
   });
 
-  factory TpColors.of(Brightness brightness, AccentColor accentColor) {
-    final accent = accentColor.tone(brightness);
-    // Düğme yazısı: beyaz yeterince okunuyorsa (WCAG 4.5:1) beyaz, değilse hangisi daha okunursa o.
-    const ink = Color(0xFF16150F);
-    final onAccent = _contrast(Colors.white, accent) >= 4.5 || _contrast(Colors.white, accent) >= _contrast(ink, accent)
-        ? Colors.white
-        : ink;
-    if (brightness == Brightness.dark) {
-      return TpColors(
-        bg: const Color(0xFF141311),
-        surface: const Color(0xFF1C1B18),
-        surfaceAlt: const Color(0xFF262420),
-        border: const Color(0xFF302D28),
-        text: const Color(0xFFEEEBE4),
-        textSecondary: const Color(0xFFB0ABA1),
-        textTertiary: const Color(0xFF807B72),
-        accent: accent,
-        onAccent: onAccent,
-        accentSoft: accent.withValues(alpha: 0.16),
-        brand: accentColor.light,
-        success: const Color(0xFF5CC48D),
-        warning: const Color(0xFFE5A846),
-        danger: const Color(0xFFFF7468),
-        skeleton: const Color(0xFF26241F),
-      );
-    }
-    return TpColors(
-      bg: const Color(0xFFF6F4EF),
-      surface: Colors.white,
-      surfaceAlt: const Color(0xFFEEEBE4),
-      border: const Color(0xFFE3DFD6),
-      text: const Color(0xFF1B1A16),
-      textSecondary: const Color(0xFF5D5A52),
-      textTertiary: const Color(0xFF8B877D),
-      accent: accent,
-      onAccent: onAccent,
-      accentSoft: accent.withValues(alpha: 0.10),
-      brand: accentColor.light,
-      success: const Color(0xFF237A4B),
-      warning: const Color(0xFFB0670A),
-      danger: const Color(0xFFC2352B),
-      skeleton: const Color(0xFFE9E6DF),
-    );
-  }
-
-  /// Sayfa zemini.
-  final Color bg;
-
-  /// Kartlar ve alt çubuk.
-  final Color surface;
-
-  /// Arama kutusu, çipler, kutucuklar.
-  final Color surfaceAlt;
+  final bool dark;
+  final Color bgApp;
+  final Color bgCard;
+  final Color bgSubtle;
   final Color border;
-  final Color text;
-  final Color textSecondary;
-  final Color textTertiary;
+  final Color textMain;
+  final Color textMuted;
   final Color accent;
-  final Color onAccent;
   final Color accentSoft;
+  final Color accentBorder;
 
-  /// Logonun zemini: iki temada da aynı (uygulama simgesiyle birebir), beyaz balonla okunur.
-  final Color brand;
-  final Color success;
-  final Color warning;
+  /// `bg-accent` üzerindeki yazı rengi (prototipte `.bg-accent.text-white`).
+  final Color accentContrast;
   final Color danger;
-  final Color skeleton;
+  final Map<Area, AreaColors> areas;
 
-  @override
-  TpColors copyWith() => this;
+  /// Tailwind `text-red-600` / `text-red-500`.
+  Color get red600 => const Color(0xFFDC2626);
+  Color get red500 => const Color(0xFFEF4444);
 
-  @override
-  TpColors lerp(covariant TpColors? other, double t) {
-    if (other == null) return this;
-    Color c(Color a, Color b) => Color.lerp(a, b, t)!;
-    return TpColors(
-      bg: c(bg, other.bg),
-      surface: c(surface, other.surface),
-      surfaceAlt: c(surfaceAlt, other.surfaceAlt),
-      border: c(border, other.border),
-      text: c(text, other.text),
-      textSecondary: c(textSecondary, other.textSecondary),
-      textTertiary: c(textTertiary, other.textTertiary),
-      accent: c(accent, other.accent),
-      onAccent: c(onAccent, other.onAccent),
-      accentSoft: c(accentSoft, other.accentSoft),
-      brand: c(brand, other.brand),
-      success: c(success, other.success),
-      warning: c(warning, other.warning),
-      danger: c(danger, other.danger),
-      skeleton: c(skeleton, other.skeleton),
-    );
-  }
-}
+  /// `bg-neutral-400/40` (kapalı anahtar, tutamak).
+  Color get neutral400a40 => const Color(0x66A3A3A3);
 
-double _contrast(Color a, Color b) {
-  final la = a.computeLuminance();
-  final lb = b.computeLuminance();
-  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
-}
+  /// `bg-neutral-900` (görsel yüklenirken arka plan).
+  Color get neutral900 => const Color(0xFF171717);
 
-extension ThemeX on BuildContext {
-  TpColors get tp => Theme.of(this).extension<TpColors>()!;
-  TextTheme get text => Theme.of(this).textTheme;
-  Brightness get brightness => Theme.of(this).brightness;
-}
+  /// Logodaki "Pulse" rengi.
+  Color get pulse => dark ? const Color(0xFFD9BFA9) : const Color(0xFF8C766B);
 
-/// Ölçüler ve yazı stilleri.
-abstract final class Tp {
-  static const double radius = 14;
-  static const double radiusSmall = 10;
+  /// Tanıtım ekranındaki "Tech" rengi.
+  Color get tech => dark ? const Color(0xFFF8F3F0) : const Color(0xFF121833);
 
-  /// Sayfa kenar boşluğu.
-  static const double page = 20;
+  AreaColors area(Area a) => areas[a]!;
 
-  /// Bölümler arası dikey boşluk.
-  static const double section = 32;
+  static const light = TpColors(
+    dark: false,
+    bgApp: Color(0xFFFBF9F7),
+    bgCard: Color(0xFFFFFFFF),
+    bgSubtle: Color(0xFFF5EFEA),
+    border: Color(0xFFE7DDD6),
+    textMain: Color(0xFF121833),
+    textMuted: Color(0xFF5C5452),
+    accent: Color(0xFF121833),
+    accentSoft: Color(0x17121833), // rgba(18,24,51,.09)
+    accentBorder: Color(0x47121833), // rgba(18,24,51,.28)
+    accentContrast: Color(0xFFF2E1D7),
+    danger: Color(0xFF7D364A),
+    areas: {
+      Area.ai: AreaColors(bg: Color(0xFF23479E), text: Color(0xFFFFFFFF), dot: Color(0xFF23479E)),
+      Area.security: AreaColors(bg: Color(0xFF9C2A6E), text: Color(0xFFFFFFFF), dot: Color(0xFF9C2A6E)),
+      Area.software: AreaColors(bg: Color(0xFFE0631E), text: Color(0xFFFFFFFF), dot: Color(0xFFE0631E)),
+      Area.mobile: AreaColors(bg: Color(0xFFDB4D88), text: Color(0xFFFFFFFF), dot: Color(0xFFDB4D88)),
+      Area.embedded: AreaColors(bg: Color(0xFF8E5B3E), text: Color(0xFFFFFFFF), dot: Color(0xFF8E5B3E)),
+      Area.cloud: AreaColors(bg: Color(0xFF2488C2), text: Color(0xFFFFFFFF), dot: Color(0xFF2488C2)),
+      Area.data: AreaColors(bg: Color(0xFF248C56), text: Color(0xFFFFFFFF), dot: Color(0xFF248C56)),
+      Area.gamedev: AreaColors(bg: Color(0xFF7942BA), text: Color(0xFFFFFFFF), dot: Color(0xFF7942BA)),
+    },
+  );
 
-  static const String sans = 'Inter';
-  static const String serif = 'SourceSerif4';
-  static const String monoFont = 'JetBrainsMono';
-
-  /// Haber metni (serif). [scale]: kullanıcının yazı boyutu tercihi.
-  static TextStyle article(BuildContext context, double scale) =>
-      TextStyle(fontFamily: serif, fontSize: 17.5 * scale, height: 1.62, color: context.tp.text, letterSpacing: 0.05);
-
-  /// Haber başlıkları (serif).
-  static TextStyle headline(
-    BuildContext context, {
-    double size = 19,
-    FontWeight weight = FontWeight.w600,
-    double height = 1.28,
-  }) => TextStyle(
-    fontFamily: serif,
-    fontSize: size,
-    fontWeight: weight,
-    height: height,
-    color: context.tp.text,
-    letterSpacing: -0.1,
+  static const darkPalette = TpColors(
+    dark: true,
+    bgApp: Color(0xFF030408),
+    bgCard: Color(0xFF070A12),
+    bgSubtle: Color(0xFF0D1220),
+    border: Color(0xFF161E31),
+    textMain: Color(0xFFF2E1D7),
+    textMuted: Color(0xFFB8A79E),
+    accent: Color(0xFF8C766B),
+    accentSoft: Color(0x3D8C766B), // rgba(140,118,107,.24)
+    accentBorder: Color(0x52F2E1D7), // rgba(242,225,215,.32)
+    accentContrast: Color(0xFFFFFFFF),
+    danger: Color(0xFF8F3E55),
+    areas: {
+      Area.ai: AreaColors(bg: Color(0xFF1E3A7A), text: Color(0xFFF2E1D7), dot: Color(0xFF5D87E6)),
+      Area.security: AreaColors(bg: Color(0xFF7A295A), text: Color(0xFFFCEEF6), dot: Color(0xFFC95B9B)),
+      Area.software: AreaColors(bg: Color(0xFFC75B24), text: Color(0xFFFFF7F2), dot: Color(0xFFF28B54)),
+      Area.mobile: AreaColors(bg: Color(0xFFC4527F), text: Color(0xFFFFF5F9), dot: Color(0xFFF285B0)),
+      Area.embedded: AreaColors(bg: Color(0xFF855B44), text: Color(0xFFF2E1D7), dot: Color(0xFFC49378)),
+      Area.cloud: AreaColors(bg: Color(0xFF3582B0), text: Color(0xFFF2F9FF), dot: Color(0xFF6BB8E6)),
+      Area.data: AreaColors(bg: Color(0xFF327A55), text: Color(0xFFF2FFF8), dot: Color(0xFF66C795)),
+      Area.gamedev: AreaColors(bg: Color(0xFF6A429C), text: Color(0xFFF7F2FF), dot: Color(0xFFA97EE0)),
+    },
   );
 }
 
-abstract final class AppTheme {
-  static ThemeData light(AccentColor accent) => _build(Brightness.light, accent);
-  static ThemeData dark(AccentColor accent) => _build(Brightness.dark, accent);
+@immutable
+class AreaColors {
+  const AreaColors({required this.bg, required this.text, required this.dot});
 
-  static ThemeData _build(Brightness brightness, AccentColor accentColor) {
-    final tp = TpColors.of(brightness, accentColor);
-    final scheme = ColorScheme.fromSeed(seedColor: tp.accent, brightness: brightness).copyWith(
-      primary: tp.accent,
-      onPrimary: tp.onAccent,
-      secondary: tp.accent,
-      onSecondary: tp.onAccent,
-      error: tp.danger,
-      surface: tp.surface,
-      onSurface: tp.text,
-      onSurfaceVariant: tp.textSecondary,
-      surfaceContainerHighest: tp.surfaceAlt,
-      surfaceContainerHigh: tp.surfaceAlt,
-      surfaceContainer: tp.surface,
-      surfaceContainerLow: tp.surface,
-      outline: tp.border,
-      outlineVariant: tp.border,
-    );
+  /// Etiketin zemini.
+  final Color bg;
 
-    TextStyle sans(double size, FontWeight weight, {double height = 1.4, Color? color, double spacing = 0}) =>
-        TextStyle(
-          fontFamily: Tp.sans,
-          fontSize: size,
-          fontWeight: weight,
-          height: height,
-          color: color ?? tp.text,
-          letterSpacing: spacing,
-        );
-    TextStyle serif(double size, FontWeight weight, {double height = 1.25}) => TextStyle(
-      fontFamily: Tp.serif,
+  /// Etiketin yazısı.
+  final Color text;
+
+  /// Alan kartının çerçevesi ve simgesi.
+  final Color dot;
+}
+
+/// Yazı boyutu tercihi: prototipte kök yazı boyutunu (rem) değiştirir; rem ile ölçülen her şey (yazılar,
+/// boşluklar, köşeler, görsel yükseklikleri) birlikte büyür ya da küçülür, piksel ile verilenler sabit kalır.
+enum FontScale {
+  small('Küçük', 14.5),
+  normal('Normal', 16),
+  large('Büyük', 17.5);
+
+  const FontScale(this.label, this.root);
+
+  final String label;
+
+  /// 1 rem (piksel).
+  final double root;
+
+  static FontScale fromName(String? name) => FontScale.values.firstWhere((f) => f.name == name, orElse: () => normal);
+}
+
+const String kSans = 'Inter';
+const String kMono = 'JetBrainsMono';
+const String kSerif = 'Newsreader';
+
+/// Ekranlara verilen tasarım ölçüleri: renkler ve 1 rem'in piksel karşılığı.
+class Tp extends InheritedWidget {
+  const Tp({super.key, required this.c, required this.root, required super.child});
+
+  final TpColors c;
+  final double root;
+
+  static Tp of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<Tp>()!;
+
+  double rem(double value) => value * root;
+
+  /// Yazı stili. [size] piksel olarak verilir (rem ölçüleri için `t.rem(0.75)` kullanılır).
+  TextStyle text(
+    double size, {
+    FontWeight weight = FontWeight.w400,
+    Color? color,
+    double height = 1.5,
+    String family = kSans,
+    double tracking = 0,
+    bool italic = false,
+    TextDecoration? decoration,
+  }) {
+    return TextStyle(
+      fontFamily: family,
+      fontFamilyFallback: const [kMono, kSans],
       fontSize: size,
       fontWeight: weight,
+      fontStyle: italic ? FontStyle.italic : FontStyle.normal,
+      color: color ?? c.textMain,
       height: height,
-      color: tp.text,
-      letterSpacing: -0.2,
-    );
-
-    final textTheme = TextTheme(
-      displaySmall: serif(30, FontWeight.w700, height: 1.15),
-      headlineMedium: serif(27, FontWeight.w700, height: 1.18),
-      headlineSmall: serif(23, FontWeight.w700, height: 1.22),
-      titleLarge: serif(20, FontWeight.w600),
-      titleMedium: serif(17, FontWeight.w600, height: 1.3),
-      titleSmall: sans(15, FontWeight.w600, height: 1.35),
-      bodyLarge: sans(16, FontWeight.w400, height: 1.5),
-      bodyMedium: sans(14.5, FontWeight.w400, height: 1.5, color: tp.textSecondary),
-      bodySmall: sans(13, FontWeight.w400, height: 1.45, color: tp.textSecondary),
-      labelLarge: sans(14.5, FontWeight.w600, height: 1.2),
-      labelMedium: sans(12.5, FontWeight.w600, height: 1.2, color: tp.textSecondary),
-      labelSmall: sans(11.5, FontWeight.w500, height: 1.2, color: tp.textTertiary, spacing: 0.1),
-    );
-
-    final rounded = RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tp.radiusSmall));
-    return ThemeData(
-      useMaterial3: true,
-      brightness: brightness,
-      colorScheme: scheme,
-      fontFamily: Tp.sans,
-      textTheme: textTheme,
-      scaffoldBackgroundColor: tp.bg,
-      canvasColor: tp.bg,
-      extensions: [tp],
-      splashFactory: InkRipple.splashFactory,
-      dividerTheme: DividerThemeData(color: tp.border, thickness: 1, space: 1),
-      appBarTheme: AppBarTheme(
-        backgroundColor: tp.bg,
-        foregroundColor: tp.text,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        surfaceTintColor: Colors.transparent,
-        centerTitle: false,
-        titleTextStyle: sans(17, FontWeight.w600),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: tp.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        height: 66,
-        indicatorColor: tp.accentSoft,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        iconTheme: WidgetStateProperty.resolveWith(
-          (states) =>
-              IconThemeData(size: 23, color: states.contains(WidgetState.selected) ? tp.accent : tp.textTertiary),
-        ),
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => sans(
-            11.5,
-            states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
-            color: states.contains(WidgetState.selected) ? tp.text : tp.textTertiary,
-          ),
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: tp.surface,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Tp.radius),
-          side: BorderSide(color: tp.border),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: tp.surfaceAlt,
-        hintStyle: sans(15, FontWeight.w400, color: tp.textTertiary),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(Tp.radiusSmall), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Tp.radiusSmall),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Tp.radiusSmall),
-          borderSide: BorderSide(color: tp.accent, width: 1.4),
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: tp.surfaceAlt,
-        selectedColor: tp.accent,
-        disabledColor: tp.surfaceAlt,
-        side: BorderSide.none,
-        shape: StadiumBorder(side: BorderSide(color: tp.border.withValues(alpha: 0))),
-        labelStyle: sans(13.5, FontWeight.w500, color: tp.text),
-        secondaryLabelStyle: sans(13.5, FontWeight.w600, color: tp.onAccent),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        showCheckmark: false,
-        checkmarkColor: tp.onAccent,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: tp.accent,
-          foregroundColor: tp.onAccent,
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: rounded,
-          textStyle: sans(15, FontWeight.w600),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: tp.text,
-          minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          side: BorderSide(color: tp.border),
-          shape: rounded,
-          textStyle: sans(15, FontWeight.w600),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: tp.accent, textStyle: sans(14, FontWeight.w600), shape: rounded),
-      ),
-      iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(foregroundColor: tp.text)),
-      // Seçili parça vurgu rengiyle dolar; seçili olmayanlar boş kalır. (Önceki tasarımda seçili olmayan
-      // parça gri boyanıyordu ve seçili sanılıyordu.)
-      segmentedButtonTheme: SegmentedButtonThemeData(
-        style: ButtonStyle(
-          backgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? tp.accent : tp.surface,
-          ),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? tp.onAccent : tp.textSecondary,
-          ),
-          iconColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? tp.onAccent : tp.textSecondary,
-          ),
-          side: WidgetStatePropertyAll(BorderSide(color: tp.border)),
-          textStyle: WidgetStatePropertyAll(sans(13.5, FontWeight.w600)),
-          visualDensity: VisualDensity.compact,
-        ),
-      ),
-      switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? tp.onAccent : tp.textTertiary,
-        ),
-        trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? tp.accent : tp.surfaceAlt,
-        ),
-        trackOutlineColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? tp.accent : tp.border,
-        ),
-      ),
-      radioTheme: RadioThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? tp.accent : tp.textTertiary,
-        ),
-      ),
-      checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? tp.accent : Colors.transparent,
-        ),
-        checkColor: WidgetStatePropertyAll(tp.onAccent),
-        side: BorderSide(color: tp.textTertiary, width: 1.5),
-      ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(color: tp.accent, linearTrackColor: Colors.transparent),
-      listTileTheme: ListTileThemeData(
-        iconColor: tp.textSecondary,
-        textColor: tp.text,
-        titleTextStyle: sans(15.5, FontWeight.w500),
-        subtitleTextStyle: sans(13, FontWeight.w400, color: tp.textSecondary),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-        minVerticalPadding: 12,
-      ),
-      bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: tp.surface,
-        surfaceTintColor: Colors.transparent,
-        showDragHandle: true,
-        dragHandleColor: tp.border,
-        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: tp.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        titleTextStyle: sans(18, FontWeight.w700),
-        contentTextStyle: sans(15, FontWeight.w400, color: tp.textSecondary, height: 1.5),
-      ),
-      snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: brightness == Brightness.dark ? const Color(0xFFEEEBE4) : const Color(0xFF23211D),
-        contentTextStyle: sans(
-          14,
-          FontWeight.w500,
-          color: brightness == Brightness.dark ? const Color(0xFF1B1A16) : Colors.white,
-        ),
-        actionTextColor: brightness == Brightness.dark ? accentColor.light : accentColor.dark,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      tooltipTheme: TooltipThemeData(
-        decoration: BoxDecoration(color: tp.text, borderRadius: BorderRadius.circular(8)),
-        textStyle: sans(12.5, FontWeight.w500, color: tp.bg),
-      ),
-      tabBarTheme: TabBarThemeData(
-        labelColor: tp.text,
-        unselectedLabelColor: tp.textTertiary,
-        labelStyle: sans(14.5, FontWeight.w600),
-        unselectedLabelStyle: sans(14.5, FontWeight.w500),
-        indicatorColor: tp.accent,
-        indicatorSize: TabBarIndicatorSize.label,
-        dividerColor: tp.border,
-        overlayColor: WidgetStatePropertyAll(tp.accentSoft),
-      ),
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        },
-      ),
+      letterSpacing: tracking * size,
+      leadingDistribution: TextLeadingDistribution.even,
+      decoration: decoration,
     );
   }
+
+  TextStyle mono(
+    double size, {
+    FontWeight weight = FontWeight.w400,
+    Color? color,
+    double height = 1.5,
+    double tracking = 0,
+    bool italic = false,
+  }) => text(size, weight: weight, color: color, height: height, family: kMono, tracking: tracking, italic: italic);
+
+  TextStyle serif(double size, {FontWeight weight = FontWeight.w700, Color? color, double height = 1.25}) =>
+      text(size, weight: weight, color: color, height: height, family: kSerif);
+
+  /// Tailwind `text-xs` (0,75rem; satır yüksekliği 1rem).
+  TextStyle get xs => text(rem(0.75), height: 1 / 0.75);
+
+  /// Tailwind `tracking-tight` / `tracking-wider` katsayıları.
+  static const double tight = -0.025;
+  static const double wider = 0.05;
+
+  @override
+  bool updateShouldNotify(Tp oldWidget) => oldWidget.c != c || oldWidget.root != root;
 }
+
+extension TpContext on BuildContext {
+  Tp get tp => Tp.of(this);
+}
+
+ThemeData buildTheme(TpColors c) {
+  final base = c.dark ? ThemeData.dark() : ThemeData.light();
+  return base.copyWith(
+    scaffoldBackgroundColor: c.bgApp,
+    canvasColor: c.bgApp,
+    colorScheme: base.colorScheme.copyWith(
+      brightness: c.dark ? Brightness.dark : Brightness.light,
+      primary: c.accent,
+      onPrimary: c.accentContrast,
+      surface: c.bgCard,
+      onSurface: c.textMain,
+      error: c.red600,
+    ),
+    textTheme: base.textTheme.apply(fontFamily: kSans, bodyColor: c.textMain, displayColor: c.textMain),
+    splashFactory: NoSplash.splashFactory,
+    highlightColor: Colors.transparent,
+    splashColor: Colors.transparent,
+    hoverColor: Colors.transparent,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: c.accent,
+      selectionColor: c.accentSoft,
+      selectionHandleColor: c.accent,
+    ),
+    appBarTheme: AppBarTheme(systemOverlayStyle: c.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark),
+  );
+}
+
+/// Durum çubuğu ve gezinme çubuğu renkleri temaya uyar.
+SystemUiOverlayStyle overlayStyle(TpColors c) =>
+    (c.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: c.bgApp,
+      systemNavigationBarDividerColor: c.border,
+      systemNavigationBarIconBrightness: c.dark ? Brightness.light : Brightness.dark,
+    );

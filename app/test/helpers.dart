@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,15 +12,17 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpulse/app.dart';
 import 'package:techpulse/core/config.dart';
-import 'package:techpulse/core/formatting.dart';
+import 'package:techpulse/core/format.dart';
+import 'package:techpulse/data/backup.dart';
 import 'package:techpulse/data/data_source.dart';
 import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/state/providers.dart';
+import 'package:techpulse/ui/settings/settings_sheets.dart';
 
 String fixture(String name) => File('test/fixtures/$name').readAsStringSync();
 
 Map<String, String> allFixtures() => {
-  for (final name in ['news', 'models', 'papers', 'repos', 'security', 'meta']) '$name.json': fixture('$name.json'),
+  for (final name in ['news', 'weekly']) '$name.json': fixture('$name.json'),
 };
 
 /// Sahte veri kaynağı: ağ yerine test/fixtures klasöründeki dosyaları döndürür.
@@ -39,26 +43,73 @@ class FakeSource implements DataSource {
   }
 }
 
+/// Sahte yedek dosya işlemleri: kaydedilenleri bellekte tutar, seçilecek dosyayı testler verir.
+class FakeBackupIo implements BackupIo {
+  final Map<String, List<int>> saved = {};
+  List<int>? toPick;
+
+  @override
+  Future<bool> save(String fileName, Uint8List bytes, String mimeType) async {
+    saved[fileName] = bytes;
+    return true;
+  }
+
+  @override
+  Future<Uint8List?> pickJson() async => toPick == null ? null : Uint8List.fromList(toPick!);
+}
+
 Future<void> initTestLocale() async {
   Intl.defaultLocale = 'tr';
   await initializeDateFormatting('tr');
 }
 
-/// Test verisinin üretildiği ana yakın sabit bir "şimdi": sıralama ve yenilikler her çalıştırmada aynı olsun.
-final testNow = DateTime.utc(2026, 11, 26, 7);
+/// Test verisinin üretildiği ana yakın sabit bir "şimdi" (yerel saat 16:30 → "İyi günler").
+final testNow = DateTime(2026, 12, 3, 16, 30);
 
-/// Uygulamayı sahte veriyle kurar. Varsayılan olarak ilk açılış ekranı geçilmiş sayılır.
+/// Haber görselleri test/fixtures/images klasöründen okunur (adresin SHA-1 özetiyle).
+ImageProvider? fixtureImage(String url) {
+  final name = sha1.convert(utf8.encode(url)).toString().substring(0, 16);
+  final file = File('test/fixtures/images/$name.jpg');
+  return file.existsSync() ? FileImage(file) : null;
+}
+
+/// Fixture görsellerini test saatinin dışında çözüp önbelleğe alır; ekran görüntülerinde görseller hazır olur.
+Future<void> preloadFixtureImages(WidgetTester tester) async {
+  await tester.runAsync(() async {
+    for (final file in Directory('test/fixtures/images').listSync().whereType<File>()) {
+      final done = Completer<void>();
+      final stream = FileImage(file).resolve(ImageConfiguration.empty);
+      late final ImageStreamListener listener;
+      listener = ImageStreamListener(
+        (_, _) {
+          if (!done.isCompleted) done.complete();
+          stream.removeListener(listener);
+        },
+        onError: (_, _) {
+          if (!done.isCompleted) done.complete();
+        },
+      );
+      stream.addListener(listener);
+      await done.future;
+    }
+  });
+}
+
+/// Uygulamayı sahte veriyle kurar. Varsayılan olarak tanıtım ekranı geçilmiş sayılır.
 Future<Widget> buildTestApp({
   FakeSource? source,
   LocalStore? store,
   Widget? home,
   Map<String, Object> prefs = const {},
   bool onboarded = true,
+  BackupIo? backup,
+  bool images = false,
 }) async {
-  // Testlerde ağdan görsel indirilmez; konuya özel kapaklar çizilir.
   AppConfig.networkImages = false;
+  AppConfig.imageOverride = images ? fixtureImage : null;
+  AppConfig.appVersion = '4.0.0';
   Fmt.now = () => testNow;
-  SharedPreferences.setMockInitialValues({if (onboarded) 'profile.onboarded': true, ...prefs});
+  SharedPreferences.setMockInitialValues({if (onboarded) PrefKeys.onboardingSeen: '1', ...prefs});
   final preferences = await SharedPreferences.getInstance();
   return ProviderScope(
     // Testlerde otomatik yeniden deneme kapalı: hata hemen görünsün, bekleyen zamanlayıcı kalmasın.
@@ -68,28 +119,27 @@ Future<Widget> buildTestApp({
       localStoreProvider.overrideWithValue(store ?? MemoryStore()),
       dataSourceProvider.overrideWithValue(source ?? FakeSource(allFixtures())),
       clockProvider.overrideWithValue(() => testNow),
+      backupIoProvider.overrideWithValue(backup ?? FakeBackupIo()),
     ],
     child: TechPulseApp(home: home),
   );
 }
 
-/// Test ekranını gerçek bir telefon boyutuna getirir (411 x 914 mantıksal piksel).
-void usePhoneSize(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1080, 2400);
-  tester.view.devicePixelRatio = 2.625;
+/// Prototipteki telefon çerçevesinin boyutu (392 x 812 mantıksal piksel).
+void usePhoneSize(WidgetTester tester, {double width = 392, double height = 812}) {
+  tester.view.physicalSize = Size(width * 2, height * 2);
+  tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
 }
 
 /// Zamanlayıcılar ve asenkron işler tamamlansın diye birkaç kare ilerletir.
-/// (Yükleniyor animasyonu sürekli döndüğü için pumpAndSettle kullanılmaz.)
 Future<void> settle(WidgetTester tester, {int frames = 12}) async {
   for (var i = 0; i < frames; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
 
-/// Uygulamayla gelen yazı tiplerini (Inter, Source Serif 4, JetBrains Mono, Material ikonları) test ortamına yükler;
-/// yoksa ekran görüntülerinde yazılar kutucuk olarak çizilir.
+/// Uygulamayla gelen yazı tiplerini test ortamına yükler; yoksa ekran görüntülerinde yazılar kutucuk olarak çizilir.
 Future<void> loadAppFonts() async {
   final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<dynamic>;
   for (final entry in manifest) {

@@ -1,3 +1,6 @@
+import 'package:flutter/widgets.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
 /// Uygulamanın derleme zamanı ayarları.
 ///
 /// Veri adresi koda gömülü değildir; derlerken şöyle verilir:
@@ -12,17 +15,23 @@ abstract final class AppConfig {
   /// Ağ cevabı bu süreden yeniyse uygulama açılışında tekrar indirilmez.
   static const Duration cacheFreshness = Duration(minutes: 2);
 
-  /// Veri bu süreden eskiyse kullanıcıya "güncellenemiyor" notu gösterilir.
-  static const Duration staleAfter = Duration(hours: 6);
-
-  /// Yükleme bu süreyi aşarsa "bağlantı yavaş" notu gösterilir.
-  static const Duration slowLoadingAfter = Duration(seconds: 8);
-
-  /// Haber görselleri ağdan yüklensin mi? Testler bunu kapatır; görsel yerine konuya özel kapak çizilir.
+  /// Haber görselleri ağdan yüklensin mi? Testler bunu kapatır.
   static bool networkImages = true;
 
+  /// Testlerde görsel adresini yerel bir dosyaya çevirir (ekran görüntüleri gerçek görsellerle çıksın).
+  static ImageProvider? Function(String url)? imageOverride;
+
   static const String appName = 'TechPulse';
-  static const String slogan = 'Teknoloji gündemi, anlaşılır Türkçeyle.';
-  static const String appVersion = '3.0.0';
-  static const String repositoryUrl = 'https://github.com/esmanuryildizhan/techpulse';
+
+  /// Uygulama sürümü: kurulu paketten okunur (pubspec.yaml → version).
+  static String appVersion = '4.0.0';
+
+  static Future<void> loadVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (info.version.isNotEmpty) appVersion = info.version;
+    } catch (_) {
+      // Sürüm okunamazsa derlemedeki varsayılan kalır.
+    }
+  }
 }
