@@ -455,13 +455,15 @@ describe('yapay zekâ editörü', () => {
     // Teknik anlatımı Türkçe harfler olmadan yazılmış eski kayıt: teknik anlatım yayımlanmaz.
     const ascii = 'Bu teknik metin turkce harfler olmadan yazildi ve konteyner mimarisini anlatiyor. '.repeat(10);
     (v3.story as Record<string, unknown>).technical = { intro: ascii, sections: [{ heading: 'Mimari', body: ascii }] };
+    const general = { ...base, id: 'jkl', url: 'https://example.com/d', sourceId: 'hacker-news', sourceName: 'Hacker News', titleOriginal: 'Warren Buffett has died', titleTr: 'Warren Buffett hayatını kaybetti', category: 'industry' };
     const gone = { ...base, id: 'ghi', url: 'https://example.com/c', sourceId: 'nasa', sourceName: 'NASA', titleOriginal: 'Moon', titleTr: 'Ay', category: 'science' };
-    await writeFile(join(previous, 'v1', 'news.json'), JSON.stringify({ schemaVersion: 1, generatedAt: NOW.toISOString(), items: [oldNews, v3, gone] }));
+    await writeFile(join(previous, 'v1', 'news.json'), JSON.stringify({ schemaVersion: 1, generatedAt: NOW.toISOString(), items: [oldNews, v3, gone, general] }));
     const out = await mkdtemp(join(tmpdir(), 'tp-new-'));
     const none: Fetchers = { ...fetchers(), feed: async () => [], hackerNews: async () => [] };
     await runPipeline({ outDir: out, previousDir: previous, now: NOW, fetchers: none });
     const news = await readEnvelope<NewsItem>(out, 'news');
-    assert.deepEqual(news.items.map((n) => n.id).sort(), ['abc', 'def'], 'kaldırılan kaynağın haberi yayımlanmaz');
+    assert.deepEqual(news.items.map((n) => n.id).sort(), ['abc', 'def', 'jkl'], 'kaldırılan kaynağın haberi yayımlanmaz');
+    assert.equal(news.items.find((n) => n.id === 'jkl')!.area, null, 'alanı belirlenemeyen genel haber gösterilmez');
     const old = news.items.find((n) => n.id === 'abc')!;
     assert.equal(old.category, 'dev');
     assert.equal(old.area, 'software');

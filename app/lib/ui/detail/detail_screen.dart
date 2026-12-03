@@ -106,7 +106,12 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
     if (mode == ReadingMode.technical && content?.technical == null) mode = ReadingMode.simple;
     final text = mode == ReadingMode.technical ? content!.technical! : content?.simple;
     final minutes = text?.minutes ?? 1;
-    final meta = [item.area?.label, item.sourceName, '$minutes dk okuma'].whereType<String>().join(' • ');
+    // Satır yalnızca • işaretlerinde kırılsın ("2 dk" ile "okuma" ayrı satıra düşmesin).
+    final meta = [
+      item.area?.label,
+      item.sourceName,
+      '$minutes dk okuma',
+    ].whereType<String>().map((s) => s.replaceAll(' ', '\u00A0')).join(' • ');
 
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
