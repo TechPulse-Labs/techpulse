@@ -480,23 +480,28 @@ export function needsNews(item: NewsItem): boolean {
 }
 
 /**
- * Yazım sırası: alanlar arasında sırayla, her alanın içinde en yeniden eskiye. Çalışma başına istek
- * sınırı olduğundan az haber çıkan alanlar (Veri Bilimi, Bulut & DevOps …) yoğun alanların arkasında
- * beklemez; bir alanın bekleyeni bitince kalan sıra diğer alanlara geçer. Alanı henüz belli olmayan
+ * Yazım sırası. Her çalışmada yazılabilecek haber sayısı gelen haberden az olduğundan sıra, alanlara
+ * bekleyen haber sayısının kareköküyle orantılı pay verir (Sainte-Laguë yöntemi); her alanın içinde en
+ * yeni haber önce gelir. Böylece yoğun alanlar (Yapay Zekâ, Siber Güvenlik …) güncel kalırken az haber
+ * çıkan alanlar (Veri Bilimi, Bulut & DevOps …) da her çalışmada sıra alır. Alanı henüz belli olmayan
  * haberler kendi grubunda sıraya girer.
  */
 export function editorQueue(items: NewsItem[]): NewsItem[] {
   const time = (item: NewsItem) => Date.parse(item.publishedAt) || 0;
   const newest = [...items].sort((a, b) => time(b) - time(a));
-  const rank = new Map<NewsItem, number>();
-  const counts = new Map<string, number>();
+  const groups = new Map<string, NewsItem[]>();
   for (const item of newest) {
     const group = item.area ?? '';
-    const n = counts.get(group) ?? 0;
-    counts.set(group, n + 1);
-    rank.set(item, n);
+    const list = groups.get(group);
+    if (list) list.push(item);
+    else groups.set(group, [item]);
   }
-  return newest.sort((a, b) => rank.get(a)! - rank.get(b)! || time(b) - time(a));
+  const key = new Map<NewsItem, number>();
+  for (const list of groups.values()) {
+    const weight = Math.sqrt(list.length);
+    list.forEach((item, i) => key.set(item, (i + 0.5) / weight));
+  }
+  return newest.sort((a, b) => key.get(a)! - key.get(b)! || time(b) - time(a));
 }
 
 /** Bekleyen haberleri editorQueue sırasıyla yazar: önce Temel anlatım ve künye, sonra Teknik anlatım. */

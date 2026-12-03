@@ -232,6 +232,17 @@ describe('editör çıktısının temizliği', () => {
 });
 
 describe('yazım sırası', () => {
+  it('yoğun alana daha çok pay verir ama küçük alanı bekletmez', () => {
+    const at = (id: string, area: NewsItem['area'], hour: number) =>
+      ({ id, area, publishedAt: new Date(Date.UTC(2026, 11, 3, 0, 0) - hour * 3_600_000).toISOString() }) as NewsItem;
+    const items = [
+      ...Array.from({ length: 16 }, (_, i) => at(`ai-${i}`, 'ai', i)),
+      ...Array.from({ length: 4 }, (_, i) => at(`data-${i}`, 'data', 40 + i)),
+    ];
+    const first = editorQueue(items).slice(0, 6).map((n) => n.id);
+    assert.deepEqual(first, ['ai-0', 'data-0', 'ai-1', 'ai-2', 'data-1', 'ai-3']);
+  });
+
   it('alanlar arasında sırayla, her alanda en yeniden eskiye ilerler', () => {
     const at = (id: string, area: NewsItem['area'], day: number) =>
       ({ id, area, publishedAt: `2026-11-${String(day).padStart(2, '0')}T10:00:00.000Z` }) as NewsItem;
@@ -412,11 +423,9 @@ describe('yapay zekâ editörü', () => {
     assert.equal(meta.editor.written, 3);
     assert.ok(meta.editor.pending > 0);
     const news = await readEnvelope<NewsItem>(out, 'news');
-    // En yeni üç haber önce yazılır.
-    assert.deepEqual(
-      news.items.slice(0, 3).map((n) => n.writer),
-      ['ai', 'ai', 'ai'],
-    );
+    // Yazım sırası (editorQueue) ayrı sınanıyor; burada yalnızca sınırda durulduğu denetlenir.
+    assert.equal(news.items.filter((n) => n.writer === 'ai').length, 3);
+    assert.equal(meta.editor.pending, news.items.filter((n) => n.writer !== 'ai').length);
 
     const fatal = fakeEditor({ fatalAfter: 1 });
     const result = await runPipeline({
