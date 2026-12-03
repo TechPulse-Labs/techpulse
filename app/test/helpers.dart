@@ -63,8 +63,9 @@ Future<void> initTestLocale() async {
   await initializeDateFormatting('tr');
 }
 
-/// Test verisinin üretildiği ana yakın sabit bir "şimdi" (yerel saat 16:30 → "İyi günler").
-final testNow = DateTime(2026, 12, 3, 16, 30);
+/// Test verisinin üretildiği ana yakın sabit bir an (13:30 UTC). Saat dilimi ne olursa olsun aynı andır;
+/// selam her iki saat diliminde de "İyi günler" (Türkiye'de 16:30, CI'da 13:30).
+final testNow = DateTime.utc(2026, 12, 3, 13, 30).toLocal();
 
 /// Haber görselleri test/fixtures/images klasöründen okunur (adresin SHA-1 özetiyle).
 ImageProvider? fixtureImage(String url) {

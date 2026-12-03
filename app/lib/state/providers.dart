@@ -405,52 +405,21 @@ class NotificationsController extends Notifier<List<AppNotification>> {
   SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
 
   @override
-  List<AppNotification> build() {
-    final raw = _prefs.getString(PrefKeys.notifications);
-    if (raw == null) return const [];
-    try {
-      final list = jsonDecode(raw);
-      if (list is! List<dynamic>) return const [];
-      return list.map(AppNotification.fromJson).whereType<AppNotification>().toList();
-    } catch (_) {
-      return const [];
-    }
-  }
+  List<AppNotification> build() => _storedNotifications(_prefs);
 
   void _save(List<AppNotification> list) {
     state = list;
     unawaited(_prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
   }
 
-  /// Yeni gelen önemli gelişmeleri (önem 4-5, son 48 saat) okunmamış bildirim olarak ekler.
-  /// Bir kez bildirilen haber, silinse de yeniden eklenmez.
+  /// Yeni gelen önemli gelişmeleri bildirim listesine ekler (bkz. [addNotifications]).
   void sync(List<NewsItem> items, DateTime now) {
-    final notified = (_prefs.getStringList(PrefKeys.notifiedIds) ?? const <String>[]).toSet();
-    final firstRun = !_prefs.containsKey(PrefKeys.notifiedIds);
-    final fresh =
-        items
-            .where(
-              (n) =>
-                  n.readable &&
-                  (n.importance ?? 0) >= 4 &&
-                  now.difference(n.publishedAt).inHours < 48 &&
-                  !notified.contains(n.id),
-            )
-            .toList()
-          ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-    if (fresh.isEmpty) {
-      if (firstRun) unawaited(_prefs.setStringList(PrefKeys.notifiedIds, const []));
-      return;
-    }
-    final added = fresh
-        .take(firstRun ? 5 : 10)
-        .map((n) => AppNotification(id: n.id, area: n.area!, title: n.title, publishedAt: n.publishedAt, unread: true))
-        .toList();
-    final list = [...added, ...state];
-    _save(list.take(limit).toList());
-    final ids = [...added.map((n) => n.id), ...notified];
-    unawaited(_prefs.setStringList(PrefKeys.notifiedIds, ids.take(400).toList()));
+    final added = addNotifications(_prefs, items, now);
+    if (added.isNotEmpty) state = build();
   }
+
+  /// Arka planda eklenenler dahil, telefonda saklanan listeyi yeniden okur.
+  void reload() => state = build();
 
   void markRead(String id) => _save([
     for (final n in state)
@@ -465,6 +434,49 @@ class NotificationsController extends Notifier<List<AppNotification>> {
 final notificationsProvider = NotifierProvider<NotificationsController, List<AppNotification>>(
   NotificationsController.new,
 );
+
+List<AppNotification> _storedNotifications(SharedPreferences prefs) {
+  final raw = prefs.getString(PrefKeys.notifications);
+  if (raw == null) return const [];
+  try {
+    final list = jsonDecode(raw);
+    if (list is! List<dynamic>) return const [];
+    return list.map(AppNotification.fromJson).whereType<AppNotification>().toList();
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Yeni gelen önemli gelişmeleri (önem 4-5, son 48 saat) okunmamış bildirim olarak listeye ekler ve eklenenleri
+/// döndürür. İlk açılışta en fazla 5, sonra her denetimde en fazla 10 kayıt eklenir; liste 50 kayıtla sınırlıdır.
+/// Bir kez bildirilen haber, listeden silinse de yeniden eklenmez. Uygulama ve arka plan görevi bunu birlikte kullanır.
+List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> items, DateTime now) {
+  final notified = (prefs.getStringList(PrefKeys.notifiedIds) ?? const <String>[]).toSet();
+  final firstRun = !prefs.containsKey(PrefKeys.notifiedIds);
+  final fresh =
+      items
+          .where(
+            (n) =>
+                n.readable &&
+                (n.importance ?? 0) >= 4 &&
+                now.difference(n.publishedAt).inHours < 48 &&
+                !notified.contains(n.id),
+          )
+          .toList()
+        ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+  if (fresh.isEmpty) {
+    if (firstRun) unawaited(prefs.setStringList(PrefKeys.notifiedIds, const []));
+    return const [];
+  }
+  final added = fresh
+      .take(firstRun ? 5 : 10)
+      .map((n) => AppNotification(id: n.id, area: n.area!, title: n.title, publishedAt: n.publishedAt, unread: true))
+      .toList();
+  final list = [...added, ..._storedNotifications(prefs)].take(NotificationsController.limit).toList();
+  unawaited(prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
+  unawaited(prefs.setStringList(PrefKeys.notifiedIds, [...added.map((n) => n.id), ...notified].take(400).toList()));
+  return added;
+}
 
 // ---------------------------------------------------------------------------
 // Ekran durumu (oturum boyunca)
