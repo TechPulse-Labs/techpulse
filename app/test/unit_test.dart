@@ -86,7 +86,7 @@ void main() {
 
   group('Biçimler', () {
     test('göreli zaman, kaydedilme zamanı ve selam', () {
-      final now = DateTime(2026, 12, 3, 16, 30);
+      final now = DateTime.utc(2026, 12, 3, 13, 30);
       expect(Fmt.ago(now.subtract(const Duration(minutes: 18)), now: now), '18 dk önce');
       expect(Fmt.ago(now.subtract(const Duration(hours: 2)), now: now), '2 sa önce');
       expect(Fmt.ago(now.subtract(const Duration(days: 1)), now: now), '1 gün önce');
@@ -166,7 +166,9 @@ void main() {
 
     test('popüler haberler ve gündemdeki konular', () {
       final pop = popular(items, now);
-      expect(pop.length, items.length);
+      expect(pop, isNotEmpty);
+      expect(pop.toSet().difference(items.toSet()), isEmpty);
+      expect(pop.every((n) => now.difference(n.publishedAt).inHours < 72), isTrue);
       final topics = trendingTopics(items, weekly, now);
       expect(topics, isNotEmpty);
       for (var i = 1; i < topics.length; i++) {

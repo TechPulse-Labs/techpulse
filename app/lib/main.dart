@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'background/notifier.dart';
 import 'core/config.dart';
 import 'data/local_store.dart';
 import 'state/providers.dart';
@@ -41,4 +44,7 @@ Future<void> main() async {
       child: const TechPulseApp(),
     ),
   );
+
+  // Telefon bildirimleri: arka planda saatlik akış denetimi ve bildirime dokununca haberi açma.
+  unawaited(PhoneNotifications.start());
 }

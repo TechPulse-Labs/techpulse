@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'background/notifier.dart';
 import 'core/config.dart';
 import 'core/theme.dart';
 import 'state/providers.dart';
@@ -52,16 +53,56 @@ class TechPulseApp extends ConsumerWidget {
 }
 
 /// Uygulamanın kökü: sekmeler ve (ilk açılışta) tanıtım ekranı.
-class RootScreen extends ConsumerWidget {
+class RootScreen extends ConsumerStatefulWidget {
   const RootScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RootScreen> createState() => _RootScreenState();
+}
+
+class _RootScreenState extends ConsumerState<RootScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    PhoneNotifications.opened.addListener(_openFromNotification);
+    // Uygulama öne gelince arka planda eklenen bildirimler listeye yansısın.
+    _lifecycle = AppLifecycleListener(
+      onResume: () async {
+        await ref.read(sharedPreferencesProvider).reload();
+        ref.read(notificationsProvider.notifier).reload();
+      },
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openFromNotification());
+  }
+
+  @override
+  void dispose() {
+    PhoneNotifications.opened.removeListener(_openFromNotification);
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// Telefon bildirimine dokunulduysa haberi açar (akış henüz yüklenmediyse yüklenince).
+  void _openFromNotification() {
+    final id = PhoneNotifications.opened.value;
+    if (id == null || !mounted) return;
+    final item = ref.read(articlesProvider).where((n) => n.id == id).firstOrNull;
+    if (item == null) return;
+    PhoneNotifications.opened.value = null;
+    ref.read(notificationsProvider.notifier).markRead(id);
+    ref.read(navProvider.notifier).openDetail(item);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // Yeni önemli gelişmeler bildirim listesine eklenir.
     ref.listen(newsProvider, (previous, next) {
       final items = next.value?.data.items;
       if (items != null) ref.read(notificationsProvider.notifier).sync(items, ref.read(clockProvider)());
     });
+    ref.listen(articlesProvider, (previous, next) => _openFromNotification());
     final onboarded = ref.watch(settingsProvider.select((s) => s.onboardingSeen));
     return Stack(
       children: [

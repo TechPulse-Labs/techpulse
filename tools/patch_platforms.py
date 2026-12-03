@@ -2,8 +2,11 @@
 """`flutter create` ile oluşturulan Android/iOS klasörlerine TechPulse ayarlarını uygular.
 
 Yaptıkları (hepsi tekrar çalıştırılabilir; ikinci çalıştırmada bir şey değiştirmez):
-  * AndroidManifest.xml: INTERNET izni, uygulama adı "TechPulse", https bağlantılarını açma sorgusu
-  * build.gradle(.kts): sabit hata ayıklama anahtarıyla imzalama (güncellemeler üst üste kurulabilsin)
+  * AndroidManifest.xml: INTERNET ve bildirim (POST_NOTIFICATIONS) izinleri, uygulama adı "TechPulse",
+    https bağlantılarını açma sorgusu
+  * build.gradle(.kts): sabit hata ayıklama anahtarıyla imzalama (güncellemeler üst üste kurulabilsin) ve
+    bildirim eklentisinin istediği "core library desugaring"
+  * res/drawable-*: bildirim simgesi (android-config/res klasöründen)
   * iOS Info.plist: görünen ad "TechPulse"
 
 Kullanım:  python3 tools/patch_platforms.py app
@@ -17,6 +20,26 @@ from pathlib import Path
 APP_NAME = "TechPulse"
 
 INTERNET = '<uses-permission android:name="android.permission.INTERNET"/>'
+# Android 13 ve sonrası: bildirimler telefonun ayarlarından açılabilsin (uygulama izin penceresi göstermez).
+NOTIFICATIONS = '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>'
+
+DESUGAR_KTS = '''
+dependencies {
+    // flutter_local_notifications için (Java 8+ zaman API'leri eski Android sürümlerinde)
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Masaüstü/katlanabilir cihazlarda desugaring ile görülen çökmeye karşı (eklentinin önerisi)
+    implementation("androidx.window:window:1.0.0")
+    implementation("androidx.window:window-java:1.0.0")
+}
+'''
+
+DESUGAR_GROOVY = '''
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'
+    implementation 'androidx.window:window:1.0.0'
+    implementation 'androidx.window:window-java:1.0.0'
+}
+'''
 HTTPS_QUERY = (
     '<intent>\n'
     '            <action android:name="android.intent.action.VIEW"/>\n'
@@ -52,6 +75,9 @@ def patch_manifest(path: Path) -> list[str]:
     if "android.permission.INTERNET" not in text:
         text = re.sub(r"(<manifest[^>]*>)", r"\1\n    " + INTERNET, text, count=1)
         changes.append("INTERNET izni")
+    if "android.permission.POST_NOTIFICATIONS" not in text:
+        text = re.sub(r"(<manifest[^>]*>)", r"\1\n    " + NOTIFICATIONS, text, count=1)
+        changes.append("bildirim izni")
     new_text = re.sub(r'android:label="[^"]*"', f'android:label="{APP_NAME}"', text, count=1)
     if new_text != text:
         text = new_text
@@ -84,7 +110,30 @@ def patch_gradle(app_dir: Path, keystore: Path) -> list[str]:
             raise SystemExit("build.gradle içinde 'android {' bloğu bulunamadı")
         gradle.write_text(text, encoding="utf-8")
         changes.append("imzalama ayarı")
+    text = gradle.read_text(encoding="utf-8")
+    if "desugar_jdk_libs" not in text:
+        kts_file = gradle.suffix == ".kts"
+        flag = "isCoreLibraryDesugaringEnabled = true" if kts_file else "coreLibraryDesugaringEnabled true"
+        text, count = re.subn(r"(compileOptions\s*\{\n)", r"\1        " + flag + "\n", text, count=1)
+        if count != 1:
+            raise SystemExit("build.gradle içinde 'compileOptions {' bloğu bulunamadı")
+        text = text.rstrip("\n") + "\n" + (DESUGAR_KTS if kts_file else DESUGAR_GROOVY)
+        gradle.write_text(text, encoding="utf-8")
+        changes.append("desugaring")
     return changes
+
+
+def copy_resources(app_dir: Path) -> list[str]:
+    source = app_dir / "android-config" / "res"
+    target = app_dir / "android" / "app" / "src" / "main" / "res"
+    copied = 0
+    for file in source.rglob("*.png"):
+        dest = target / file.relative_to(source)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not dest.exists() or dest.read_bytes() != file.read_bytes():
+            dest.write_bytes(file.read_bytes())
+            copied += 1
+    return ["bildirim simgesi"] if copied else []
 
 
 def patch_ios(app_dir: Path) -> list[str]:
@@ -108,6 +157,7 @@ def main() -> None:
         raise SystemExit(f"AndroidManifest.xml bulunamadı: {manifest}")
     changes = patch_manifest(manifest)
     changes += patch_gradle(app_dir, app_dir / "android-config" / "debug.keystore")
+    changes += copy_resources(app_dir)
     changes += patch_ios(app_dir)
     print("Uygulanan ayarlar:", ", ".join(changes) if changes else "yok (zaten uygulanmış)")
 
