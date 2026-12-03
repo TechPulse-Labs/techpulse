@@ -1,3 +1,4 @@
+import { classifyArea, classifySubtopic } from './areas.ts';
 import { findSource } from './sources/feeds.ts';
 import type { AiModel, NewsItem, Paper, RawNews, Repo, Vulnerability } from './types.ts';
 import { MODEL_SUMMARY_VERSION } from './types.ts';
@@ -30,11 +31,13 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
         existing.translated = false;
         existing.writer = null;
         existing.writerVersion = 0;
+        existing.content = null;
       }
       continue;
     }
     const source = findSource(raw.sourceId);
     if (!source) continue;
+    const area = classifyArea(raw.title, raw.excerpt, source.area);
     byId.set(raw.id, {
       id: raw.id,
       url: raw.url,
@@ -48,6 +51,8 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
       titleTr: null,
       summaryTr: null,
       category: source.defaultCategory,
+      area,
+      subtopic: area ? classifySubtopic(area, raw.title, raw.excerpt) : null,
       tags: [],
       translated: false,
       points: raw.points ?? null,
@@ -56,6 +61,7 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
       imageUrl: raw.imageUrl ?? null,
       article: null,
       story: null,
+      content: null,
       topics: [],
       importance: null,
       readingMinutes: null,

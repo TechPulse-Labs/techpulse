@@ -13,8 +13,15 @@ export const WRITER_VERSION = 1;
  * Haber ve proje yazılarının biçim sürümleri. 2: haberlerde "30 saniyede", "neden önemli", sade ve teknik
  * anlatım ile kavram sözlüğü (story); projelerde README'ye dayanan kısa tanıtım yazısı.
  */
-export const NEWS_WRITER_VERSION = 3;
 export const REPO_WRITER_VERSION = 3;
+
+/**
+ * Haber yazısının biçim sürümü. 4: uygulamanın yeni arayüzü için; her haber sekiz alandan birine ve o alanın
+ * bir alt başlığına yerleşir. Temel ve Teknik anlatım "Özet" paragrafıyla başlar, ardından haberin ayrıntıları
+ * bölümler hâlinde gelir. Metindeki kavramlar [[anahtar|metindeki hâli]] biçiminde işaretlenir; her anahtarın
+ * açıklaması (etiket, başlık, tanım, pratik örnek) `terms` alanındadır. "Olayın arka planı" ayrı bir kutudur.
+ */
+export const NEWS_WRITER_VERSION = 4;
 
 /**
  * 3: haberler ve makaleler uzun biçimde yazılır. Sade anlatım olayın tamamını anlatır (700-1.200 kelime);
@@ -23,6 +30,10 @@ export const REPO_WRITER_VERSION = 3;
  */
 export const PAPER_WRITER_VERSION = 3;
 
+/** Uygulamadaki sekiz alan. */
+export type Area = 'ai' | 'security' | 'software' | 'mobile' | 'embedded' | 'cloud' | 'data' | 'gamedev';
+
+/** Eski uygulama sürümlerinin konu kimlikleri; yeni kayıtlarda alandan türetilir. */
 export type Category = 'ai' | 'security' | 'dev' | 'data' | 'hardware' | 'cloud' | 'mobile' | 'science' | 'industry';
 export const CATEGORIES: readonly Category[] = ['ai', 'security', 'dev', 'data', 'hardware', 'cloud', 'mobile', 'science', 'industry'];
 
@@ -59,6 +70,45 @@ export interface GlossaryEntry {
   usage: string;
   /** Kim geliştirdi, nereden çıktı? */
   origin: string;
+}
+
+/** Metindeki işaretli bir kavrama dokununca açılan kart. */
+export interface Term {
+  /** Kavramın alt alanı, büyük harfle (ör. "KRİPTOGRAFİ"). */
+  tag: string;
+  /** Kavramın tam adı (ör. "Lean 4 Teorem İspatlayıcı"). */
+  title: string;
+  /** Nedir, nasıl çalışır? 2-3 cümle. */
+  desc: string;
+  /** "Pratikte Ne İşe Yarar?" 1-2 cümle. */
+  example: string;
+}
+
+export interface ContentSection {
+  /** Bölüm başlığı; boşsa paragraflar başlıksız gösterilir. */
+  heading: string;
+  paragraphs: string[];
+}
+
+/** Bir okuma modunun (Temel veya Teknik) metni. Paragraflarda [[anahtar|terim]] işaretleri bulunur. */
+export interface ModeText {
+  /** "Özet" başlığının altındaki paragraf. */
+  overview: string;
+  /** Haberin ayrıntıları. */
+  sections: ContentSection[];
+}
+
+/** Haberin uygulamada okunan metni (biçim sürümü 4). */
+export interface ArticleContent {
+  /** Anlatım haberin tam metnine mi, yalnızca kısa açıklamasına mı dayanıyor? */
+  basis: 'full' | 'excerpt';
+  simple: ModeText;
+  /** Haberin anlatılabilecek teknik boyutu yoksa null. */
+  technical: ModeText | null;
+  /** "Olayın Arka Planı": bu noktaya nasıl gelindi? 2-3 cümle. */
+  background: string;
+  /** İşaretli kavramların açıklamaları; anahtar → kart. */
+  terms: Record<string, Term>;
 }
 
 export interface StoryVersion {
@@ -106,6 +156,8 @@ export interface FeedSource {
   url: string;
   homepage: string;
   defaultCategory: Category;
+  /** Editör çalışmadığında kullanılan alan. */
+  area: Area;
   /** Bir çalışmada bu kaynaktan alınacak en fazla haber */
   maxItems: number;
 }
@@ -140,6 +192,10 @@ export interface NewsItem {
   titleTr: string | null;
   summaryTr: string | null;
   category: Category;
+  /** Sekiz alandan biri; editör veya anahtar kelimeler belirler. Uygun alan yoksa null (uygulamada gösterilmez). */
+  area: Area | null;
+  /** Alanın alt başlıklarından biri (ör. "Modeller"); belirlenemediyse null. */
+  subtopic: string | null;
   tags: string[];
   translated: boolean;
   points: number | null;
@@ -149,8 +205,10 @@ export interface NewsItem {
   imageUrl: string | null;
   /** Yapay zekâ editörünün yazdığı ayrıntılı anlatım; makine çevirisinde null. Eski uygulama sürümleri bunu okur. */
   article: Article | null;
-  /** İki seviyeli anlatım (biçim sürümü 2); yeni uygulama bunu okur. */
+  /** İki seviyeli anlatım (biçim sürümü 2-3); 3.x uygulama sürümleri okur. */
   story: Story | null;
+  /** Uygulamanın okuduğu metin (biçim sürümü 4): Özet + ayrıntılar, terimler ve arka plan. */
+  content: ArticleContent | null;
   /** 2-4 kısa Türkçe konu etiketi (Keşfet'teki trend konular bunlardan çıkar). */
   topics: string[];
   /** 1 (niş) - 5 (sektörü etkileyen) önem puanı; öne çıkan haberler bununla seçilir. */
