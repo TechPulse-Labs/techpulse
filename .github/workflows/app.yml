@@ -30,10 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Gradle bağımlılıkları önbellekte tutulur: her derlemede Maven Central'dan yeniden indirilmez
+      # (çok istekte Maven Central "429 Too Many Requests" ile geri çevirebiliyor).
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -81,7 +84,15 @@ jobs:
           API="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/v1/"
           echo "Veri adresi: $API"
           # İşlemci mimarisine göre ayrı APK'lar: telefonlar için arm64 (~20 MB), emülatör için x86_64.
-          flutter build apk --release --split-per-abi --build-number=${{ github.run_number }} --dart-define=API_BASE_URL=$API
+          # Bağımlılık indirilirken geçici ağ hatası (ör. 429) olursa derleme bekleyip en fazla üç kez denenir.
+          for attempt in 1 2 3; do
+            if flutter build apk --release --split-per-abi --build-number=${{ github.run_number }} --dart-define=API_BASE_URL=$API; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Derleme başarısız oldu (deneme $attempt); $((attempt * 60)) sn sonra yeniden denenecek."
+            sleep $((attempt * 60))
+          done
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../TechPulse.apk
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../TechPulse-32bit.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk ../TechPulse-x86_64.apk

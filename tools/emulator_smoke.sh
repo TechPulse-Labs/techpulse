@@ -66,11 +66,17 @@ NAV_Y=$((H * 2250 / 2400))
 col() { echo $((W * (2 * $1 + 1) / 8)); }
 
 # Ekrandaki yazıyı erişilebilirlik ağacında (uiautomator) bulup ortasına dokunur; bulamazsa verilen koordinata dokunur.
+# Dördüncü değer "tam" ise yalnızca etiketi tam olarak bu yazı olan öğe aranır (ör. haber metnindeki "Paylaşılan" eşleşmez).
 tap_text() {
-  local text="$1" fx="$2" fy="$3" bounds=""
+  local text="$1" fx="$2" fy="$3" mode="${4:-}" bounds="" pattern
+  if [ "$mode" = "tam" ]; then
+    pattern="<node [^>]*=\"${text}\"[^>]*>"
+  else
+    pattern="<node [^>]*=\"[^\"]*${text}[^\"]*\"[^>]*>"
+  fi
   dismiss_system_dialog
   if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; then
-    bounds=$(adb shell cat /sdcard/ui.xml | tr -d '\r' | grep -o "<node [^>]*=\"[^\"]*${text}[^\"]*\"[^>]*>" | head -1 \
+    bounds=$(adb shell cat /sdcard/ui.xml | tr -d '\r' | grep -o "$pattern" | head -1 \
       | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1 || true)
   fi
   if [ -n "$bounds" ]; then
@@ -95,11 +101,12 @@ shot 02_tercihler 4
 tap_text "Yapay Zekâ" $((W * 25 / 100)) $((H * 700 / 2400))
 tap_text "Siber Güvenlik" $((W * 55 / 100)) $((H * 700 / 2400))
 tap_text "Kaydet ve Başla" $((W / 2)) $((H * 2280 / 2400))
+sleep 3
 # Android 13 ve sonrasında bildirim izni sorulur (API 28'de sorulmaz).
-if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -q "Allow"; then
-  tap_text "Allow" $((W / 2)) $((H * 1500 / 2400))
+if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -q 'text="Allow"'; then
+  tap_text "Allow" $((W / 2)) $((H * 1500 / 2400)) tam
 fi
-shot 03_akis 12
+shot 03_akis 9
 
 # İlk haber kartının ayrıntısı. (Not: Emülatörün yazılım tabanlı grafik sürücüsü, çok sayıda görselin
 # hızla kaydırıldığı uzun listelerde kendisi çökebiliyor; bu yüzden ana sayfa listesi burada kaydırılmaz.)
@@ -107,7 +114,7 @@ tap $((W / 2)) $((H * 800 / 2400))
 shot 04_haber_detayi 6
 swipe_up
 shot 05_ozet_ve_arka_plan 3
-tap_text "Paylaş" $((W * 80 / 100)) $((H * 130 / 2400))
+tap_text "Paylaş" $((W * 69 / 100)) $((H * 130 / 2400)) tam
 shot 06_paylasim 3
 adb shell input keyevent 4
 sleep 2
