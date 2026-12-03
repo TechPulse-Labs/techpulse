@@ -19,6 +19,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -55,4 +56,12 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // flutter_local_notifications için (Java 8+ zaman API'leri eski Android sürümlerinde)
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Masaüstü/katlanabilir cihazlarda desugaring ile görülen çökmeye karşı (eklentinin önerisi)
+    implementation("androidx.window:window:1.0.0")
+    implementation("androidx.window:window-java:1.0.0")
 }
