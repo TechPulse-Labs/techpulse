@@ -100,6 +100,7 @@ tap_text "Anladım" $((W / 2)) $((H * 2280 / 2400))
 shot 02_tercihler 4
 tap_text "Yapay Zekâ" $((W * 25 / 100)) $((H * 700 / 2400))
 tap_text "Siber Güvenlik" $((W * 55 / 100)) $((H * 700 / 2400))
+shot 02b_tercihler_secili 1
 tap_text "Kaydet ve Başla" $((W / 2)) $((H * 2280 / 2400))
 sleep 3
 # Android 13 ve sonrasında bildirim izni sorulur (API 28'de sorulmaz).

@@ -38,11 +38,15 @@ class AppShell extends ConsumerWidget {
         body: Stack(
           children: [
             Positioned.fill(
-              child: SafeArea(
-                bottom: false,
-                child: IndexedStack(
-                  index: nav.tab.index,
-                  children: const [HomeScreen(), ExploreScreen(), SavedScreen(), SettingsScreen()],
+              // Haber açıkken alttaki sekme görünmez; ekran okuyucu da onu okumaz.
+              child: ExcludeSemantics(
+                excluding: detail != null,
+                child: SafeArea(
+                  bottom: false,
+                  child: IndexedStack(
+                    index: nav.tab.index,
+                    children: const [HomeScreen(), ExploreScreen(), SavedScreen(), SettingsScreen()],
+                  ),
                 ),
               ),
             ),

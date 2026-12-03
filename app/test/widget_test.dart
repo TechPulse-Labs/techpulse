@@ -72,6 +72,32 @@ void main() {
     );
   });
 
+  testWidgets('ekran okuyucu: tanıtım, tercihler ve açık haber altındaki görünmeyen ekranı okumaz', (tester) async {
+    final semantics = tester.ensureSemantics();
+    usePhoneSize(tester, width: 411, height: 914);
+    await tester.pumpWidget(await buildTestApp(onboarded: false));
+    await settle(tester, frames: 20);
+    bool exposed(String part) => find.semantics.byLabel(RegExp(RegExp.escape(part))).evaluate().isNotEmpty;
+
+    const home = 'güncel gelişme var';
+    expect(exposed('Hesap yok'), isTrue);
+    expect(exposed(home), isFalse);
+    await tapText(tester, 'Anladım');
+    expect(exposed('İlgilendiğiniz alanlar'), isTrue);
+    expect(exposed(home), isFalse);
+    await tapText(tester, 'Yapay Zekâ');
+    await tapText(tester, 'Kaydet ve Başla');
+    expect(exposed(home), isTrue);
+
+    await openFirstCard(tester);
+    expect(find.byType(DetailScreen), findsOneWidget);
+    expect(exposed('Paylaş'), isTrue);
+    expect(exposed(home), isFalse);
+    await tapText(tester, 'Geri');
+    expect(exposed(home), isTrue);
+    semantics.dispose();
+  });
+
   testWidgets('ilk açılış: açılış ekranı, tanıtım, "Anladım", tercihler ve kayıt', (tester) async {
     usePhoneSize(tester);
     final app = await buildTestApp(onboarded: false);
