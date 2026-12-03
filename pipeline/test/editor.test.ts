@@ -17,7 +17,7 @@ import type { Envelope, NewsItem } from '../src/types.ts';
 import { NEWS_WRITER_VERSION } from '../src/types.ts';
 import { WEEKLY_SCHEMA, type Weekly } from '../src/weekly.ts';
 import { applyNews, danglingMarks, DEEP_SCHEMA, NEWS_SCHEMA, paragraphs, plain } from '../src/writer.ts';
-import { cleanMarks, contentFromStory, markFirst, stripMarks, termKey } from '../src/content.ts';
+import { cleanMarks, contentFromStory, lacksTurkishLetters, markFirst, stripMarks, termKey } from '../src/content.ts';
 import { knownImage, wikipediaImage } from '../src/images.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -199,6 +199,15 @@ describe('editör çıktısının temizliği', () => {
     assert.equal(content.technical!.overview, 'Teknik giriş: [[clojure|Clojure]] JVM üzerinde çalışır.');
     assert.deepEqual(content.terms.clojure, { tag: 'KAVRAM REHBERİ', title: 'Clojure', desc: 'Bir Lisp dili. Lego gibi.', example: 'Veri işleme.' });
     assert.equal(content.background, 'Bu gelişme önemli.');
+  });
+
+  it('Türkçe harfleri olmadan yazılmış paragrafı yakalar', () => {
+    const turkish = 'Güvenlik araştırmacıları, şirketin sunucularındaki açığın çok uzun süredir istismar edildiğini gösterdi. '.repeat(4);
+    const ascii = 'Guvenlik arastirmacilari, sirketin sunucularindaki acigin cok uzun suredir istismar edildigini gosterdi. '.repeat(4);
+    assert.equal(lacksTurkishLetters(turkish), false);
+    assert.equal(lacksTurkishLetters(ascii), true);
+    assert.equal(lacksTurkishLetters(`${turkish}\n${turkish}\n${ascii}`), true, 'tek bir bozuk paragraf yeter');
+    assert.equal(lacksTurkishLetters('Kısa metin'), false);
   });
 
   it('eksik yanıtı uygulamaz', () => {

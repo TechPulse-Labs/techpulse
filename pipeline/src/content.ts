@@ -152,14 +152,17 @@ export function modeText(mode: ModeText | null): string {
 }
 
 /**
- * Türkçe metinde ç, ğ, ı, İ, ö, ş, ü harflerinin oranı (normalde %7-10). Küçük modeller zaman zaman bütün
- * metni bu harfler olmadan ("guvenlik", "sifreleme") yazıyor; bu oran %2'nin altındaysa metin bozuk sayılır.
+ * Türkçe metinde ç, ğ, ı, İ, ö, ş, ü harflerinin oranı normalde %7-10'dur. Küçük modeller zaman zaman metnin
+ * tamamını ya da bir kısmını bu harfler olmadan ("guvenlik", "sifreleme") yazıyor. Paragraflar ayrı ayrı denetlenir:
+ * 200 harften uzun bir paragrafta oran %2'nin altındaysa metin bozuk sayılır.
  */
 export function lacksTurkishLetters(text: string): boolean {
-  const letters = text.match(/\p{L}/gu)?.length ?? 0;
-  if (letters < 200) return false;
-  const turkish = text.match(/[çğıöşüÇĞİÖŞÜ]/g)?.length ?? 0;
-  return turkish / letters < 0.02;
+  return text.split(/\n+/).some((paragraph) => {
+    const letters = paragraph.match(/\p{L}/gu)?.length ?? 0;
+    if (letters < 200) return false;
+    const turkish = paragraph.match(/[çğıöşüÇĞİÖŞÜ]/g)?.length ?? 0;
+    return turkish / letters < 0.02;
+  });
 }
 
 export function wordCount(text: string): number {
