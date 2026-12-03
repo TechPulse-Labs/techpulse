@@ -60,8 +60,9 @@ const MARKUP_RULES = `## Kavram işaretleme (çok önemli)
 Uygulamada okur işaretli bir kavrama dokununca açıklama kartı açılır. İşaretleyeceğin kavramları özenle seç: okurun gerçekten takılacağı ve haberi anlamak için bilmesi gereken kavramlar.
 - Biçim: [[anahtar|metindeki hâli]]. "anahtar" küçük harfli, Türkçe karakter ve boşluk içermeyen kısa bir kimliktir (ör. lean4, bicimsel-dogrulama, sifir-gun-acigi, cvss, kv-onbellegi). "metindeki hâli" kavramın o cümlede geçtiği biçimdir ve ekleriyle birlikte olabilir (ör. [[kubernetes|Kubernetes'in]], [[ince-ayar|ince ayarla]]). İşaretler kaldırıldığında cümle kusursuz okunmalı.
 - Neyi işaretle: HABERE ÖZGÜ ve teknolojiye uzak bir okurun büyük olasılıkla bilmediği kavramlar: teknoloji, protokol, standart, mimari, algoritma, yöntem, saldırı tekniği, araç, kütüphane, dosya biçimi, ölçüt adları ve kısaltmalar (ör. RCE, CVSS, KV önbelleği, eBPF, WebGPU, sıfır gün açığı, teorem ispatlayıcı).
-- Neyi işaretleme: herkesin bildiği kelimeler (yapay zekâ, internet, uygulama, yazılım, veri, şirket, kullanıcı, telefon, bulut, model, güncelleme, sunucu), kişi, ülke ve şehir adları, haberin konusu olan şirketin adı (ürün ya da teknoloji değilse), cümlede zaten açıkladığın gündelik ifadeler.
-- Her kavramı bu metinde yalnızca İLK geçtiği yerde işaretle. Bir paragrafta en fazla 3 işaret. title, summary, background ve terms alanlarında işaret kullanma.
+- Neyi işaretleme: herkesin bildiği kelimeler (yapay zekâ, internet, uygulama, yazılım, veri, şirket, kullanıcı, telefon, bulut, model, güncelleme, sunucu); kişi, kurum, şirket, ülke ve şehir adları (AMD, DigitalOcean, Sensor Tower gibi); oyun, film ve ürün markaları (bir teknoloji olarak anlaşılması gerekmiyorsa); cümlede zaten açıkladığın gündelik ifadeler.
+- Aynı kavramı iki farklı anahtarla işaretleme (ör. "verim" ve "throughput" aynı kavramsa tek anahtar). Her kavramı bu metinde yalnızca İLK geçtiği yerde işaretle. Bir paragrafta en fazla 3 işaret. title, summary, background ve terms alanlarında işaret kullanma.
+- Az ama isabetli seç: okurun gerçekten takılacağı kavramlar. Şüphedeysen işaretleme.
 - terms listesinde metinde işaretlediğin HER anahtar için bir kayıt olmalı (anahtarlar birebir aynı):
   - key: metindeki anahtar.
   - tag: kavramın ait olduğu alt alan, BÜYÜK HARFLE, 1-3 kelime (ör. KRİPTOGRAFİ, BİÇİMSEL MANTIK, DERLEYİCİ, AĞ PROTOKOLÜ, BELLEK YÖNETİMİ, MAKİNE ÖĞRENMESİ, SALDIRI TEKNİĞİ, VERİ TABANI).
@@ -82,10 +83,10 @@ Temel anlatımın amacı: konuya yabancı ama meraklı bir okur haberi baştan s
 ${STYLE_RULES}
 
 ${MARKUP_RULES}
-- Bu metinde (overview ve sections) 4-8 kavram işaretle.
+- Bu metinde (overview ve sections) 4-7 kavram işaretle.
 
 ## Alanlar
-- relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay araştırması, biyoloji, sağlık, enerji; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi, film ya da oyun eleştirisi; spor; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
+- relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay araştırması, biyoloji, sağlık, enerji (füzyon, batarya, güneş enerjisi), otomotiv ve elektrikli araçlar; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi, film ya da oyun eleştirisi; spor; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
 - area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zekâ modelinin güvenlik açığı "security", bir oyun motorunun yapay zekâ özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci "embedded" alanına girer.
 - subtopic: Seçtiğin alanın alt başlıklarından en uygunu (adı birebir yaz).
 - title: En fazla 90 karakterlik Türkçe başlık. Haberin özünü söylesin; doğru ve dikkat çekici olsun ama yanıltıcı olmasın. Soru biçiminde olmasın.
@@ -117,7 +118,7 @@ Habere uyanları seç ve derinlemesine işle:
 ${STYLE_RULES}
 
 ${MARKUP_RULES}
-- Temel anlatımda açıklanan kavramlar istekte anahtarlarıyla verilir: aynı kavramı bu metinde de işaretleyeceksen AYNI anahtarı kullan ve terms listesine tekrar ekleme. terms listesine yalnızca yeni kavramları (2-6) yaz.
+- Temel anlatımda açıklanan kavramlar istekte anahtarlarıyla verilir: aynı kavramı bu metinde de işaretleyeceksen AYNI anahtarı kullan ve terms listesine tekrar ekleme. terms listesine yalnızca yeni kavramları (2-5) yaz.
 
 ## Alanlar
 - overview: Uygulamada "Özet" başlığının altında görünen teknik özet; 3-5 cümle: konunun teknik özü ve yazının neleri ele alacağı.
@@ -286,7 +287,7 @@ export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['b
   const simple = cleanModeOut(out);
   const background = paragraphs(out.background, 900).replace(/\n\n/g, ' ');
   if (!title || !summary || !simple.overview || simple.sections.length === 0 || !background) return false;
-  const terms = cleanTerms(out.terms, {}, 10);
+  const terms = cleanTerms(out.terms, {}, 7);
   item.content = finalizeContent({ basis, simple, technical: null, background, terms });
 
   const fallbackArea = findSource(item.sourceId)?.area ?? null;
@@ -316,7 +317,7 @@ export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['b
 /** Teknik anlatımı içeriğe ekler; Temel'de açıklanan kavramlar aynı anahtarla kullanılır. */
 export function applyDeep(content: ArticleContent, out: DeepOut): ArticleContent {
   const technical = cleanModeOut(out);
-  const fresh = cleanTerms(out.terms, content.terms, 6);
+  const fresh = cleanTerms(out.terms, content.terms, 5);
   const merged: ArticleContent = {
     ...content,
     technical: technical.overview && technical.sections.length > 0 ? technical : null,
@@ -341,12 +342,12 @@ export function lengthLine(label: string, t: LengthTarget): string {
 }
 
 export function simpleTarget(basis: ArticleContent['basis']): LengthTarget {
-  return basis === 'full' ? { sections: '3-5', min: 420, max: 800 } : { sections: '2-3', min: 200, max: 350 };
+  return basis === 'full' ? { sections: '3-5', min: 500, max: 850 } : { sections: '2-3', min: 200, max: 350 };
 }
 
 export function deepTarget(basis: ArticleContent['basis'], importance: number | null): LengthTarget {
   if (basis === 'excerpt') return { sections: '3-4', min: 400, max: 650 };
-  return (importance ?? 3) >= 4 ? { sections: '5-6', min: 900, max: 1500 } : { sections: '4-5', min: 700, max: 1200 };
+  return (importance ?? 3) >= 4 ? { sections: '5-6', min: 1000, max: 1500 } : { sections: '4-5', min: 800, max: 1200 };
 }
 
 const TURKISH_NOTE =
