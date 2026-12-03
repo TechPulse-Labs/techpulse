@@ -15,6 +15,7 @@ class TpColors {
     required this.border,
     required this.textMain,
     required this.textMuted,
+    required this.textBody,
     required this.accent,
     required this.accentSoft,
     required this.accentBorder,
@@ -30,6 +31,9 @@ class TpColors {
   final Color border;
   final Color textMain;
   final Color textMuted;
+
+  /// Haber metninin paragraf rengi: okumayı yormayan, ikincil yazılardan belirgin koyu ton.
+  final Color textBody;
   final Color accent;
   final Color accentSoft;
   final Color accentBorder;
@@ -64,7 +68,9 @@ class TpColors {
     bgSubtle: Color(0xFFF5EFEA),
     border: Color(0xFFE7DDD6),
     textMain: Color(0xFF121833),
-    textMuted: Color(0xFF5C5452),
+    // Yazılar bir-iki ton koyulaştırıldı (eskiden #5C5452): daha net, okunması daha kolay.
+    textMuted: Color(0xFF433C3A),
+    textBody: Color(0xFF231E1D),
     accent: Color(0xFF121833),
     accentSoft: Color(0x17121833), // rgba(18,24,51,.09)
     accentBorder: Color(0x47121833), // rgba(18,24,51,.28)
@@ -89,7 +95,9 @@ class TpColors {
     bgSubtle: Color(0xFF0D1220),
     border: Color(0xFF161E31),
     textMain: Color(0xFFF2E1D7),
-    textMuted: Color(0xFFB8A79E),
+    // Koyu temada karşılığı: yazılar bir-iki ton daha belirgin (eskiden #B8A79E).
+    textMuted: Color(0xFFCCBCB3),
+    textBody: Color(0xFFEDE2DB),
     accent: Color(0xFF8C766B),
     accentSoft: Color(0x3D8C766B), // rgba(140,118,107,.24)
     accentBorder: Color(0x52F2E1D7), // rgba(242,225,215,.32)

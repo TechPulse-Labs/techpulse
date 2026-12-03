@@ -16,6 +16,7 @@ class RichParagraph extends StatelessWidget {
     required this.terms,
     required this.onTerm,
     this.trailing,
+    this.justify = true,
   });
 
   final String text;
@@ -23,6 +24,9 @@ class RichParagraph extends StatelessWidget {
   final Map<String, Term> terms;
   final ValueChanged<String> onTerm;
   final Widget? trailing;
+
+  /// Makale düzeninde iki yana yaslı.
+  final bool justify;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +53,10 @@ class RichParagraph extends StatelessWidget {
     if (trailing != null) {
       spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: trailing!));
     }
-    return Text.rich(TextSpan(style: style, children: spans));
+    return Text.rich(
+      TextSpan(style: style, children: spans),
+      textAlign: justify ? TextAlign.justify : TextAlign.start,
+    );
   }
 }
 

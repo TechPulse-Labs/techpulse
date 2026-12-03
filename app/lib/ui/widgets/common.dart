@@ -390,6 +390,9 @@ class MonoLabel extends StatelessWidget {
 // Logo: "P-nabız" işareti ve TechPulse yazısı
 // ---------------------------------------------------------------------------
 
+/// Nabız işaretinin SVG'si (açılış ekranında büyük boyda kullanılır).
+const String kPulseMarkSvg = _logoHero;
+
 const _logoHero = '''<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 36 36" fill="none">
 <defs><radialGradient id="h" cx="50%" cy="50%" r="50%">
 <stop offset="0%" stop-color="#F2E1D7" stop-opacity="0.95"/><stop offset="45%" stop-color="#8C766B" stop-opacity="0.65"/>

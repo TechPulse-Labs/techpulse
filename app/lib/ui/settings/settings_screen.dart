@@ -315,6 +315,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                       _Row(
+                        onTap: () => showHistorySheet(context),
+                        title: 'Okuma geçmişi',
+                        trailing: Text(
+                          '${ref.watch(historyProvider).value?.length ?? 0} haber ›',
+                          style: t.mono(t.rem(0.75), color: t.c.accent, height: 1 / 0.75),
+                        ),
+                      ),
+                      _Row(
                         onTap: () => showStorageSheet(context),
                         title: 'Tutulan veri',
                         trailing: Text(

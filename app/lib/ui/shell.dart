@@ -46,13 +46,21 @@ class AppShell extends ConsumerWidget {
                 ),
               ),
             ),
-            if (detail != null)
+            // Açık haberler yığın olarak tutulur: benzer haberden açılan habere geçilir, "Geri" bir öncekine
+            // (kaldığı yere) döner. Yalnızca en üstteki görünür ve canlıdır.
+            for (final open in nav.details)
               Positioned.fill(
-                child: ColoredBox(
-                  color: t.c.bgApp,
-                  child: SafeArea(
-                    bottom: false,
-                    child: DetailScreen(key: ValueKey(detail.id), item: detail),
+                child: Offstage(
+                  offstage: open.id != detail?.id,
+                  child: TickerMode(
+                    enabled: open.id == detail?.id,
+                    child: ColoredBox(
+                      color: t.c.bgApp,
+                      child: SafeArea(
+                        bottom: false,
+                        child: DetailScreen(key: ValueKey(open.id), item: open),
+                      ),
+                    ),
                   ),
                 ),
               ),

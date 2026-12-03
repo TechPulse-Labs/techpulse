@@ -1,7 +1,7 @@
 name: techpulse
 description: "TechPulse: Teknoloji Dünyasının Nabzı Burada."
 publish_to: "none"
-version: 4.0.0+4
+version: 5.0.0+5
 
 environment:
   sdk: ^3.9.0
@@ -81,4 +81,6 @@ flutter_launcher_icons:
   min_sdk_android: 21
   adaptive_icon_background: "assets/icon/icon_background.png"
   adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  # Ön plan görseli güvenli alan payını zaten içeriyor; varsayılan %16 iç boşluk logoyu küçültüyordu.
+  adaptive_icon_foreground_inset: 0
   remove_alpha_ios: true

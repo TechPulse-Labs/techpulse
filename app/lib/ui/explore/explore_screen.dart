@@ -149,7 +149,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                             first: i == 0,
                             onTap: () {
                               final topic = trendShown[i];
-                              final index = topic.area.subtopics.indexWhere((s) => s.name == topic.name);
+                              // Sekmeler: 0 "Tümü", sonra alt başlıklar.
+                              final index = hubTabs(topic.area).indexWhere((s) => s.subtopic == topic.name);
                               ref.read(navProvider.notifier).openHub(topic.area, tab: index < 0 ? 0 : index);
                             },
                           ),
@@ -219,9 +220,23 @@ class _WeeklyBrief extends StatelessWidget {
               ),
               Press(
                 onTap: onToggle,
-                child: Text(
-                  open ? 'Gizle ‹' : 'Göster ›',
-                  style: t.mono(10.5, weight: FontWeight.w600, color: t.c.accent),
+                semanticLabel: open ? 'Gizle' : 'Göster',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      open ? 'Gizle' : 'Göster',
+                      style: t.mono(10.5, weight: FontWeight.w600, color: t.c.accent),
+                    ),
+                    SizedBox(width: t.rem(0.25)),
+                    // Açıkken aşağı (⌄), kapalıyken sağa bakan ok.
+                    TpIcon(
+                      open ? TpGlyphs.chevronDown : TpGlyphs.chevronRight,
+                      size: 12,
+                      color: t.c.accent,
+                      strokeWidth: 2.4,
+                    ),
+                  ],
                 ),
               ),
             ],

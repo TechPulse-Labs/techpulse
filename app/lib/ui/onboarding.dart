@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/areas.dart';
 import '../core/theme.dart';
 import '../state/providers.dart';
 import 'widgets/common.dart';
@@ -8,9 +9,37 @@ import 'widgets/sheet.dart';
 import 'widgets/tp_glyphs.dart';
 import 'widgets/tp_icon.dart';
 
-/// İlk açılıştaki tanıtım ekranı ("Başla" ile kapanır; Hakkında'dan yeniden açılabilir).
+/// İlk açılış: tanıtım ekranı ("Anladım") ve ardından tercih ekranı (alanlar, isim, orijinal başlık, yazı boyutu,
+/// tema). Hakkında'dan yeniden açılabilir; o zaman tercihler mevcut değerlerle gelir.
+class OnboardingFlow extends StatefulWidget {
+  const OnboardingFlow({super.key, this.onSaved});
+
+  /// Tercihler kaydedilince (ör. bildirim izni istemek için).
+  final VoidCallback? onSaved;
+
+  @override
+  State<OnboardingFlow> createState() => _OnboardingFlowState();
+}
+
+class _OnboardingFlowState extends State<OnboardingFlow> {
+  bool _preferences = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      child: _preferences
+          ? PreferencesScreen(key: const ValueKey('tercihler'), onSaved: widget.onSaved)
+          : OnboardingScreen(key: const ValueKey('tanitim'), onDone: () => setState(() => _preferences = true)),
+    );
+  }
+}
+
+/// Tanıtım ekranı: uygulamanın ne sunduğu; "Anladım" ile tercih ekranına geçilir.
 class OnboardingScreen extends ConsumerWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({super.key, required this.onDone});
+
+  final VoidCallback onDone;
 
   static const _features = [
     ('Temel ve Teknik Okuma Modu', 'Her haberi tek dokunuşla sade özet veya derin mühendislik analizi olarak okuyun.'),
@@ -123,12 +152,15 @@ class OnboardingScreen extends ConsumerWidget {
                                   TextSpan(
                                     style: small,
                                     children: [
-                                      const TextSpan(text: 'Güncel gelişmelerden anında haberdar olmak için '),
+                                      const TextSpan(text: 'Güncel gelişmeler '),
                                       TextSpan(
-                                        text: 'bildirimleri telefonunuzun ayarlarından',
+                                        text: 'telefonunuza bildirim olarak',
                                         style: small.copyWith(fontWeight: FontWeight.w700),
                                       ),
-                                      const TextSpan(text: ' açabilirsiniz.'),
+                                      const TextSpan(
+                                        text:
+                                            ' gelir. Tercihlerinizi kaydedince izin istenir; bildirimleri telefonunuzun ayarlarından da açıp kapatabilirsiniz.',
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -146,11 +178,7 @@ class OnboardingScreen extends ConsumerWidget {
                   ),
                   Padding(
                     padding: EdgeInsets.only(top: t.rem(1)),
-                    child: PrimaryButton(
-                      label: 'Başla',
-                      shadow: true,
-                      onTap: () => ref.read(settingsProvider.notifier).finishOnboarding(),
-                    ),
+                    child: PrimaryButton(label: 'Anladım', shadow: true, onTap: onDone),
                   ),
                 ],
               ),
@@ -210,6 +238,224 @@ class _Feature extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Tercih ekranı: ilgilenilen alanlar (en az bir tane), isteğe bağlı isim, orijinal başlıkların gösterilmesi, yazı
+/// boyutu ve tema. Yazı boyutu ve tema seçildiği anda önizlenir; hepsi "Kaydet ve Başla" ile kaydedilir.
+class PreferencesScreen extends ConsumerStatefulWidget {
+  const PreferencesScreen({super.key, this.onSaved});
+
+  final VoidCallback? onSaved;
+
+  @override
+  ConsumerState<PreferencesScreen> createState() => _PreferencesScreenState();
+}
+
+class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
+  late final Settings _initial = ref.read(settingsProvider);
+  late final bool _firstRun = !ref.read(sharedPreferencesProvider).containsKey(PrefKeys.interests);
+
+  /// İlk açılışta seçim kullanıcıya bırakılır; tanıtım yeniden açıldıysa mevcut alanlar seçili gelir.
+  late final Set<Area> _areas = _firstRun ? <Area>{} : {..._initial.interests};
+  late final TextEditingController _name = TextEditingController(text: _initial.name);
+  late bool _original = _initial.showOriginalTitle;
+  bool _tried = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_areas.isEmpty) {
+      setState(() => _tried = true);
+      return;
+    }
+    final settings = ref.read(settingsProvider);
+    ref
+        .read(settingsProvider.notifier)
+        .savePreferences(
+          interests: _areas,
+          name: _name.text,
+          showOriginalTitle: _original,
+          font: settings.font,
+          themeMode: settings.themeMode,
+        );
+    FocusManager.instance.primaryFocus?.unfocus();
+    widget.onSaved?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    final settings = ref.watch(settingsProvider);
+    final small = t.text(11, color: t.c.textMuted, height: 1.6);
+    Widget section(String title, String caption, Widget child) => Container(
+      padding: EdgeInsets.all(t.rem(0.875)),
+      decoration: BoxDecoration(
+        color: t.c.bgCard,
+        borderRadius: BorderRadius.circular(t.rem(1)),
+        border: Border.all(color: t.c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: t.text(t.rem(0.8125), weight: FontWeight.w700, height: 1.35)),
+          SizedBox(height: t.rem(0.125)),
+          Text(caption, style: small),
+          SizedBox(height: t.rem(0.625)),
+          child,
+        ],
+      ),
+    );
+    final gap = SizedBox(height: t.rem(0.75));
+    return Material(
+      color: t.c.bgApp,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(t.rem(1.5), t.rem(1.5), t.rem(1.5), t.rem(1)),
+                children: [
+                  const Center(child: PulseMark()),
+                  SizedBox(height: t.rem(0.75)),
+                  Text(
+                    'Tercihlerinizi Belirleyin',
+                    textAlign: TextAlign.center,
+                    style: t.text(t.rem(1.125), weight: FontWeight.w700, tracking: Tp.tight, height: 1.4),
+                  ),
+                  SizedBox(height: t.rem(0.25)),
+                  Text(
+                    'Akışınız ve bildirimleriniz bu seçimlere göre hazırlanır. Hepsini sonradan Ayarlar’dan değiştirebilirsiniz.',
+                    textAlign: TextAlign.center,
+                    style: small,
+                  ),
+                  SizedBox(height: t.rem(1.25)),
+                  section(
+                    'İlgilendiğiniz alanlar',
+                    'En az bir alan seçin. “Sizin İçin” akışı ve bildirimler bu alanlardan gelir.',
+                    Wrap(
+                      spacing: t.rem(0.375),
+                      runSpacing: t.rem(0.375),
+                      children: [
+                        for (final area in Area.topicOrder)
+                          ChoiceButton(
+                            label: area.label,
+                            selected: _areas.contains(area),
+                            selectedBorder: true,
+                            onTap: () => setState(() => _areas.contains(area) ? _areas.remove(area) : _areas.add(area)),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (_tried && _areas.isEmpty) ...[
+                    SizedBox(height: t.rem(0.375)),
+                    Text(
+                      'Devam etmek için en az bir alan seçin.',
+                      style: t.text(11, weight: FontWeight.w600, color: t.c.red600),
+                    ),
+                  ],
+                  gap,
+                  section(
+                    'İsminiz (isteğe bağlı)',
+                    'Ana sayfadaki selamlamada kullanılır; yalnızca bu cihazda saklanır.',
+                    Container(
+                      decoration: BoxDecoration(
+                        color: t.c.bgSubtle,
+                        borderRadius: BorderRadius.circular(t.rem(0.75)),
+                        border: Border.all(color: t.c.border),
+                      ),
+                      child: TextField(
+                        controller: _name,
+                        maxLength: 42,
+                        textCapitalization: TextCapitalization.words,
+                        style: t.text(t.rem(0.8125)),
+                        cursorColor: t.c.accent,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          counterText: '',
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.all(t.rem(0.75)),
+                          hintText: 'Örn. Esma',
+                          hintStyle: t.text(t.rem(0.8125), color: t.c.textMuted),
+                        ),
+                      ),
+                    ),
+                  ),
+                  gap,
+                  section(
+                    'Orijinal başlıklar',
+                    'Haber sayfasında Türkçe başlığın altında kaynağın İngilizce başlığı da gösterilsin mi?',
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _original ? 'Gösterilecek' : 'Gösterilmeyecek',
+                            style: t.text(t.rem(0.75), weight: FontWeight.w600),
+                          ),
+                        ),
+                        TpToggle(value: _original, onChanged: (v) => setState(() => _original = v)),
+                      ],
+                    ),
+                  ),
+                  gap,
+                  section(
+                    'Yazı boyutu',
+                    'Seçtiğiniz boyut bu ekrana hemen uygulanır.',
+                    Row(
+                      children: [
+                        for (final f in FontScale.values) ...[
+                          if (f != FontScale.small) SizedBox(width: t.rem(0.375)),
+                          Expanded(
+                            child: ChoiceButton(
+                              label: f.label,
+                              selected: settings.font == f,
+                              expand: true,
+                              onTap: () => ref.read(settingsProvider.notifier).setFont(f),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  gap,
+                  section(
+                    'Görünüm',
+                    'Sistem, telefonunuzun açık veya koyu tema ayarını izler.',
+                    Row(
+                      children: [
+                        for (final (mode, label) in const [
+                          (ThemeMode.system, 'Sistem'),
+                          (ThemeMode.light, 'Aydınlık'),
+                          (ThemeMode.dark, 'Karanlık'),
+                        ]) ...[
+                          if (mode != ThemeMode.system) SizedBox(width: t.rem(0.375)),
+                          Expanded(
+                            child: ChoiceButton(
+                              label: label,
+                              selected: settings.themeMode == mode,
+                              expand: true,
+                              onTap: () => ref.read(settingsProvider.notifier).setTheme(mode),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(t.rem(1.5), t.rem(0.5), t.rem(1.5), t.rem(1)),
+              child: PrimaryButton(label: 'Kaydet ve Başla', shadow: true, onTap: _save),
+            ),
+          ],
+        ),
       ),
     );
   }

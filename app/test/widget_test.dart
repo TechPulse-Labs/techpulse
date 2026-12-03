@@ -2,12 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:techpulse/background/notifier.dart';
+import 'package:techpulse/core/config.dart';
+import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/state/providers.dart';
+import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
 import 'package:techpulse/ui/home/news_card.dart';
+import 'package:techpulse/ui/onboarding.dart';
+import 'package:techpulse/ui/splash.dart';
 import 'package:techpulse/ui/widgets/common.dart';
 
 import 'helpers.dart';
@@ -15,7 +22,8 @@ import 'helpers.dart';
 void main() {
   setUpAll(initTestLocale);
 
-  final items = parseNews(fixture('news.json')).items.where((n) => n.readable).toList();
+  final items = parseNews(fixture('news.json')).items.where((n) => n.readable).toList()
+    ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
 
   Future<void> start(
     WidgetTester tester, {
@@ -51,25 +59,76 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('ilk açılışta tanıtım gösterilir, "Başla" ile akışa geçilir', (tester) async {
-    await start(tester, onboarded: false);
-    expect(find.text('Teknoloji Dünyasının Nabzı Burada'), findsOneWidget);
-    expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
-    expect(find.text('Satır Arası Not ve Kişisel Arşiv'), findsOneWidget);
-    await tapText(tester, 'Başla');
-    expect(find.text('Teknoloji Dünyasının Nabzı Burada'), findsNothing);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(PrefKeys.onboardingSeen), '1');
-    expect(find.text('İyi günler'), findsOneWidget);
+  /// Panoya yazılanları yakalar.
+  String? clipboard;
+  setUp(() {
+    clipboard = null;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') clipboard = (call.arguments as Map)['text'] as String?;
+        return null;
+      },
+    );
   });
 
-  testWidgets('akış: selam, alt yazı ve Sizin İçin / Tümü', (tester) async {
+  testWidgets('ilk açılış: açılış ekranı, tanıtım, "Anladım", tercihler ve kayıt', (tester) async {
+    usePhoneSize(tester);
+    final app = await buildTestApp(onboarded: false);
+    AppConfig.splashMinimum = const Duration(milliseconds: 1400);
+    await tester.pumpWidget(app);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.byType(SplashScreen), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(SplashScreen), matching: find.text('Teknoloji Dünyasının Nabzı Burada')),
+      findsOneWidget,
+    );
+    await settle(tester, frames: 20);
+    expect(find.byType(SplashScreen), findsNothing);
+
+    // Tanıtım
+    expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
+    expect(find.text('Satır Arası Not ve Kişisel Arşiv'), findsOneWidget);
+    await tapText(tester, 'Anladım');
+
+    // Tercihler: alan seçmeden kaydedilemez.
+    expect(find.byType(PreferencesScreen), findsOneWidget);
+    expect(find.text('Tercihlerinizi Belirleyin'), findsOneWidget);
+    await tapText(tester, 'Kaydet ve Başla');
+    expect(find.text('Devam etmek için en az bir alan seçin.'), findsOneWidget);
+    await tapText(tester, 'Veri Bilimi');
+    await tapText(tester, 'Siber Güvenlik');
+    await tester.enterText(find.byType(TextField).first, 'Esma');
+    final prefsList = find.descendant(of: find.byType(PreferencesScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.byType(TpToggle), 200, scrollable: prefsList);
+    await tester.tap(find.byType(TpToggle).first);
+    await settle(tester);
+    expect(find.text('Gösterilecek'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Karanlık'), 200, scrollable: prefsList);
+    await tapText(tester, 'Büyük');
+    await tapText(tester, 'Karanlık');
+    await tapText(tester, 'Kaydet ve Başla');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(PrefKeys.onboardingSeen), '1');
+    expect(prefs.getStringList(PrefKeys.interests), ['security', 'data']);
+    expect(prefs.getString(PrefKeys.userName), 'Esma');
+    expect(prefs.getBool(PrefKeys.originalTitle), isTrue);
+    expect(prefs.getString(PrefKeys.font), 'large');
+    expect(prefs.getString(PrefKeys.theme), 'dark');
+    expect(find.text('İyi günler, Esma'), findsOneWidget);
+  });
+
+  testWidgets('akış: selam, alt yazı; Tümü en yeniden eskiye', (tester) async {
     await start(tester);
     final forYou = items.where((n) => const ['ai', 'security', 'software'].contains(n.area?.name)).length;
     expect(find.text('Seçili alanlarınızda $forYou güncel gelişme var'), findsOneWidget);
     await tapText(tester, 'Tümü');
     expect(find.text('Tüm alanlarda ${items.length} güncel gelişme listeleniyor'), findsOneWidget);
-    expect(find.byType(NewsCard), findsWidgets);
+    final first = tester.widget<NewsCard>(find.byType(NewsCard).first).item;
+    expect(first.id, items.first.id, reason: 'Tümü sekmesinde en son yayımlanan haber en üstte');
+    // Okuma süresi hiçbir yerde gösterilmez.
+    expect(find.textContaining('dk okuma'), findsNothing);
   });
 
   testWidgets('ilgi alanı yoksa Sizin İçin boş mesaj gösterir', (tester) async {
@@ -78,28 +137,32 @@ void main() {
     expect(find.textContaining('Henüz ilgi alanı seçmediniz.'), findsOneWidget);
   });
 
-  testWidgets('logoya dokununca akış yenilenir', (tester) async {
+  testWidgets('logoya dokununca akış yenilenir; bildirim ekranın üstünde çıkar', (tester) async {
     await start(tester);
     await tester.tap(find.byType(PulseMark));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Akış güncelleniyor...'), findsOneWidget);
     await settle(tester, frames: 10);
-    expect(find.text('En üste dönüldü ve akış güncellendi.'), findsOneWidget);
+    final toast = find.text('En üste dönüldü ve akış güncellendi.');
+    expect(toast, findsOneWidget);
+    expect(tester.getTopLeft(toast).dy, lessThan(120), reason: 'Bilgi kutusu ekranın üstünde');
     await settle(tester, frames: 30);
     expect(find.text('En üste dönüldü ve akış güncellendi.'), findsNothing);
   });
 
   testWidgets('internet yokken ilk açılışta anlaşılır mesaj', (tester) async {
     await start(tester, source: FakeSource(allFixtures(), offline: true));
+    await settle(tester, frames: 40);
     expect(find.textContaining('Akış yüklenemedi.'), findsOneWidget);
   });
 
-  testWidgets('akış filtresi: zaman ve sıralama uygulanır, nokta görünür', (tester) async {
+  testWidgets('akış filtresi; Tümü sekmesinde yalnızca zamana göre sıralama; dışarı dokununca kapanır', (tester) async {
     await start(tester);
     await tester.tap(find.byType(IconBoxButton).first);
     await settle(tester);
     expect(find.text('Akış Filtresi'), findsOneWidget);
+    expect(find.text('Önerilen'), findsOneWidget);
     await tapText(tester, '1 sa');
     await tapText(tester, 'Uygula');
     final hour = items
@@ -113,50 +176,134 @@ void main() {
     await tester.tap(find.byType(IconBoxButton).first);
     await settle(tester);
     await tapText(tester, 'Sıfırla');
-    await tapText(tester, 'Kapat', last: true);
-    expect(find.byType(NewsCard), findsWidgets);
+    // Pencerenin dışındaki boş alana dokununca kapanır.
+    await tester.tapAt(const Offset(196, 40));
+    await settle(tester);
+    expect(find.text('Akış Filtresi'), findsNothing);
+
+    await tapText(tester, 'Tümü');
+    await tester.tap(find.byType(IconBoxButton).first);
+    await settle(tester);
+    expect(find.text('Önerilen'), findsNothing);
+    expect(find.text('Yeniden eskiye'), findsOneWidget);
+    expect(find.text('Eskiden yeniye'), findsOneWidget);
   });
 
-  testWidgets('detay: Özet, Temel/Teknik, kavram kartı, orijinal başlık', (tester) async {
+  testWidgets('detay: çerçeveli Özet, hemen altında Arka Plan, başlıklar, iki yana yaslı metin, kavram kartı', (
+    tester,
+  ) async {
     await start(tester);
     await openFirstCard(tester);
-    expect(find.text('Özet'), findsOneWidget);
     expect(find.text('Geri'), findsOneWidget);
+    expect(find.textContaining('dk okuma'), findsNothing);
+    final summary = find.text('ÖZET');
+    final background = find.text('OLAYIN ARKA PLANI');
+    expect(summary, findsOneWidget);
+    expect(background, findsOneWidget);
+    expect(tester.getTopLeft(summary).dy, lessThan(tester.getTopLeft(background).dy));
+    final item = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+    final heading = item.content!.simple.sections.first.heading;
+    await tester.scrollUntilVisible(find.text(heading), 300, scrollable: find.byType(Scrollable).last);
+    expect(tester.getTopLeft(find.text(heading)).dy, greaterThan(tester.getTopLeft(background).dy));
+    final paragraphText = tester.widget<Text>(
+      find.descendant(of: find.byType(RichParagraph).first, matching: find.byType(Text)).first,
+    );
+    expect(paragraphText.textAlign, TextAlign.justify);
 
-    // Kavram kartı
+    // Kavram kartı; dışına dokununca kapanır.
     await tapCentered(tester, find.byType(TermChip).first);
     expect(find.text('Pratikte Ne İşe Yarar?'), findsOneWidget);
     await tester.tapAt(const Offset(196, 60));
     await settle(tester);
     expect(find.text('Pratikte Ne İşe Yarar?'), findsNothing);
 
-    await tester.scrollUntilVisible(
-      find.text('Orijinal haberi kaynağından incele →'),
-      400,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await settle(tester);
-    expect(find.text('OLAYIN ARKA PLANI'), findsOneWidget);
-    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 6000));
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 8000));
     await settle(tester);
     await tapText(tester, 'Teknik');
-    expect(find.text('Özet'), findsOneWidget);
-
+    expect(find.text('ÖZET'), findsOneWidget);
     await tapText(tester, 'Geri');
     expect(find.byType(NewsCard), findsWidgets);
   });
 
-  testWidgets('orijinal başlık ayarı kapalıysa detayda görünmez', (tester) async {
-    final item = items.first;
-    await start(tester, prefs: {PrefKeys.originalTitle: false});
+  testWidgets('okuma ilerleme çubuğu haberin sonunda doluyor, başa dönünce sıfırlanıyor', (tester) async {
+    await start(tester);
     await openFirstCard(tester);
+    double progress() =>
+        (tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate((w) => w is CustomPaint && w.painter is ReadingProgressPainter),
+                    )
+                    .painter!
+                as ReadingProgressPainter)
+            .value;
+    expect(progress(), 0);
+    await tester.scrollUntilVisible(
+      find.text('Orijinal haberi kaynağından incele →'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, -200));
+    await settle(tester);
+    expect(progress(), 1, reason: 'Haberin sonu göründüğünde çubuk dolu (benzer haberler sayılmaz)');
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 20000));
+    await settle(tester);
+    expect(progress(), 0);
+  });
+
+  testWidgets('benzer haberler: alttan açılan haber, Geri ile önceki habere dönülür', (tester) async {
+    await start(tester);
+    await openFirstCard(tester);
+    final first = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+    await tester.scrollUntilVisible(find.text('Benzer Haberler'), 400, scrollable: find.byType(Scrollable).last);
+    await tester.scrollUntilVisible(find.byType(NewsCard).last, 300, scrollable: find.byType(Scrollable).last);
+    final related = find.descendant(of: find.byType(DetailScreen), matching: find.byType(NewsCard));
+    expect(related, findsWidgets);
+    final next = tester.widget<NewsCard>(related.first).item;
+    await tapCentered(tester, related.first);
+    expect(find.text(next.title), findsWidgets);
+    expect(next.id, isNot(first.id));
+    await tapText(tester, 'Geri', last: true);
+    expect(find.text(first.title), findsWidgets);
+  });
+
+  testWidgets('orijinal başlık varsayılan olarak gizli, ayar açıksa görünür', (tester) async {
+    await start(tester);
+    await openFirstCard(tester);
+    final item = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
     expect(find.text(item.titleOriginal), findsNothing);
+  });
+
+  testWidgets('orijinal başlık ayarı açıksa detayda görünür', (tester) async {
+    await start(tester, prefs: {PrefKeys.originalTitle: true});
+    await openFirstCard(tester);
+    final item = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+    expect(find.text(item.titleOriginal), findsOneWidget);
+  });
+
+  testWidgets('paragraf notu: vazgeçince haber kaydedilmez, "Notu Kaydet" ile notla birlikte kaydedilir', (
+    tester,
+  ) async {
+    await start(tester);
+    await openFirstCard(tester);
+    await tapCentered(tester, find.byType(CommentTrigger).first);
+    expect(find.text('1. Paragraf Çalışma Notu'), findsOneWidget);
+    await tapText(tester, 'Vazgeç');
+    expect(find.text('Kaydet'), findsOneWidget, reason: 'Haber kaydedilmedi');
+    expect(find.text('Kaydedildi'), findsNothing);
+
+    await tapCentered(tester, find.byType(CommentTrigger).first);
+    await tester.enterText(find.byType(TextField).last, 'Paragraf notum');
+    await tapText(tester, 'Notu Kaydet');
+    expect(find.text('Haber, çalışma notuyla birlikte kaydedilenlere eklendi.'), findsOneWidget);
+    expect(find.text('Kaydedildi'), findsOneWidget);
+    expect(find.text('Paragraf notum'), findsOneWidget);
   });
 
   testWidgets('kaydet → not → kaydedilenlerde not ve paragraf notu; arama ve silme', (tester) async {
     await start(tester);
     await openFirstCard(tester);
     await tapText(tester, 'Kaydet');
+    expect(find.text('Haber kaydedilenlere eklendi.'), findsOneWidget);
     expect(find.text('Kaydedildi — Çalışma Notu Ekle'), findsOneWidget);
     expect(find.text('Atla'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'Tez için örnek');
@@ -200,13 +347,54 @@ void main() {
     expect(find.text('Arama veya filtreye uygun kaydedilmiş içerik bulunamadı.'), findsOneWidget);
   });
 
-  testWidgets('keşfet: arama alanları süzer; alan sayfası ve sekmeleri', (tester) async {
+  testWidgets('paylaş: başlık ve haber bağlantısı kopyalanır; uygulama yoksa bilgi verilir', (tester) async {
+    await start(tester);
+    await openFirstCard(tester);
+    final item = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+    await tester.tap(find.bySemanticsLabel('Paylaş'));
+    await settle(tester);
+    expect(find.text('Haberi Paylaş'), findsOneWidget);
+    for (final name in ['WhatsApp', 'Instagram', 'SMS', 'Telegram']) {
+      expect(find.text(name), findsOneWidget);
+    }
+    await tapText(tester, 'WhatsApp');
+    // Platform kanalının yanıtı gerçek zamanda gelir (testte WhatsApp yok).
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await settle(tester, frames: 3);
+    expect(find.textContaining('WhatsApp açılamadı.'), findsOneWidget);
+    await tapText(tester, 'Bağlantıyı Kopyala');
+    expect(clipboard, '${item.title}\nhttps://esmanuryildizhan.github.io/techpulse/h/${item.id}');
+    expect(find.text('Başlık ve haber bağlantısı panoya kopyalandı.'), findsOneWidget);
+  });
+
+  testWidgets('paylaşılan bağlantı uygulamada haberi açar (açılış ekranından sonra)', (tester) async {
+    await start(tester);
+    final target = items[3];
+    PlatformBridge.link.value = 'https://esmanuryildizhan.github.io/techpulse/h/${target.id}';
+    await tester.pump();
+    expect(find.byType(SplashScreen), findsOneWidget);
+    await settle(tester, frames: 20);
+    expect(find.byType(SplashScreen), findsNothing);
+    expect(tester.widget<DetailScreen>(find.byType(DetailScreen)).item.id, target.id);
+  });
+
+  testWidgets('telefon bildirimine dokununca haber açılır', (tester) async {
+    await start(tester);
+    final target = items[5];
+    PhoneNotifications.opened.value = target.id;
+    await settle(tester, frames: 20);
+    expect(tester.widget<DetailScreen>(find.byType(DetailScreen)).item.id, target.id);
+  });
+
+  testWidgets('keşfet: arama, Gizle ⌄; alan sayfası Tümü ile başlar, kartlar görselli, açıklama özet cümlesi', (
+    tester,
+  ) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
     expect(find.text('Bu Hafta Ne Değişti?'), findsOneWidget);
     expect(find.text('ALANLAR'), findsOneWidget);
-    await tapText(tester, 'Göster ›');
-    expect(find.text('Gizle ‹'), findsOneWidget);
+    await tapText(tester, 'Göster');
+    expect(find.text('Gizle'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'bulut');
     await settle(tester);
@@ -215,45 +403,135 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '');
     await settle(tester);
 
-    await tapText(tester, 'Oyun Geliştirme');
-    expect(find.text('Motorlar'), findsOneWidget);
-    expect(find.textContaining('Unity, Unreal ve Godot sürümleri'), findsOneWidget);
-    await tapText(tester, 'Mobil Oyun');
-    expect(find.textContaining('Hibrit gelir modelleri'), findsOneWidget);
+    await tapText(tester, 'Veri Bilimi');
+    final tabs = ['Tümü', 'ML', 'Veri Setleri', 'Kütüphaneler', 'ETL'];
+    final xs = [for (final tab in tabs) tester.getTopLeft(find.text(tab).first).dx];
+    expect(xs, orderedEquals([...xs]..sort()), reason: 'Sekmeler: Tümü, sonra alt başlıklar');
+    expect(find.textContaining('Veri Bilimi alanındaki bütün haberler'), findsOneWidget);
+    expect(find.byType(NewsImage), findsWidgets);
+
+    await tapText(tester, 'Veri Setleri');
+    expect(find.text('Öne Çıkan Veri Setleri'), findsOneWidget);
+    expect(find.textContaining('Hugging Face’te öne çıkan yeni veri setleri'), findsOneWidget);
+    await tapText(tester, 'Kütüphaneler');
+    expect(find.text('Son Sürümler'), findsOneWidget);
+    expect(find.text('pandas'), findsOneWidget);
     await tapText(tester, 'Keşfet');
     expect(find.text('ALANLAR'), findsOneWidget);
+  });
+
+  testWidgets('yapay zekâ: Modeller ve Araştırma sekmelerinde modeller ve makaleler', (tester) async {
+    await start(tester);
+    await tapText(tester, 'Keşfet', last: true);
+    await tapText(tester, 'Yapay Zekâ');
+    await tapText(tester, 'Modeller');
+    expect(find.text('Öne Çıkan Modeller'), findsOneWidget);
+    final models = jsonDecode(fixture('models.json'))['items'] as List<dynamic>;
+    expect(find.text((models.first as Map<String, dynamic>)['name'] as String), findsOneWidget);
+    expect(find.text('Son Sürümler'), findsOneWidget);
+    await tapText(tester, 'Araştırma');
+    expect(find.text('Günün Makaleleri'), findsOneWidget);
+    expect(find.textContaining('oy ·'), findsWidgets);
+  });
+
+  testWidgets('siber güvenlik: kritik CVE, CISA KEV ve bütün yılların OWASP Top 10 listesi', (tester) async {
+    await start(tester);
+    await tapText(tester, 'Keşfet', last: true);
+    await tapText(tester, 'Siber Güvenlik');
+    await tapText(tester, 'CVE & Exploit');
+    expect(find.text('Yeni Kritik Açıklar'), findsOneWidget);
+    final cves = jsonDecode(fixture('cves.json'))['items'] as List<dynamic>;
+    expect(find.text((cves.first as Map<String, dynamic>)['id'] as String), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Aktif Olarak Sömürülen Açıklar'),
+      400,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Aktif Olarak Sömürülen Açıklar'), findsOneWidget);
+
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 20000));
+    await settle(tester);
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+    await settle(tester);
+    await tapText(tester, 'OWASP Top 10');
+    expect(find.text('OWASP Top 10 · 2025'), findsOneWidget);
+    expect(find.text('Yazılım Tedarik Zinciri Hataları'), findsOneWidget);
+    for (final year in ['2021', '2017', '2013', '2010', '2007', '2004', '2003']) {
+      expect(find.text(year), findsOneWidget);
+    }
+    await tapText(tester, '2021');
+    expect(find.text('Sunucu Taraflı İstek Sahteciliği (SSRF)'), findsOneWidget);
+  });
+
+  testWidgets('bulut: Kesinti & İzleme sekmesinde son kesintiler', (tester) async {
+    await start(tester);
+    await tapText(tester, 'Keşfet', last: true);
+    await tapText(tester, 'Bulut & DevOps');
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+    await settle(tester);
+    await tapText(tester, 'Kesinti & İzleme');
+    expect(find.text('Son Kesintiler'), findsOneWidget);
+    expect(find.text('Çözüldü'), findsWidgets);
   });
 
   testWidgets('gündemdeki konuya dokununca alan sayfası o sekmeyle açılır', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
     await tapCentered(tester, find.textContaining('#1').first);
-    expect(find.textContaining(':'), findsWidgets);
-    expect(find.byType(Press), findsWidgets);
+    expect(find.text('Tümü'), findsWidgets);
+    expect(find.byType(NewsCard), findsWidgets);
   });
 
-  testWidgets('bildirimler: okunmamışlar, dokununca haber açılır, okunanlar silinir', (tester) async {
+  testWidgets('bildirimler: sıralama, dokununca okundu, ok ile haber açılır, hepsi okundu, okunanlar silinir', (
+    tester,
+  ) async {
     await start(tester, prefs: {PrefKeys.interests: <String>[]});
     await tester.tap(find.byType(IconBoxButton).at(1));
     await settle(tester);
     expect(find.text('Bildirimler'), findsOneWidget);
-    expect(find.text('En fazla 50 kayıt tutulur • Dokunarak okundu yapın'), findsOneWidget);
+    expect(find.text('Yeniden eskiye'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
-    final stored = jsonDecode(prefs.getString(PrefKeys.notifications)!) as List<dynamic>;
-    expect(stored, isNotEmpty);
-    final title = (stored.first as Map<String, dynamic>)['title'] as String;
-    await tester.tap(find.text(title).last);
+    final stored = (jsonDecode(prefs.getString(PrefKeys.notifications)!) as List<dynamic>).cast<Map<String, dynamic>>();
+    expect(stored.length, greaterThan(1));
+    stored.sort((a, b) => (b['publishedAt'] as String).compareTo(a['publishedAt'] as String));
+    final newest = stored.first['title'] as String;
+    final oldest = stored.last['title'] as String;
+    expect(tester.getTopLeft(find.text(newest)).dy, lessThan(tester.getTopLeft(find.text(oldest)).dy));
+    await tapText(tester, 'Eskiden yeniye');
+    expect(tester.getTopLeft(find.text(oldest)).dy, lessThan(tester.getTopLeft(find.text(newest)).dy));
+    expect(prefs.getString(PrefKeys.notificationOrder), 'oldest');
+    await tapText(tester, 'Yeniden eskiye');
+
+    // Satıra dokunmak yalnızca okundu yapar.
+    await tester.tap(find.text(newest));
     await settle(tester);
-    expect(find.text('Geri'), findsOneWidget);
+    expect(find.text('Bildirimler'), findsOneWidget);
+    expect(find.byType(DetailScreen), findsNothing);
+    final afterTap = (jsonDecode(prefs.getString(PrefKeys.notifications)!) as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    expect(afterTap.firstWhere((n) => n['title'] == newest)['unread'], isFalse);
+
+    // Ok haberi açar.
+    await tester.tap(find.bySemanticsLabel('Haberi aç').first);
+    await settle(tester);
+    expect(find.byType(DetailScreen), findsOneWidget);
     await tapText(tester, 'Geri');
+
     await tester.tap(find.byType(IconBoxButton).at(1));
     await settle(tester);
+    await tapText(tester, 'Hepsi okundu');
+    final all = (jsonDecode(prefs.getString(PrefKeys.notifications)!) as List<dynamic>).cast<Map<String, dynamic>>();
+    expect(all.every((n) => n['unread'] == false), isTrue);
     await tapText(tester, 'Okunanları sil');
-    expect(find.text(title), findsNothing);
+    expect(find.text(newest), findsNothing);
+    expect(find.text('Seçili alanlarınızda yeni bildirim bulunmuyor.'), findsOneWidget);
   });
 
-  testWidgets('ayarlar: isim, alanlar, tema, yazı boyutu ve tüm verileri sil', (tester) async {
+  testWidgets('ayarlar: isim, alanlar, tema, yazı boyutu, okuma geçmişi ve tüm verileri sil', (tester) async {
     await start(tester);
+    await openFirstCard(tester);
+    final read = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+    await tapText(tester, 'Geri');
     await tapText(tester, 'Ayarlar', last: true);
     await tester.enterText(find.byType(TextField).first, '  Esma   Nur ');
     await settle(tester);
@@ -275,10 +553,19 @@ void main() {
     await tapText(tester, 'Kapat', last: true);
     expect(find.text('Büyük ›'), findsOneWidget);
 
+    // Okuma geçmişi
+    expect(find.text('1 haber ›'), findsOneWidget);
+    await tapText(tester, 'Okuma geçmişi');
+    expect(find.text('Okuma Geçmişi'), findsOneWidget);
+    await tapText(tester, read.title);
+    expect(tester.widget<DetailScreen>(find.byType(DetailScreen)).item.id, read.id);
+    await tapText(tester, 'Geri');
+
     await tapText(tester, 'Tüm verileri sil');
     await tapText(tester, 'Evet, Tüm Verileri Sil');
-    expect(find.text('Tüm kayıtlar, notlar ve tercihler sıfırlandı.'), findsOneWidget);
+    expect(find.text('Tüm kayıtlar, notlar, okuma geçmişi ve tercihler sıfırlandı.'), findsOneWidget);
     expect(find.text('Normal ›'), findsOneWidget);
+    expect(find.text('0 haber ›'), findsOneWidget);
     expect(find.text('Yapay Zekâ, Siber Güvenlik, Web & Yazılım'), findsOneWidget);
 
     await tapText(tester, 'Akış', last: true);
@@ -320,13 +607,23 @@ void main() {
     expect(find.text('Önbellek temizlendi.'), findsOneWidget);
   });
 
-  testWidgets('hakkında: sürüm ve tanıtımı tekrar görme', (tester) async {
-    await start(tester);
+  testWidgets('hakkında: sürüm ve tanıtımı tekrar görme (tercihler mevcut değerlerle gelir)', (tester) async {
+    await start(
+      tester,
+      prefs: {
+        PrefKeys.interests: <String>['ai', 'mobile'],
+      },
+    );
     await tapText(tester, 'Ayarlar', last: true);
-    expect(find.text('TechPulse v4.0.0 ›'), findsOneWidget);
+    expect(find.text('TechPulse v5.0.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
-    expect(find.text('Sürüm 4.0.0'), findsOneWidget);
+    expect(find.text('Sürüm 5.0.0'), findsOneWidget);
     await tapText(tester, 'Başlangıç Tanıtımını Tekrar Gör');
-    expect(find.text('Teknoloji Dünyasının Nabzı Burada'), findsOneWidget);
+    expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
+    await tapText(tester, 'Anladım');
+    await tapText(tester, 'Kaydet ve Başla');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList(PrefKeys.interests), ['ai', 'mobile']);
+    expect(find.byType(PreferencesScreen), findsNothing);
   });
 }

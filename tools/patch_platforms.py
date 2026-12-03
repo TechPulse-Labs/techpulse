@@ -6,7 +6,10 @@ Yaptıkları (hepsi tekrar çalıştırılabilir; ikinci çalıştırmada bir ş
     https bağlantılarını açma sorgusu
   * build.gradle(.kts): sabit hata ayıklama anahtarıyla imzalama (güncellemeler üst üste kurulabilsin) ve
     bildirim eklentisinin istediği "core library desugaring"
-  * res/drawable-*: bildirim simgesi (android-config/res klasöründen)
+  * res/: bildirim simgesi ve açılış ekranı (android-config/res klasöründen, PNG ve XML)
+  * MainActivity.kt: paylaşım ve bağlantı köprüsü (android-config/kotlin/MainActivity.kt)
+  * AndroidManifest.xml: paylaşılan haber bağlantıları (techpulse://h/… ve https://…/techpulse/h/…), Flutter'ın
+    kendi bağlantı yönlendirmesinin kapatılması, paylaşım uygulamaları için sorgular
   * iOS Info.plist: görünen ad "TechPulse"
 
 Kullanım:  python3 tools/patch_platforms.py app
@@ -40,6 +43,39 @@ dependencies {
     implementation 'androidx.window:window-java:1.0.0'
 }
 '''
+LINK_MARKER = "<!-- TechPulse: paylaşılan haber bağlantıları -->"
+LINK_FILTERS = f"""{LINK_MARKER}
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="techpulse" android:host="h"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="esmanuryildizhan.github.io" android:pathPrefix="/techpulse/h/"/>
+            </intent-filter>
+"""
+SHARE_MARKER = "<!-- TechPulse: paylaşım uygulamaları -->"
+SHARE_QUERIES = f"""{SHARE_MARKER}
+        <intent>
+            <action android:name="android.intent.action.SEND"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="smsto"/>
+        </intent>
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.whatsapp.w4b"/>
+        <package android:name="com.instagram.android"/>
+        <package android:name="org.telegram.messenger"/>
+        <package android:name="org.telegram.messenger.web"/>
+"""
+
 HTTPS_QUERY = (
     '<intent>\n'
     '            <action android:name="android.intent.action.VIEW"/>\n'
@@ -82,12 +118,21 @@ def patch_manifest(path: Path) -> list[str]:
     if new_text != text:
         text = new_text
         changes.append("uygulama adı")
-    if 'android:scheme="https"' not in text:
+    if HTTPS_QUERY.split("\n")[2].strip() not in text.split("<queries>")[-1]:
         if "<queries>" in text:
             text = text.replace("<queries>", "<queries>\n        " + HTTPS_QUERY, 1)
         else:
             text = text.replace("</manifest>", "    <queries>\n        " + HTTPS_QUERY + "\n    </queries>\n</manifest>", 1)
         changes.append("https sorgusu")
+    if LINK_MARKER not in text:
+        text, count = re.subn(r"(\n(\s*)<intent-filter>\s*\n\s*<action android:name=\"android.intent.action.MAIN\"/>)",
+                              lambda m: "\n            " + LINK_FILTERS.rstrip() + m.group(1), text, count=1)
+        if count != 1:
+            raise SystemExit("AndroidManifest.xml içinde MAIN intent-filter bulunamadı")
+        changes.append("paylaşım bağlantıları")
+    if SHARE_MARKER not in text:
+        text = text.replace("<queries>", "<queries>\n        " + SHARE_QUERIES.rstrip(), 1)
+        changes.append("paylaşım sorguları")
     path.write_text(text, encoding="utf-8")
     return changes
 
@@ -127,13 +172,22 @@ def copy_resources(app_dir: Path) -> list[str]:
     source = app_dir / "android-config" / "res"
     target = app_dir / "android" / "app" / "src" / "main" / "res"
     copied = 0
-    for file in source.rglob("*.png"):
+    for file in sorted(source.rglob("*")):
+        if not file.is_file() or file.suffix not in (".png", ".xml"):
+            continue
         dest = target / file.relative_to(source)
         dest.parent.mkdir(parents=True, exist_ok=True)
         if not dest.exists() or dest.read_bytes() != file.read_bytes():
             dest.write_bytes(file.read_bytes())
             copied += 1
-    return ["bildirim simgesi"] if copied else []
+    changes = ["bildirim simgesi ve açılış ekranı"] if copied else []
+    activity_src = app_dir / "android-config" / "kotlin" / "MainActivity.kt"
+    activity = app_dir / "android" / "app" / "src" / "main" / "kotlin" / "com" / "techpulse" / "techpulse" / "MainActivity.kt"
+    if activity_src.exists() and (not activity.exists() or activity.read_bytes() != activity_src.read_bytes()):
+        activity.parent.mkdir(parents=True, exist_ok=True)
+        activity.write_bytes(activity_src.read_bytes())
+        changes.append("MainActivity")
+    return changes
 
 
 def patch_ios(app_dir: Path) -> list[str]:

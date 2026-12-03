@@ -30,7 +30,7 @@ enum UserList {
   /// Daha sonra okumak için kaydedilenler.
   bookmarks,
 
-  /// Okunan haberler; son 90 günün en fazla 200 kaydı tutulur.
+  /// Okuma geçmişi: son okunan 20 haber (en fazla 90 günlük).
   history,
 }
 
@@ -52,7 +52,7 @@ abstract interface class LocalStore {
 }
 
 /// Okuma geçmişinde tutulan en fazla kayıt.
-const int historyLimit = 200;
+const int historyLimit = 20;
 
 /// Okuma geçmişinin saklanma süresi; daha eski kayıtlar silinir.
 const Duration historyRetention = Duration(days: 90);

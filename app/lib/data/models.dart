@@ -221,7 +221,6 @@ class NewsItem {
   bool get readable => !hidden && area != null && content != null;
 
   /// Kartlardaki okuma süresi: Temel anlatıma göre.
-  int get minutes => content?.simple.minutes ?? 1;
 
   Map<String, dynamic> toJson() => raw;
 
