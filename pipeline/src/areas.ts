@@ -58,12 +58,13 @@ export const AREA_INFO: readonly AreaInfo[] = [
   {
     id: 'security',
     label: 'Siber Güvenlik',
-    scope: 'Güvenlik açıkları ve yamalar, siber saldırılar ve veri ihlalleri, tedarik zinciri saldırıları, savunma teknolojileri.',
+    scope:
+      'YALNIZCA siber güvenlik: yazılım ve donanımdaki güvenlik açıkları (CVE) ve yamaları, siber saldırılar ve zararlı yazılımlar, veri ihlalleri ve sızıntıları, kimlik doğrulama ve şifreleme, yazılım tedarik zinciri saldırıları, tespit ve savunma teknolojileri. Askerî ya da ulusal güvenlik, silah ve uzay savunması, fiziksel güvenlik, iş güvenliği, ürün geri çağırma, kumar ve tüketici hukuku, siber boyutu olmayan dava, düzenleme ve siyaset haberleri bu alana GİRMEZ.',
     keywords: [
       'security', 'vulnerability', 'vulnerabilities', 'exploit', 'exploited', 'zero-day', '0-day', 'CVE', 'malware',
-      'ransomware', 'phishing', 'breach', 'data breach', 'hacker', 'hackers', 'hacked', 'attack', 'attackers',
-      'botnet', 'backdoor', 'spyware', 'trojan', 'patch', 'RCE', 'remote code execution', 'privilege escalation',
-      'cyber', 'cyberattack', 'cybersecurity', 'infostealer', 'DDoS', 'APT', 'threat actor', 'threat actors', 'leak', 'leaked',
+      'ransomware', 'phishing', 'breach', 'data breach', 'hacker', 'hackers', 'hacked', 'attackers',
+      'botnet', 'backdoor', 'spyware', 'trojan', 'security patch', 'RCE', 'remote code execution', 'privilege escalation',
+      'cyber', 'cyberattack', 'cybersecurity', 'infostealer', 'DDoS', 'APT', 'threat actor', 'threat actors', 'data leak',
       'credentials', 'cryptography', 'post-quantum', 'encryption',
     ],
     subtopics: [
@@ -392,4 +393,66 @@ export function classifySubtopic(area: Area, title: string, excerpt: string): st
     }
   }
   return best;
+}
+
+/**
+ * Siber güvenliğe özgü ifadeler. "security", "attack", "leak" gibi genel kelimeler bilerek yok: "ulusal güvenlik",
+ * "kalp krizi (heart attack)" ya da "tasarım sızıntısı" gibi siber olmayan haberleri ayırmak için güçlü terimler aranır.
+ */
+const CYBER_PATTERNS: RegExp[] = [
+  /\bvulnerabilit/i, /\bCVE-\d{4}-\d+/i, /\bCVEs?\b/, /\bexploit(?:s|ed|ing|ation)?\b/i, /\bzero[- ]day\b/i, /\b0-day\b/i,
+  /\bmalware\b/i, /\bransomware\b/i, /\bphish/i, /\bsmishing\b/i, /\bspyware\b/i, /\bstalkerware\b/i, /\binfostealer/i,
+  /\bstealer\b/i, /\btrojan/i, /\bbotnet/i, /\bbackdoor/i, /\brootkit/i, /\bkeylogger/i, /\bwiper\b/i, /\bbreach(?:es|ed)?\b/i,
+  /\bhack(?:ed|er|ers|ing)\b/i, /\bcyber/i, /\bDDoS\b/i, /\bAPT ?\d+\b/, /\bthreat actors?\b/i, /\bthreat intelligence\b/i,
+  /\bextortion\b/i, /\bcredential/i, /\bpasswords?\b/i, /\bpasskeys?\b/i, /\b(?:MFA|2FA)\b/, /\btwo-factor\b/i,
+  /\bauthentication\b/i, /\bauth bypass\b/i, /\bprivilege escalation\b/i, /\bremote code execution\b/i, /\bRCE\b/,
+  /\bSQL injection\b/i, /\bcommand injection\b/i, /\bXSS\b/, /\bcross-site\b/i, /\b(?:CSRF|SSRF)\b/, /\bdeserialization\b/i,
+  /\bbuffer overflow\b/i, /\bmemory corruption\b/i, /\buse-after-free\b/i, /\bsandbox escape\b/i,
+  /\bsupply[- ]chain (?:attack|compromise|security)\b/i, /\bmalicious (?:package|code|extension|app|npm|PyPI)/i, /\btyposquat/i,
+  /\bcompromised?\b/i, /\bintrusion\b/i, /\bincident response\b/i, /\b(?:EDR|XDR|SIEM)\b/, /\bfirewall/i, /\bzero trust\b/i,
+  /\bpen(?:etration )?test/i, /\bred team/i, /\bbug bounty\b/i, /\bCISA\b/, /\bKEV\b/, /\bOWASP\b/,
+  /\bsecurity (?:flaw|update|patch|advisory|advisories|bug|hole|fix|researchers?|team|firm|vendor|tool|feature)s?\b/i,
+  /\bpatch tuesday\b/i, /\bencrypt/i, /\bcryptograph/i, /\bpost-quantum\b/i, /\bTLS\b/, /\bspoof/i, /\bscam/i,
+  /\bdark ?web\b/i, /\bdarknet\b/i, /\bespionage\b/i, /\bdata (?:leak|exposure|theft)\b/i, /\bleaked (?:data|database|records)\b/i,
+  /\bexposed (?:data|database|records|credentials)\b/i, /\baccount takeover\b/i, /\bhijack/i, /\bclickjack/i, /\bjailbreak/i,
+  /\battackers?\b/i, /\battack (?:chain|surface|vector|campaign|technique)s?\b/i, /\bClickFix\b/i, /\blaptop farms?\b/i,
+  /\bprompt injection\b/i, /\bsecurity (?:of|for) (?:AI|LLM|agents?)\b/i, /\bTyphoon\b/, /\bLazarus\b/,
+  /güvenlik açı/i, /\bzafiyet/i, /\bistismar/i, /sömürül/i, /\bsiber\b/i, /\bsiber /i, /\bfidye/i, /kimlik avı/i, /\boltalama/i,
+  /zararlı yazılım/i, /kötü amaçlı/i, /casus yazılım/i, /arka kapı/i, /veri ihlal/i, /veri sızıntı/i, /\bsızdırıl/i, /\bhacklen/i,
+  /bilgisayar korsan/i, /kimlik doğrulama/i, /\bparola/i, /\bşifrele/i, /\bkriptograf/i, /güvenlik yaması/i, /tehdit aktör/i,
+  /siber suç/i, /\bsaldırgan/i, /\bDDoS\b/,
+];
+
+/** Metinlerden biri siber güvenliğe özgü bir ifade içeriyorsa true. */
+export function isCyberSecurity(...texts: Array<string | null | undefined>): boolean {
+  const text = texts.filter(Boolean).join('\n');
+  return text.length > 0 && CYBER_PATTERNS.some((pattern) => pattern.test(text));
+}
+
+/** classifyArea gibi, ama verilen alan hesaba katılmaz; hiçbir alan 3 puana ulaşmazsa null. */
+export function classifyAreaExcept(title: string, excerpt: string, excluded: Area): Area | null {
+  let best: Area | null = null;
+  let bestScore = 0;
+  for (const [area, patterns] of AREA_RULES) {
+    if (area === excluded) continue;
+    const s = score(patterns, title, excerpt);
+    if (s > bestScore) {
+      best = area;
+      bestScore = s;
+    }
+  }
+  return bestScore >= 3 ? best : null;
+}
+
+/**
+ * Siber Güvenlik alanına yalnızca siber güvenlik haberleri girer. Alan "security" ama metinde siber güvenliğe özgü
+ * hiçbir ifade yoksa haber anahtar kelimelerle başka bir alana taşınır; uygun alan yoksa null döner (gösterilmez).
+ */
+export function enforceCyberArea(
+  area: Area | null,
+  item: { titleOriginal: string; excerptOriginal: string; titleTr?: string | null; summaryTr?: string | null },
+): Area | null {
+  if (area !== 'security') return area;
+  if (isCyberSecurity(item.titleOriginal, item.excerptOriginal, item.titleTr, item.summaryTr)) return area;
+  return classifyAreaExcept(item.titleOriginal, item.excerptOriginal, 'security');
 }

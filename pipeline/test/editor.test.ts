@@ -295,7 +295,7 @@ describe('yapay zekâ editörü', () => {
   it('haberleri Temel ve Teknik anlatımla, kavram kartlarıyla yazar', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const { client, requests } = fakeEditor();
-    const { meta } = await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), llm: client });
+    const { meta } = await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: client });
 
     const news = await readEnvelope<NewsItem>(out, 'news');
     assert.equal(news.items.length, 6);
@@ -360,7 +360,7 @@ describe('yapay zekâ editörü', () => {
     // İkinci çalışmada yazılmış haberler tekrar yazılmaz; haftalık özet yapay zekâyla yazılır.
     const second = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const again = fakeEditor();
-    await runPipeline({ outDir: second, previousDir: out, now: new Date(NOW.getTime() + 3_600_000), fetchers: fetchers(), llm: again.client });
+    await runPipeline({ outDir: second, previousDir: out, now: new Date(NOW.getTime() + 3_600_000), fetchers: fetchers(), extrasMaxRequests: 0, llm: again.client });
     assert.deepEqual(again.requests.map((r) => r.schema), [WEEKLY_SCHEMA]);
     assert.match(again.requests[0].user, /## ai \(Yapay Zekâ\) — 6 haber/);
     const weekly: Weekly = JSON.parse(await readFile(join(second, 'v1', 'weekly.json'), 'utf8'));
@@ -371,7 +371,7 @@ describe('yapay zekâ editörü', () => {
 
     // Üçüncü çalışmada (özet yeni) hiç istek yapılmaz.
     const third = fakeEditor();
-    await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: second, now: new Date(NOW.getTime() + 7_200_000), fetchers: fetchers(), llm: third.client });
+    await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: second, now: new Date(NOW.getTime() + 7_200_000), fetchers: fetchers(), extrasMaxRequests: 0, llm: third.client });
     assert.equal(third.requests.length, 0);
   });
 
@@ -392,7 +392,7 @@ describe('yapay zekâ editörü', () => {
       },
     };
     const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
-    await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), llm: wrapped, aiConcurrency: 1 });
+    await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: wrapped, aiConcurrency: 1 });
     const retry = requests.find((r) => r.user.includes('Türkçe harfler (ç, ğ, ı, İ, ö, ş, ü) olmadan yazdın'));
     assert.ok(retry, 'Türkçe harf uyarısıyla yeniden istenmeli');
     const news = await readEnvelope<NewsItem>(out, 'news');
@@ -403,7 +403,7 @@ describe('yapay zekâ editörü', () => {
   it('teknolojiyle ilgisiz haberi gizler ve bir daha yazmaz', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const { client } = fakeEditor({ irrelevant: (user) => user.includes('Show HN') });
-    await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), llm: client });
+    await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: client });
     const news = await readEnvelope<NewsItem>(out, 'news');
     const hidden = news.items.filter((n) => n.hidden);
     assert.equal(hidden.length, 1);
@@ -411,14 +411,14 @@ describe('yapay zekâ editörü', () => {
     assert.equal(hidden[0].content, null);
 
     const again = fakeEditor();
-    await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: out, now: NOW, fetchers: fetchers(), llm: again.client });
+    await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: again.client });
     assert.ok(again.requests.every((r) => !r.user.includes('Show HN')));
   });
 
   it('bütçe ve ölümcül hatada durur, kalanları bekleyen bırakır', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const budget = fakeEditor();
-    const { meta } = await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), llm: budget.client, aiMaxItems: 3, aiConcurrency: 1 });
+    const { meta } = await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: budget.client, aiMaxItems: 3, aiConcurrency: 1 });
     assert.equal(budget.requests.filter((r) => r.schema === NEWS_SCHEMA && !r.user.includes('Önceki denemende')).length, 3);
     assert.equal(meta.editor.written, 3);
     assert.ok(meta.editor.pending > 0);
@@ -432,6 +432,7 @@ describe('yapay zekâ editörü', () => {
       outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')),
       now: NOW,
       fetchers: fetchers(),
+      extrasMaxRequests: 0,
       llm: fatal.client,
       aiConcurrency: 1,
     });

@@ -353,7 +353,9 @@ export interface Meta {
     outputTokens: number;
     note: string | null;
   };
-  counts: Record<'news' | 'models' | 'papers' | 'repos' | 'security', number>;
+  counts: Record<'news' | 'models' | 'papers' | 'repos' | 'security', number> & Partial<Record<'releases' | 'cves' | 'datasets' | 'incidents' | 'archive', number>>;
+  /** Veri sekmelerinin kısa Türkçe metinleri (toplu istekler). */
+  extras?: { requests: number; written: number; pending: number; note: string | null };
   sources: SourceStatus[];
 }
 

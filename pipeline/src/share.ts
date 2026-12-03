@@ -1,0 +1,202 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { NewsItem } from './types.ts';
+import { SCHEMA_VERSION } from './types.ts';
+import { areaLabel } from './areas.ts';
+import { fetchJson, log, mapLimit } from './util.ts';
+
+/**
+ * Paylaşılan haberler. Uygulamadaki "Paylaş" bağlantısı `<site>/h/<kimlik>` sayfasını açar: sayfada haberin başlığı,
+ * görseli ve Türkçe özeti, "Uygulamada aç" ve "Uygulamayı indir" düğmeleri vardır (WhatsApp ve Telegram önizlemesi
+ * için Open Graph etiketleri de). Haberler akıştan düştükten sonra da açılabilsin diye okunabilir haberler 21 gün
+ * boyunca günlük arşiv dosyalarında (v1/archive/<gün>.json) tutulur; uygulama da eski bir bağlantıyı buradan açar.
+ */
+export const ARCHIVE_DAYS = 21;
+export const APP_PACKAGE = 'com.techpulse.techpulse';
+
+export interface ArchiveIndex {
+  schemaVersion: number;
+  generatedAt: string;
+  /** Haber kimliği → arşiv günü (YYYY-MM-DD). */
+  ids: Record<string, string>;
+}
+
+export interface ShareOptions {
+  /** Yayının kök adresi, ör. https://kullanici.github.io/techpulse */
+  siteUrl: string;
+  /** Android kurulum dosyasının adresi. */
+  apkUrl: string;
+}
+
+export function readable(item: NewsItem): boolean {
+  return !item.hidden && item.area !== null && item.content !== null;
+}
+
+function day(iso: string): string {
+  return iso.slice(0, 10);
+}
+
+/** Önceki yayının arşivi (kimlik → haber). */
+export async function loadArchive(options: { previousBaseUrl?: string; previousDir?: string }, now: Date): Promise<Map<string, NewsItem>> {
+  const items = new Map<string, NewsItem>();
+  const read = async <T>(path: string): Promise<T | null> => {
+    try {
+      if (options.previousDir) return JSON.parse(await readFile(join(options.previousDir, path), 'utf8')) as T;
+      if (options.previousBaseUrl) {
+        return await fetchJson<T>(`${options.previousBaseUrl.replace(/\/+$/, '')}/${path}?t=${Date.now()}`, { retries: 1, timeoutMs: 30_000 });
+      }
+    } catch {
+      // İlk çalışmada arşiv yoktur.
+    }
+    return null;
+  };
+  const index = await read<ArchiveIndex>('v1/archive/index.json');
+  if (!index || index.schemaVersion !== SCHEMA_VERSION || typeof index.ids !== 'object') return items;
+  const minDay = day(new Date(now.getTime() - ARCHIVE_DAYS * 86_400_000).toISOString());
+  const days = [...new Set(Object.values(index.ids))].filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= minDay);
+  await mapLimit(days, 4, async (d) => {
+    const shard = await read<{ schemaVersion: number; items: NewsItem[] }>(`v1/archive/${d}.json`);
+    for (const item of shard?.items ?? []) if (item && typeof item.id === 'string') items.set(item.id, item);
+  });
+  log.info(`Arşiv: ${items.size} haber (${days.length} gün).`);
+  return items;
+}
+
+/**
+ * Arşivi günceller: okunabilir haberler eklenir ya da yenilenir; akışta hâlâ duran ama artık okunamayan (gizlenen,
+ * alanı kalkan) haberler çıkarılır; 21 günden eski haberler düşer.
+ */
+export function updateArchive(previous: Map<string, NewsItem>, current: NewsItem[], now: Date): NewsItem[] {
+  const merged = new Map(previous);
+  for (const item of current) {
+    if (readable(item)) merged.set(item.id, item);
+    else merged.delete(item.id);
+  }
+  const minTime = now.getTime() - ARCHIVE_DAYS * 86_400_000;
+  return [...merged.values()]
+    .filter((n) => readable(n) && Date.parse(n.publishedAt) >= minTime)
+    .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+}
+
+export async function writeArchive(outDir: string, items: NewsItem[], generatedAt: string, options: ShareOptions): Promise<void> {
+  const dir = join(outDir, 'v1', 'archive');
+  await mkdir(dir, { recursive: true });
+  const byDay = new Map<string, NewsItem[]>();
+  for (const item of items) {
+    const d = day(item.publishedAt);
+    byDay.set(d, [...(byDay.get(d) ?? []), item]);
+  }
+  const index: ArchiveIndex = { schemaVersion: SCHEMA_VERSION, generatedAt, ids: {} };
+  for (const [d, list] of byDay) {
+    await writeFile(join(dir, `${d}.json`), JSON.stringify({ schemaVersion: SCHEMA_VERSION, generatedAt, items: list }));
+    for (const item of list) index.ids[item.id] = d;
+  }
+  await writeFile(join(dir, 'index.json'), JSON.stringify(index));
+
+  const pages = join(outDir, 'h');
+  await mkdir(pages, { recursive: true });
+  for (const item of items) await writeFile(join(pages, `${item.id}.html`), sharePage(item, options));
+}
+
+const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ESC[c]!);
+}
+
+/** `[[anahtar|metin]]` işaretlerini düz metne çevirir. */
+export function stripMarks(text: string): string {
+  return text.replace(/\[\[[^\[\]|\n]{1,80}\|([^\[\]|\n]{1,120})\]\]/g, '$1');
+}
+
+const AREA_COLORS: Record<string, string> = {
+  ai: '#23479E',
+  security: '#9C2A6E',
+  software: '#E0631E',
+  mobile: '#DB4D88',
+  embedded: '#8E5B3E',
+  cloud: '#2488C2',
+  data: '#248C56',
+  gamedev: '#7942BA',
+};
+
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+function trDate(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+export function shareUrl(siteUrl: string, id: string): string {
+  return `${siteUrl.replace(/\/+$/, '')}/h/${id}`;
+}
+
+const MARK = `<svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><defs><radialGradient id="h" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F2E1D7" stop-opacity=".95"/><stop offset="45%" stop-color="#8C766B" stop-opacity=".65"/><stop offset="75%" stop-color="#4A68B8" stop-opacity=".28"/><stop offset="100%" stop-color="#4A68B8" stop-opacity="0"/></radialGradient></defs><rect width="36" height="36" rx="9" fill="#0D1326"/><circle cx="26.5" cy="23.8" r="7.2" fill="url(#h)"/><circle cx="26.5" cy="23.8" r="2.2" fill="#F2E1D7"/><path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" stroke="#F8F3F0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.2 24.5L22 17H30.5" stroke="#F8F3F0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** Paylaşılan haberin sayfası: başlık, görsel, Türkçe özet ve uygulamaya yönlendiren düğmeler. */
+export function sharePage(item: NewsItem, options: ShareOptions): string {
+  const title = item.titleTr || item.titleOriginal;
+  const summary = item.summaryTr || '';
+  const overview = stripMarks(item.content?.simple.overview ?? summary);
+  const url = shareUrl(options.siteUrl, item.id);
+  const area = item.area ? areaLabel(item.area) : '';
+  const color = AREA_COLORS[item.area ?? ''] ?? '#121833';
+  const intent = `intent://h/${item.id}#Intent;scheme=techpulse;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(options.apkUrl)};end`;
+  const image = item.imageUrl && /^https:\/\//.test(item.imageUrl) ? item.imageUrl : null;
+  return `<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(title)} — TechPulse</title>
+<meta name="description" content="${escapeHtml(summary)}">
+<meta name="theme-color" content="#121833">
+<link rel="canonical" href="${escapeHtml(url)}">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TechPulse">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(summary)}">
+<meta property="og:url" content="${escapeHtml(url)}">
+${image ? `<meta property="og:image" content="${escapeHtml(image)}">\n<meta name="twitter:card" content="summary_large_image">` : '<meta name="twitter:card" content="summary">'}
+<style>
+*{box-sizing:border-box}body{margin:0;background:#FBF9F7;color:#121833;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 18px 40px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.02em}.brand span{color:#8C766B}
+.tag{font-size:12px;color:#4A4341;margin-top:-2px}
+.badge{display:inline-block;color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:4px 9px;border-radius:7px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:27px;line-height:1.25;margin:12px 0 6px}
+.meta{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#4A4341}
+.cover{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;margin:16px 0 4px;background:#171717}
+.box{background:#fff;border:1px solid #E7DDD6;border-radius:16px;padding:16px 18px;margin-top:16px}
+.box h2{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#121833}
+.box p{margin:0;text-align:justify;hyphens:auto;color:#2B2624;line-height:1.75}
+.cta{background:#121833;color:#F2E1D7;border:none}.cta p{color:#F2E1D7;text-align:left}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:700;border-radius:12px;padding:13px;margin-top:12px}
+.primary{background:#F2E1D7;color:#121833}.secondary{border:1px solid #F2E1D7;color:#F2E1D7}
+.hint{font-size:12px;opacity:.8;margin-top:10px}
+footer{margin-top:22px;font-size:12px;color:#4A4341}footer a{color:#121833}
+</style>
+</head>
+<body>
+<main>
+<header>${MARK}<div><div class="brand">Tech<span>Pulse</span></div><div class="tag">Teknoloji Dünyasının Nabzı Burada</div></div></header>
+${area ? `<span class="badge" style="background:${color}">${escapeHtml(area)}</span>` : ''}
+<h1>${escapeHtml(title)}</h1>
+<div class="meta">${escapeHtml(item.sourceName)} · ${trDate(item.publishedAt)}</div>
+${image ? `<img class="cover" src="${escapeHtml(image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
+<section class="box"><h2>Özet</h2><p>${escapeHtml(overview)}</p></section>
+<section class="box cta">
+<p><b>Devamı TechPulse uygulamasında.</b> Haberin Temel ve Teknik anlatımı, kavram kartları, olayın arka planı ve benzer haberler uygulamada.</p>
+<a class="btn primary" id="open" href="${escapeHtml(intent)}" hidden>Uygulamada aç</a>
+<a class="btn secondary" href="${escapeHtml(options.apkUrl)}">Uygulamayı indir (Android)</a>
+<p class="hint" id="hint" hidden>TechPulse yüklüyse “Uygulamada aç” haberi doğrudan uygulamada açar; yüklü değilse kurulum dosyası iner.</p>
+</section>
+<footer>Kaynak: <a href="${escapeHtml(item.url)}" rel="nofollow noopener">${escapeHtml(item.sourceName)}</a> · Haberin hakları kaynağına aittir; TechPulse Türkçe özet ve bağlantı sunar.</footer>
+</main>
+<script>if(/Android/i.test(navigator.userAgent)){document.getElementById('open').hidden=false;document.getElementById('hint').hidden=false;}</script>
+</body>
+</html>
+`;
+}
