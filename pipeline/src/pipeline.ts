@@ -201,6 +201,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     cves: async () => [],
     datasets: async () => [],
     incidents: async () => ({ items: [], failed: [] }),
+    games: async () => [],
   };
   const hubFetchers: HubFetchers = {
     ...(options.fetchers ? offlineHub : defaultHubFetchers(options.token, now)),
@@ -239,7 +240,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   let extras: ExtrasSummary | null = null;
   if (options.llm) {
     // Veri sekmelerinin kısa Türkçe metinleri editörden önce yazılır (az sayıda toplu istek).
-    extras = await writeExtras(state, hub, options.llm, { maxRequests: options.extrasMaxRequests ?? 10, now });
+    extras = await writeExtras(state, hub, options.llm, { maxRequests: options.extrasMaxRequests ?? 12, now });
     const feedContent = new Map(freshNews.filter((n) => n.content).map((n) => [n.id, n.content!]));
     editor = await runEditor(state, options.llm, {
       maxItems: options.aiMaxItems,
@@ -301,6 +302,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       cves: hub.cves.length,
       datasets: hub.datasets.length,
       incidents: hub.incidents.length,
+      games: hub.games.length,
     },
     extras: extras ?? undefined,
     sources: statuses.sort((a, b) => a.name.localeCompare(b.name, 'tr')),

@@ -1,7 +1,7 @@
 name: techpulse
 description: "TechPulse: Teknoloji Dünyasının Nabzı Burada."
 publish_to: "none"
-version: 5.0.0+5
+version: 5.1.0+6
 
 environment:
   sdk: ^3.9.0

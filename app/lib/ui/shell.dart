@@ -89,7 +89,14 @@ class BottomNav extends ConsumerWidget {
       final color = active ? t.c.accent : t.c.textMuted;
       return Expanded(
         child: Press(
-          onTap: () => ref.read(navProvider.notifier).selectTab(value),
+          onTap: () {
+            final nav = ref.read(navProvider);
+            // "Akış" zaten açıkken dokunmak, logoya dokunmak gibi akışı en üste kaydırır ve yeniler; başka bir
+            // sekmeden "Akış"a dönülürken de akış en üstten başlar.
+            final onHome = nav.tab == AppTab.home && nav.details.isEmpty;
+            ref.read(navProvider.notifier).selectTab(value);
+            if (value == AppTab.home) ref.read(homeTopProvider.notifier).request(refresh: onHome);
+          },
           semanticLabel: label,
           pressedOpacity: 0.85,
           child: Container(

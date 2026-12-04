@@ -14,7 +14,7 @@ import 'widgets/tp_icon.dart';
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key, this.onSaved});
 
-  /// Tercihler kaydedilince (ör. bildirim izni istemek için).
+  /// Tercihler kaydedilince (ör. bildirim listesini seçilen alanlara göre başlatmak için).
   final VoidCallback? onSaved;
 
   @override
@@ -152,14 +152,16 @@ class OnboardingScreen extends ConsumerWidget {
                                   TextSpan(
                                     style: small,
                                     children: [
-                                      const TextSpan(text: 'Güncel gelişmeler '),
+                                      const TextSpan(
+                                        text: 'Seçtiğiniz alanlardaki yeni haberler, uygulama kapalıyken de ',
+                                      ),
                                       TextSpan(
                                         text: 'telefonunuza bildirim olarak',
                                         style: small.copyWith(fontWeight: FontWeight.w700),
                                       ),
                                       const TextSpan(
                                         text:
-                                            ' gelir. Tercihlerinizi kaydedince izin istenir; bildirimleri telefonunuzun ayarlarından da açıp kapatabilirsiniz.',
+                                            ' gelir. Bunun için açılışta sorulan bildirim iznine “İzin ver” deyin; bildirimleri telefonunuzun ayarlarından da açıp kapatabilirsiniz.',
                                       ),
                                     ],
                                   ),
@@ -261,12 +263,14 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
   /// İlk açılışta seçim kullanıcıya bırakılır; tanıtım yeniden açıldıysa mevcut alanlar seçili gelir.
   late final Set<Area> _areas = _firstRun ? <Area>{} : {..._initial.interests};
   late final TextEditingController _name = TextEditingController(text: _initial.name);
+  final _nameFocus = FocusNode();
   late bool _original = _initial.showOriginalTitle;
   bool _tried = false;
 
   @override
   void dispose() {
     _name.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
@@ -372,6 +376,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                       ),
                       child: TextField(
                         controller: _name,
+                        focusNode: _nameFocus,
                         maxLength: 42,
                         textCapitalization: TextCapitalization.words,
                         style: t.text(t.rem(0.8125)),
@@ -383,6 +388,8 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                           contentPadding: EdgeInsets.all(t.rem(0.75)),
                           hintText: 'Örn. Esma',
                           hintStyle: t.text(t.rem(0.8125), color: t.c.textMuted),
+                          suffixIcon: ClearTextButton(controller: _name, focusNode: _nameFocus),
+                          suffixIconConstraints: const BoxConstraints(),
                         ),
                       ),
                     ),

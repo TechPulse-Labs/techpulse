@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/areas.dart';
 import '../../core/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/sheet.dart';
+import '../widgets/tp_glyphs.dart';
+import '../widgets/tp_icon.dart';
 import 'hub_panels.dart';
 
 /// OWASP Top 10: web uygulamalarındaki en kritik on güvenlik riskini sıralayan farkındalık belgesi. İlk sürümü
@@ -418,20 +421,19 @@ class _OwaspPanelState extends State<OwaspPanel> {
               : 'OWASP Top 10’un $_year sürümü. Riskler, o yılın verisine göre sıralanmıştır.',
         ),
         SizedBox(height: t.rem(0.625)),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var i = 0; i < kOwaspEditions.length; i++) ...[
-                if (i > 0) SizedBox(width: t.rem(0.375)),
-                ChoiceButton(
-                  label: '${kOwaspEditions[i].year}',
-                  selected: kOwaspEditions[i].year == _year,
-                  onTap: () => setState(() => _year = kOwaspEditions[i].year),
-                ),
-              ],
-            ],
-          ),
+        // Yıllar yan yana değil, açılır listeden seçilir: yeni sürümler eklendikçe de aranan yıl kolay bulunur.
+        _YearSelector(
+          year: _year,
+          latest: _year == kOwaspEditions.first.year,
+          onTap: () async {
+            final picked = await showTpSheet<int>(
+              context,
+              shadow: true,
+              maxHeightFactor: 0.7,
+              builder: (_) => _YearSheet(selected: _year),
+            );
+            if (picked != null && mounted) setState(() => _year = picked);
+          },
         ),
         for (final risk in edition.risks) ...[SizedBox(height: t.rem(0.625)), _RiskCard(risk: risk)],
         SizedBox(height: t.rem(0.75)),
@@ -496,6 +498,133 @@ class _RiskCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Sürüm: 2025 (en güncel) ⌄" seçicisi.
+class _YearSelector extends StatelessWidget {
+  const _YearSelector({required this.year, required this.latest, required this.onTap});
+
+  final int year;
+  final bool latest;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    return Press(
+      onTap: onTap,
+      semanticLabel: 'OWASP Top 10 sürümü: $year. Başka bir yıl seçmek için dokunun.',
+      builder: (context, pressed, _) => Container(
+        padding: EdgeInsets.symmetric(horizontal: t.rem(0.875), vertical: t.rem(0.625)),
+        decoration: BoxDecoration(
+          color: pressed ? t.c.bgSubtle : t.c.bgCard,
+          borderRadius: BorderRadius.circular(t.rem(0.75)),
+          border: Border.all(color: t.c.border),
+        ),
+        child: Row(
+          children: [
+            TpIcon(TpGlyphs.clock, size: 14, color: t.c.accent),
+            SizedBox(width: t.rem(0.5)),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Sürüm  ',
+                      style: t.text(t.rem(0.75), color: t.c.textMuted),
+                    ),
+                    TextSpan(
+                      text: '$year',
+                      style: t.mono(t.rem(0.8125), weight: FontWeight.w700),
+                    ),
+                    if (latest)
+                      TextSpan(
+                        text: '  en güncel',
+                        style: t.mono(10, color: t.c.accent, weight: FontWeight.w600),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            SizedBox(width: t.rem(0.5)),
+            Text(
+              'Yıl seç',
+              style: t.text(11, weight: FontWeight.w600, color: t.c.accent),
+            ),
+            SizedBox(width: t.rem(0.25)),
+            TpIcon(TpGlyphs.chevronDown, size: 12, color: t.c.accent, strokeWidth: 2.4),
+          ],
+        ),
+      ),
+      child: const SizedBox.shrink(),
+    );
+  }
+}
+
+/// Bütün OWASP Top 10 sürümlerinin listesi (en yeni üstte); seçilen yıl döner.
+class _YearSheet extends StatelessWidget {
+  const _YearSheet({required this.selected});
+
+  final int selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('OWASP Top 10 sürümü seçin', style: t.text(t.rem(0.9375), weight: FontWeight.w700, height: 1.3)),
+        SizedBox(height: t.rem(0.25)),
+        Text(
+          '${kOwaspEditions.length} sürüm, en yenisi en üstte. OWASP listeyi yaklaşık dört yılda bir günceller.',
+          style: t.text(t.rem(0.7), color: t.c.textMuted, height: 1.5),
+        ),
+        SizedBox(height: t.rem(0.75)),
+        Flexible(
+          child: ListView.separated(
+            shrinkWrap: true,
+            itemCount: kOwaspEditions.length,
+            separatorBuilder: (_, _) => SizedBox(height: t.rem(0.375)),
+            itemBuilder: (context, i) {
+              final e = kOwaspEditions[i];
+              final active = e.year == selected;
+              return Press(
+                onTap: () => Navigator.of(context).pop(e.year),
+                semanticLabel: '${e.year}${i == 0 ? ', en güncel' : ''}',
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: t.rem(0.875), vertical: t.rem(0.625)),
+                  decoration: BoxDecoration(
+                    color: active ? t.c.accentSoft : t.c.bgCard,
+                    borderRadius: BorderRadius.circular(t.rem(0.75)),
+                    border: Border.all(color: active ? t.c.accent : t.c.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        '${e.year}',
+                        style: t.mono(t.rem(0.875), weight: FontWeight.w700, color: active ? t.c.accent : null),
+                      ),
+                      SizedBox(width: t.rem(0.625)),
+                      Expanded(
+                        child: Text(
+                          i == 0 ? 'En güncel sürüm · ${e.risks.length} risk' : '${e.risks.length} risk',
+                          style: t.text(t.rem(0.7), color: t.c.textMuted),
+                        ),
+                      ),
+                      if (active) TpIcon(TpGlyphs.check, size: 14, color: t.c.accent, strokeWidth: 2.4),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

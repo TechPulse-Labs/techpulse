@@ -125,8 +125,9 @@ List<TrendTopic> trendingTopics(List<NewsItem> items, Weekly weekly, DateTime no
   return topics;
 }
 
-/// Alan sayfasının bir sekmesi: [subtopic] null ise ("Tümü") alanın bütün haberleri en yeniden eskiye, değilse o alt
-/// başlıktaki haberler.
+/// Alan sayfasının bir sekmesi: [subtopic] null ise ("Tümü") alanın bütün haberleri, değilse yalnızca o alt başlığı
+/// anlatan haberler; [articles] true ise ("Yazılar") alanın blog yazıları ve incelemeleri. Sekmelerde en güncel
+/// olan en üsttedir (filtreden "Eskiden yeniye" seçilebilir).
 List<NewsItem> hubItems(
   List<NewsItem> items, {
   required Area area,
@@ -134,11 +135,18 @@ List<NewsItem> hubItems(
   required TimeFilter time,
   required SortOrder sort,
   required DateTime now,
+  bool articles = false,
 }) {
   final filtered = items
-      .where((n) => n.area == area && (subtopic == null || n.subtopic == subtopic) && time.accepts(n.publishedAt, now))
+      .where(
+        (n) =>
+            n.area == area &&
+            (subtopic == null || n.subtopic == subtopic) &&
+            (!articles || n.isArticle) &&
+            time.accepts(n.publishedAt, now),
+      )
       .toList();
-  return sortItems(filtered, subtopic == null ? chronological(sort) : sort, now);
+  return sortItems(filtered, chronological(sort), now);
 }
 
 final _wordSplit = RegExp(r"[^\p{L}\p{N}]+", unicode: true);

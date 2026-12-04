@@ -12,8 +12,9 @@ import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
 
-/// Alan sayfası sekmelerindeki veri bölümleri: öne çıkan modeller, günün makaleleri, kritik CVE'ler, CISA KEV,
-/// son sürümler, veri setleri ve kesintiler. Her kayıt dokununca kaynağında açılır.
+/// Alan sayfası sekmelerindeki veri bölümleri: öne çıkan modeller, günün makaleleri, güvenlik açıkları (CVSS eşiği
+/// seçilebilir), CISA KEV, son sürümler, veri setleri, kesintiler ve popüler oyunlar. Her kayıt dokununca kaynağında
+/// açılır.
 
 Future<void> openExternal(WidgetRef ref, String url) async {
   final uri = Uri.tryParse(url);
@@ -164,7 +165,7 @@ class _Pill extends StatelessWidget {
 
 /// Kayıtları önce [initial] tane, "Tümünü göster" ile hepsini gösterir.
 class _Expandable<T> extends StatefulWidget {
-  const _Expandable({required this.items, required this.builder, this.initial = 5});
+  const _Expandable({super.key, required this.items, required this.builder, this.initial = 5});
 
   final List<T> items;
   final Widget Function(T item) builder;
@@ -370,57 +371,128 @@ class CvePanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tp;
-    final sec = t.c.area(Area.security);
+    final min = ref.watch(cvssMinProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const PanelTitle(
-          title: 'Yeni Kritik Açıklar',
-          caption: 'NVD’de son yedi günde yayımlanan, CVSS puanı 9 ve üzeri açıklar; dokununca NVD kaydı açılır.',
+          title: 'Yeni Güvenlik Açıkları',
+          caption:
+              'NVD’de son günlerde yayımlanan kritik, yüksek ve orta seviyeli açıklar. Kimi zaman 7 puanlık bir açık da '
+              'sizin için kritik olabilir: gösterilecek en düşük CVSS puanını aşağıdan seçin. Dokununca NVD kaydı açılır.',
         ),
-        _state<CveInfo>(
-          context,
-          ref.watch(cvesProvider),
-          (items) => _Expandable<CveInfo>(
-            items: items,
-            builder: (c) => _Card(
-              label: c.id,
-              onTap: () => openExternal(ref, c.url),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Wrap(
-                          spacing: t.rem(0.375),
-                          runSpacing: t.rem(0.25),
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(c.id, style: t.mono(11, weight: FontWeight.w700)),
-                            _Pill('CVSS ${c.score.toStringAsFixed(1)}', color: sec.bg, textColor: sec.text),
-                            if (c.kev) const _Pill('KEV', border: true),
-                          ],
-                        ),
-                      ),
-                      SizedBox(width: t.rem(0.375)),
-                      Text(Fmt.ago(c.publishedAt), style: t.mono(10, color: t.c.textMuted)),
-                    ],
-                  ),
-                  if (c.title != null) ...[
-                    SizedBox(height: t.rem(0.375)),
-                    Text(c.title!, style: t.text(t.rem(0.8125), weight: FontWeight.w700, height: 1.35)),
-                  ],
-                  SizedBox(height: t.rem(0.25)),
-                  Text(c.summary, style: t.text(t.rem(0.75), color: t.c.textBody, height: 1.6)),
-                ],
+        SizedBox(height: t.rem(0.625)),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ChoiceButton(
+                label: 'Tümü',
+                selected: min == null,
+                onTap: () => ref.read(cvssMinProvider.notifier).set(null),
               ),
-            ),
+              for (final option in CvssMinController.options) ...[
+                SizedBox(width: t.rem(0.375)),
+                ChoiceButton(
+                  label: '$option+',
+                  selected: min == option,
+                  onTap: () => ref.read(cvssMinProvider.notifier).set(option),
+                ),
+              ],
+            ],
           ),
-          empty: 'Son yedi günde kritik puanlı yeni açık yayımlanmadı.',
         ),
+        _state<CveInfo>(context, ref.watch(cvesProvider), (all) {
+          final items = min == null ? all : all.where((c) => c.score >= min).toList();
+          if (items.isEmpty) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: t.rem(1)),
+              child: Text(
+                'CVSS puanı $min ve üzeri yeni açık yok. Eşiği düşürerek diğer açıkları görebilirsiniz.',
+                textAlign: TextAlign.center,
+                style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.6),
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: t.rem(0.5)),
+              Text(
+                min == null
+                    ? '${items.length} açık listeleniyor (kritik, yüksek ve orta)'
+                    : 'CVSS $min ve üzeri ${items.length} açık listeleniyor',
+                style: t.mono(10, color: t.c.textMuted),
+              ),
+              _Expandable<CveInfo>(
+                // Eşik değişince liste baştan (kapalı) gösterilir.
+                key: ValueKey(min),
+                items: items,
+                builder: (c) => _CveCard(cve: c),
+              ),
+            ],
+          );
+        }, empty: 'Son günlerde yeni açık yayımlanmadı.'),
       ],
+    );
+  }
+}
+
+/// Seviyenin rengi: kritik ve yüksek kırmızı tonlar, orta turuncu, düşük gri.
+Color _severityColor(Tp t, CvssSeverity severity) => switch (severity) {
+  CvssSeverity.critical => t.c.danger,
+  CvssSeverity.high => Color.lerp(t.c.danger, const Color(0xFFE8711A), 0.45)!,
+  CvssSeverity.medium => const Color(0xFFB7791F),
+  CvssSeverity.low => t.c.textMuted,
+};
+
+class _CveCard extends ConsumerWidget {
+  const _CveCard({required this.cve});
+
+  final CveInfo cve;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    final c = cve;
+    final color = _severityColor(t, c.severity);
+    return _Card(
+      label: '${c.id}, CVSS ${c.score.toStringAsFixed(1)} ${c.severity.label}',
+      onTap: () => openExternal(ref, c.url),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: t.rem(0.375),
+                  runSpacing: t.rem(0.25),
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(c.id, style: t.mono(11, weight: FontWeight.w700)),
+                    _Pill(
+                      'CVSS ${c.score.toStringAsFixed(1)} · ${c.severity.label}',
+                      color: color,
+                      textColor: Colors.white,
+                    ),
+                    if (c.kev) const _Pill('KEV', border: true),
+                  ],
+                ),
+              ),
+              SizedBox(width: t.rem(0.375)),
+              Text(Fmt.ago(c.publishedAt), style: t.mono(10, color: t.c.textMuted)),
+            ],
+          ),
+          if (c.title != null) ...[
+            SizedBox(height: t.rem(0.375)),
+            Text(c.title!, style: t.text(t.rem(0.8125), weight: FontWeight.w700, height: 1.35)),
+          ],
+          SizedBox(height: t.rem(0.25)),
+          Text(c.summary, style: t.text(t.rem(0.75), color: t.c.textBody, height: 1.6)),
+        ],
+      ),
     );
   }
 }
@@ -689,6 +761,137 @@ class IncidentsPanel extends ConsumerWidget {
             empty: 'Son yedi günde kayıtlı kesinti yok.',
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Oyun Geliştirme: popüler oyunlar (Steam)
+// ---------------------------------------------------------------------------
+
+class GamesPanel extends ConsumerWidget {
+  const GamesPanel({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    final value = ref.watch(gamesProvider);
+    Widget section(String title, String caption, GameList list) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PanelTitle(title: title, caption: caption),
+        _state<GameInfo>(context, value, (all) {
+          final items = all.where((g) => g.list == list).toList();
+          if (items.isEmpty) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: t.rem(1)),
+              child: Text(
+                'Liste şu an alınamadı.',
+                textAlign: TextAlign.center,
+                style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.6),
+              ),
+            );
+          }
+          return _Expandable<GameInfo>(
+            items: items,
+            initial: 5,
+            builder: (g) => _GameCard(game: g),
+          );
+        }, empty: 'Liste şu an alınamadı.'),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        section(
+          'Steam’de Çok Satanlar',
+          'Bu hafta en çok satan oyunlar; yeni çıkanlar “Yeni” etiketiyle. Oyuncuların neyi sevdiğini görmek, '
+              'yeni bir oyun fikrinde yön bulmayı kolaylaştırır. Dokununca Steam sayfası açılır.',
+          GameList.topSeller,
+        ),
+        SizedBox(height: t.rem(1.25)),
+        section(
+          'En Çok Oynananlar',
+          'Steam’de son günün en yüksek eş zamanlı oyuncu sayısına göre sıralama.',
+          GameList.mostPlayed,
+        ),
+      ],
+    );
+  }
+}
+
+class _GameCard extends ConsumerWidget {
+  const _GameCard({required this.game});
+
+  final GameInfo game;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tp;
+    final g = game;
+    final colors = t.c.area(Area.gamedev);
+    final now = ref.watch(clockProvider)();
+    return Press(
+      onTap: () => openExternal(ref, g.url),
+      pressedOpacity: 0.9,
+      semanticLabel: '${g.rank}. ${g.name}',
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: t.c.bgCard,
+          borderRadius: BorderRadius.circular(t.rem(1)),
+          border: Border.all(color: t.c.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Steam başlık görseli 460×215 oranındadır.
+            AspectRatio(
+              aspectRatio: 460 / 215,
+              child: NewsImage(url: g.imageUrl, area: Area.gamedev),
+            ),
+            Padding(
+              padding: EdgeInsets.all(t.rem(0.875)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: t.rem(0.375),
+                    runSpacing: t.rem(0.25),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '#${g.rank}',
+                        style: t.mono(11, weight: FontWeight.w700, color: t.c.accent),
+                      ),
+                      Text(g.name, style: t.text(t.rem(0.8125), weight: FontWeight.w700, height: 1.35)),
+                      if (g.isNew(now)) _Pill('Yeni', color: colors.bg, textColor: colors.text),
+                      if (g.free) const _Pill('Ücretsiz', border: true),
+                    ],
+                  ),
+                  SizedBox(height: t.rem(0.25)),
+                  Text(
+                    [
+                      if (g.genres.isNotEmpty) g.genres.join(', '),
+                      if (g.releasedAt != null) Fmt.longDate(g.releasedAt!),
+                      if (g.peakPlayers != null) '${compactCount(g.peakPlayers!)} eş zamanlı oyuncu',
+                    ].join(' · '),
+                    style: t.mono(10, color: t.c.textMuted),
+                  ),
+                  if (g.summary.isNotEmpty) ...[
+                    SizedBox(height: t.rem(0.375)),
+                    Text(g.summary, style: t.text(t.rem(0.75), color: t.c.textBody, height: 1.6)),
+                  ],
+                  if (g.developers.isNotEmpty) ...[
+                    SizedBox(height: t.rem(0.375)),
+                    Text('Geliştirici: ${g.developers.join(', ')}', style: t.mono(9.5, color: t.c.textMuted)),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

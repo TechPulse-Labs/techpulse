@@ -1,5 +1,5 @@
 import { fetchArticle, type ArticlePage } from './article.ts';
-import { AREA_IDS, AREA_INFO, areaLabel, areaOfSubtopic, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, AREA_INFO, areaLabel, areaOfSubtopic, categoryFromArea, classifyArea, enforceCyberArea, SUBTOPIC_NAMES } from './areas.ts';
 import {
   lacksTurkishLetters,
   cleanLine,
@@ -17,7 +17,7 @@ import { knownImage } from './images.ts';
 import { LlmFatalError, type LlmClient, type LlmUsage } from './llm.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
-import { NEWS_WRITER_VERSION } from './types.ts';
+import { NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
 import { errorMessage, log, mapLimit, truncate } from './util.ts';
 
 /**
@@ -66,7 +66,8 @@ Uygulamada okur işaretli bir kavrama dokununca açıklama kartı açılır. İ�
 - terms listesinde metinde işaretlediğin HER anahtar için bir kayıt olmalı (anahtarlar birebir aynı):
   - key: metindeki anahtar.
   - tag: kavramın ait olduğu alt alan, BÜYÜK HARFLE, 1-3 kelime (ör. KRİPTOGRAFİ, BİÇİMSEL MANTIK, DERLEYİCİ, AĞ PROTOKOLÜ, BELLEK YÖNETİMİ, MAKİNE ÖĞRENMESİ, SALDIRI TEKNİĞİ, VERİ TABANI).
-  - title: kavramın doğru ve tam adı; kısaltmaysa açılımıyla (ör. "RCE (Uzaktan Kod Yürütme)", "Lean 4 Teorem İspatlayıcı").
+  - title: kavramın doğru ve tam adı; kısaltmaysa açılımıyla (ör. "RCE (Uzaktan Kod Yürütme)", "Lean 4 Teorem İspatlayıcı"). Sektörde İngilizce kullanılan ve Türkçesi yerleşmemiş ya da kulağa kötü gelen kavramları (hardening, sandbox, fine-tuning gibi) çevirmeye zorlama; özgün adıyla bırak.
+  - tr: kavram İngilizce adıyla kullanılıyorsa yerleşik ya da en yakın Türkçe karşılığı, kısaca (ör. hardening → "sıkılaştırma", throughput → "işlem hacmi", RCE → "uzaktan kod yürütme"); kavram zaten Türkçe ise ya da karşılığı title'da açıkça yazıyorsa boş metin.
   - desc: 2-3 cümle: kavram nedir, nasıl çalışır ve bu haberdeki rolü ne? Doğru, sade ve somut ol; kavramı kendisiyle tanımlama.
   - example: "Pratikte Ne İşe Yarar?" sorusunun cevabı: 1-2 cümlelik somut bir kullanım örneği (ör. "Örneğin bir banka, kripto algoritmasının hiçbir girdide hata vermeyeceğini kanıtlamak için kullanır.").`;
 
@@ -86,9 +87,10 @@ ${MARKUP_RULES}
 - Bu metinde (overview ve sections) 4-7 kavram işaretle.
 
 ## Alanlar
-- relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay araştırması, biyoloji, sağlık, enerji (füzyon, batarya, güneş enerjisi), otomotiv ve elektrikli araçlar; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi, film ya da oyun eleştirisi; spor; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
-- area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zekâ modelinin güvenlik açığı "security", bir oyun motorunun yapay zekâ özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci "embedded" alanına girer.
-- subtopic: Seçtiğin alanın alt başlıklarından en uygunu (adı birebir yaz).
+- relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay bilimi (gökbilim, keşif görevleri), biyoloji, sağlık, enerji (füzyon, batarya, güneş enerjisi), elektrikli araç pazarı ve satışları; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi ve film eleştirisi, yalnızca puan veren oyun incelemesi; spor; reklam, kurs ya da hizmet tanıtımı, SEO amaçlı ya da özgün bilgi içermeyen yazılar; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
+- area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zekâ modelinin güvenlik açığı "security", bir oyun motorunun yapay zekâ özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci, ekran kartı ya da RAM "embedded" alanına girer. Savunma sanayii, havacılık, uydu, otomotiv elektroniği, otonom sürüş ve robotik sistemlerindeki donanım ve gömülü yazılım "embedded"; yeni çıkan ya da çok satan bir oyunun çıkışı, satışı ve oyuncu ilgisi "gamedev" alanına girer.
+- subtopic: Seçtiğin alanın alt başlıklarından, haberin ASIL konusu olanı (adı birebir yaz). Alt başlık sekmesinde yalnızca o konunun haberleri görünür: haber alt başlıklardan hiçbirinin konusunu doğrudan anlatmıyorsa (ör. bir yapay zekâ şirketinin yatırım turu "Modeller" değildir, bir yapay zekâ oyuncağı haberi "Araştırma" değildir) boş metin ("") yaz; haber yalnızca alanın "Tümü" sekmesinde görünür. Zorlama yapma.
+- format: "article" ya da "news". Kaynak bir olayı, duyuruyu ya da gelişmeyi bildiriyorsa "news". Bir yazarın konuyu anlattığı blog yazısı, rehber (tutorial), inceleme, analiz, görüş ya da mühendislik yazısıysa (ör. "X'i nasıl ölçekledik", "Y'ye giriş", "Z neden önemli") "article".
 - title: En fazla 90 karakterlik Türkçe başlık. Haberin özünü söylesin; doğru ve dikkat çekici olsun ama yanıltıcı olmasın. Soru biçiminde olmasın.
 - summary: Kartta başlığın altında görünen spot; 1-2 cümle, en fazla 200 karakter. Başlığı tekrar etmesin, okuru habere çeksin.
 - overview: Uygulamada "Özet" başlığının altında görünen paragraf. 3-5 cümle: ne oldu, kim yaptı, ne zaman ve okur için ne anlama geliyor. Yalnızca bunu okuyan bile haberin özünü öğrenmeli.
@@ -150,8 +152,9 @@ const termsSchema = {
       title: { type: 'string' },
       desc: { type: 'string' },
       example: { type: 'string' },
+      tr: { type: 'string' },
     },
-    required: ['key', 'tag', 'title', 'desc', 'example'],
+    required: ['key', 'tag', 'title', 'desc', 'example', 'tr'],
   },
 };
 
@@ -161,7 +164,8 @@ export const NEWS_SCHEMA = {
   properties: {
     relevant: { type: 'boolean' },
     area: { type: 'string', enum: [...AREA_IDS] },
-    subtopic: { type: 'string', enum: [...SUBTOPIC_NAMES] },
+    subtopic: { type: 'string', enum: [...SUBTOPIC_NAMES, ''] },
+    format: { type: 'string', enum: ['news', 'article'] },
     title: { type: 'string' },
     summary: { type: 'string' },
     overview: { type: 'string' },
@@ -172,7 +176,7 @@ export const NEWS_SCHEMA = {
     importance: { type: 'integer' },
     imageQuery: { type: 'string' },
   },
-  required: ['relevant', 'area', 'subtopic', 'title', 'summary', 'overview', 'sections', 'background', 'terms', 'topics', 'importance', 'imageQuery'],
+  required: ['relevant', 'area', 'subtopic', 'format', 'title', 'summary', 'overview', 'sections', 'background', 'terms', 'topics', 'importance', 'imageQuery'],
 };
 
 export const DEEP_SCHEMA = {
@@ -193,12 +197,14 @@ export interface TermOut {
   title: string;
   desc: string;
   example: string;
+  tr?: string;
 }
 
 export interface NewsOut {
   relevant: boolean;
   area: string;
   subtopic: string;
+  format?: string;
   title: string;
   summary: string;
   overview: string;
@@ -298,11 +304,10 @@ export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['b
   if (checked !== area) out.subtopic = '';
   area = checked;
   item.area = area;
-  item.subtopic = area
-    ? areaOfSubtopic(out.subtopic) === area
-      ? out.subtopic
-      : classifySubtopic(area, item.titleOriginal, item.excerptOriginal)
-    : null;
+  // Editör alt başlıklardan hiçbirinin uymadığını söylediyse (boş) haber yalnızca "Tümü" sekmesinde görünür.
+  item.subtopic = area && out.subtopic && areaOfSubtopic(out.subtopic) === area ? out.subtopic : null;
+  item.subtopicVersion = SUBTOPIC_VERSION;
+  item.format = out.format === 'article' || out.format === 'news' ? out.format : (findSource(item.sourceId)?.format ?? 'news');
   if (area) item.category = categoryFromArea(area);
   item.titleTr = title;
   item.summaryTr = summary;

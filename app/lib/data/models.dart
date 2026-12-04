@@ -36,13 +36,14 @@ String _required(Map<String, dynamic> json, String key) {
 
 /// Metindeki işaretli bir kavrama dokununca açılan kart.
 class Term {
-  const Term({required this.tag, required this.title, required this.desc, required this.example});
+  const Term({required this.tag, required this.title, required this.desc, required this.example, this.tr});
 
   factory Term.fromJson(Map<String, dynamic> json) => Term(
     tag: _strOrNull(json['tag']) ?? 'KAVRAM REHBERİ',
     title: _str(json['title']),
     desc: _str(json['desc']),
     example: _str(json['example']),
+    tr: _strOrNull(json['tr']),
   );
 
   final String tag;
@@ -52,7 +53,10 @@ class Term {
   /// "Pratikte Ne İşe Yarar?"
   final String example;
 
-  Map<String, dynamic> toJson() => {'tag': tag, 'title': title, 'desc': desc, 'example': example};
+  /// Kavram İngilizce kullanılıyorsa Türkçe karşılığı (ör. hardening → "sıkılaştırma"); yoksa null.
+  final String? tr;
+
+  Map<String, dynamic> toJson() => {'tag': tag, 'title': title, 'desc': desc, 'example': example, 'tr': ?tr};
 }
 
 class ContentSection {
@@ -220,7 +224,8 @@ class NewsItem {
   /// Uygulamada gösterilebilir mi? (Alanı ve metni olan, gizlenmemiş haber.)
   bool get readable => !hidden && area != null && content != null;
 
-  /// Kartlardaki okuma süresi: Temel anlatıma göre.
+  /// Haber değil yazı mı (blog yazısı, rehber, inceleme)? Alan sayfasının "Yazılar" sekmesinde listelenir.
+  bool get isArticle => raw['format'] == 'article';
 
   Map<String, dynamic> toJson() => raw;
 

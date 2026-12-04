@@ -24,6 +24,13 @@ export const REPO_WRITER_VERSION = 3;
 export const NEWS_WRITER_VERSION = 4;
 
 /**
+ * Alt başlık kararının sürümü. 2: alt başlık yalnızca haber gerçekten o konuyu anlatıyorsa verilir (yapay zekâ
+ * editörü ya da toplu alt başlık denetimi karar verir); uymuyorsa boş kalır ve haber yalnızca alanın "Tümü"
+ * sekmesinde görünür.
+ */
+export const SUBTOPIC_VERSION = 2;
+
+/**
  * 3: haberler ve makaleler uzun biçimde yazılır. Sade anlatım olayın tamamını anlatır (700-1.200 kelime);
  * teknik derinlik ayrı bir istekle, bir mühendislik dergisi yazısı uzunluğunda (1.800-3.200 kelime) yazılır.
  * Makalelerde arXiv'deki tam metin okunur.
@@ -82,6 +89,8 @@ export interface Term {
   desc: string;
   /** "Pratikte Ne İşe Yarar?" 1-2 cümle. */
   example: string;
+  /** Kavram İngilizce kullanılıyorsa yerleşik Türkçe karşılığı (ör. hardening → "sıkılaştırma"); yoksa boş. */
+  tr?: string;
 }
 
 export interface ContentSection {
@@ -160,7 +169,12 @@ export interface FeedSource {
   area: Area;
   /** Bir çalışmada bu kaynaktan alınacak en fazla haber */
   maxItems: number;
+  /** Kaynak haber değil yazı (blog, inceleme, rehber) yayımlıyorsa "article"; alan sayfasının "Yazılar" sekmesi. */
+  format?: NewsFormat;
 }
+
+/** Haber mi, yazı mı (blog yazısı, inceleme, rehber, mühendislik yazısı)? */
+export type NewsFormat = 'news' | 'article';
 
 /** Kaynaktan yeni okunmuş, henüz çevrilmemiş haber */
 export interface RawNews {
@@ -196,6 +210,10 @@ export interface NewsItem {
   area: Area | null;
   /** Alanın alt başlıklarından biri (ör. "Modeller"); belirlenemediyse null. */
   subtopic: string | null;
+  /** Alt başlık kararının sürümü (bkz. SUBTOPIC_VERSION); 0: henüz denetlenmedi. */
+  subtopicVersion: number;
+  /** Haber mi, yazı mı? */
+  format: NewsFormat;
   tags: string[];
   translated: boolean;
   points: number | null;
@@ -353,7 +371,7 @@ export interface Meta {
     outputTokens: number;
     note: string | null;
   };
-  counts: Record<'news' | 'models' | 'papers' | 'repos' | 'security', number> & Partial<Record<'releases' | 'cves' | 'datasets' | 'incidents' | 'archive', number>>;
+  counts: Record<'news' | 'models' | 'papers' | 'repos' | 'security', number> & Partial<Record<'releases' | 'cves' | 'datasets' | 'incidents' | 'games' | 'archive', number>>;
   /** Veri sekmelerinin kısa Türkçe metinleri (toplu istekler). */
   extras?: { requests: number; written: number; pending: number; note: string | null };
   sources: SourceStatus[];

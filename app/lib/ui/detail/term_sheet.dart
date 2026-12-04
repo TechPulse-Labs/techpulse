@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/glossary.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../widgets/common.dart';
@@ -57,6 +58,24 @@ class _TermBody extends StatelessWidget {
                   ),
                   SizedBox(height: t.rem(0.25)),
                   Text(term.title, style: t.text(t.rem(1), weight: FontWeight.w700, height: 1.375)),
+                  // Kavram İngilizce kullanılıyorsa Türkçe karşılığı küçük olarak.
+                  if ((term.tr ?? Glossary.trFor(term.title)) case final tr?) ...[
+                    SizedBox(height: t.rem(0.125)),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Türkçesi: ',
+                            style: t.text(11, color: t.c.textMuted),
+                          ),
+                          TextSpan(
+                            text: tr,
+                            style: t.text(11, weight: FontWeight.w600, color: t.c.textBody),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -12,7 +12,8 @@ enum Endpoint {
   cves('cves.json'),
   releases('releases.json'),
   datasets('datasets.json'),
-  incidents('incidents.json');
+  incidents('incidents.json'),
+  games('games.json');
 
   const Endpoint(this.path);
 

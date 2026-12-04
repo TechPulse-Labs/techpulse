@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpulse/core/areas.dart';
 import 'package:techpulse/core/format.dart';
+import 'package:techpulse/core/glossary.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/core/theme.dart';
@@ -19,6 +20,7 @@ import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/data/models.dart';
 import 'package:techpulse/data/repository.dart';
 import 'package:techpulse/state/feed_logic.dart';
+import 'package:techpulse/state/search.dart';
 import 'package:techpulse/state/providers.dart';
 
 import 'helpers.dart';
@@ -248,22 +250,38 @@ void main() {
       expect(SavedEntry.fromRecord(paper), isNull);
     });
 
-    test('bildirimler: ilk açılışta en fazla 5, sonra yalnızca yeni gelişmeler; silinen geri gelmez', () async {
-      await setUpContainer();
-      final controller = container.read(notificationsProvider.notifier);
-      final important = items.where((n) => (n.importance ?? 0) >= 4).toList();
-      controller.sync(items, testNow);
-      final first = container.read(notificationsProvider);
-      expect(first.length, important.where((n) => testNow.difference(n.publishedAt).inHours < 48).take(5).length);
-      expect(first.every((n) => n.unread), isTrue);
+    test(
+      'bildirimler: seçili alanların bütün yeni haberleri; ilk açılışta en fazla 5, sonra yalnızca yeniler',
+      () async {
+        await setUpContainer({
+          PrefKeys.interests: ['security', 'embedded'],
+        });
+        final controller = container.read(notificationsProvider.notifier);
+        final fresh = items
+            .where(
+              (n) =>
+                  n.readable &&
+                  (n.area == Area.security || n.area == Area.embedded) &&
+                  testNow.difference(n.publishedAt).inHours < 48,
+            )
+            .toList();
+        expect(fresh.length, greaterThan(5), reason: 'test verisinde yeterli haber olmalı');
+        controller.sync(items, testNow);
+        final first = container.read(notificationsProvider);
+        // Önem puanından bağımsız: seçili alanlardaki en yeni 5 haber.
+        expect(first.length, 5);
+        expect(first.every((n) => n.unread && (n.area == Area.security || n.area == Area.embedded)), isTrue);
+        // İlk denetimde eklenmeyen eski haberler sonradan topluca bildirilmez.
+        expect(controller.sync(items, testNow), isEmpty);
 
-      controller.markRead(first.first.id);
-      expect(container.read(notificationsProvider).first.unread, isFalse);
-      controller.clearRead();
-      expect(container.read(notificationsProvider).any((n) => n.id == first.first.id), isFalse);
-      controller.sync(items, testNow);
-      expect(container.read(notificationsProvider).any((n) => n.id == first.first.id), isFalse);
-    });
+        controller.markRead(first.first.id);
+        expect(container.read(notificationsProvider).first.unread, isFalse);
+        controller.clearRead();
+        expect(container.read(notificationsProvider).any((n) => n.id == first.first.id), isFalse);
+        controller.sync(items, testNow);
+        expect(container.read(notificationsProvider).any((n) => n.id == first.first.id), isFalse);
+      },
+    );
 
     test('JSON yedeği geri yüklenir; prototip biçimindeki paragraf notları Temel sayılır', () async {
       await setUpContainer();
@@ -508,7 +526,20 @@ void main() {
       final kev = KevInfo.parse(fixture('security.json'));
       expect(kev.first.dateAdded.isBefore(kev.last.dateAdded), isFalse);
       final cves = CveInfo.parse(fixture('cves.json'));
-      expect(cves.every((c) => c.score >= 9), isTrue);
+      // Kritik, yüksek ve orta seviyeli açıklar birlikte gelir; seviye puandan çıkar.
+      expect(
+        cves.map((c) => c.severity).toSet(),
+        containsAll([CvssSeverity.critical, CvssSeverity.high, CvssSeverity.medium]),
+      );
+      expect(cves.every((c) => c.score >= 4), isTrue);
+      expect(CvssSeverity.of(9), CvssSeverity.critical);
+      expect(CvssSeverity.of(8.9), CvssSeverity.high);
+      expect(CvssSeverity.of(7), CvssSeverity.high);
+      expect(CvssSeverity.of(6.9), CvssSeverity.medium);
+      expect(CvssSeverity.of(3.9), CvssSeverity.low);
+      final games = GameInfo.parse(fixture('games.json'));
+      expect(games.where((g) => g.list == GameList.topSeller), isNotEmpty);
+      expect(games.where((g) => g.list == GameList.mostPlayed && g.peakPlayers != null), isNotEmpty);
       final releases = ReleaseInfo.parse(fixture('releases.json'));
       expect(releases.map((r) => r.area).toSet(), hasLength(8));
       expect(DatasetInfo.parse(fixture('datasets.json')), isNotEmpty);
@@ -536,11 +567,14 @@ void main() {
       expect(kOwaspEditions[1].risks[9].en, 'Server-Side Request Forgery (SSRF)');
     });
 
-    test('alan sekmeleri: önce Tümü, Siber Güvenlik’te OWASP; açıklamalar cümle', () {
+    test('alan sekmeleri: önce Tümü ve Yazılar, Siber Güvenlik’te OWASP; açıklamalar cümle', () {
       for (final area in Area.values) {
         final tabs = hubTabs(area);
         expect(tabs.first.all, isTrue);
-        expect(tabs.skip(1).take(4).map((t) => t.subtopic), area.subtopics.map((s) => s.name));
+        expect(tabs[1].articles, isTrue);
+        expect(tabs[1].name, 'Yazılar');
+        expect(tabs.skip(2).take(area.subtopics.length).map((t) => t.subtopic), area.subtopics.map((s) => s.name));
+        expect(area.subtopics.length, greaterThanOrEqualTo(5));
         for (final tab in tabs) {
           expect(tab.desc.trim().endsWith('.'), isTrue, reason: tab.name);
           expect(tab.desc.split(' ').length, greaterThan(8), reason: tab.name);
@@ -561,6 +595,107 @@ void main() {
       expect(contrast(TpColors.light.textBody, TpColors.light.bgApp), greaterThan(14));
       expect(contrast(TpColors.darkPalette.textMuted, TpColors.darkPalette.bgApp), greaterThan(10));
       expect(contrast(TpColors.darkPalette.textBody, TpColors.darkPalette.bgApp), greaterThan(14));
+    });
+  });
+
+  group('Arama, sözlük ve alan sekmeleri', () {
+    test('arama: Türkçe karakter ve büyük/küçük harf farkı gözetilmez; bütün kelimeler aranır', () {
+      expect(Search.normalize('Güvenlik AÇIĞI İstanbul'), 'guvenlik acigi istanbul');
+      expect(Search.tokens('  siber   GÜVENLİK '), ['siber', 'guvenlik']);
+      final rows = ['Siber güvenlik haberi', 'Güvenlik', 'Yapay zekâ ve güvenlik', 'Bambaşka'];
+      expect(Search.run(rows, Search.tokens('guvenlik'), primary: (r) => r), [rows[0], rows[1], rows[2]]);
+      expect(Search.run(rows, Search.tokens('zeka guvenlik'), primary: (r) => r), [rows[2]]);
+      // Başlıkta geçen, yalnızca açıklamada geçenden önce gelir.
+      final hits = Search.run(
+        [('A', 'oyun motoru'), ('oyun', 'B')],
+        Search.tokens('oyun'),
+        primary: (x) => x.$1,
+        secondary: (x) => x.$2,
+      );
+      expect(hits.first.$1, 'oyun');
+      final news = parseNews(fixture('news.json')).items;
+      final target = news.firstWhere((n) => n.readable);
+      final word = target.title.split(' ').firstWhere((w) => w.length > 5);
+      expect(Search.news(news, word).map((n) => n.id), contains(target.id));
+      expect(Search.news(news, 'zzzzqqq'), isEmpty);
+    });
+
+    test('sözlük: temel kavram yalnızca ilk geçtiği yerde, editörün açıkladığı kavram hiç işaretlenmez', () {
+      final forms = <String>[for (final e in kGlossary) ...e.allForms];
+      expect(forms.toSet().length, forms.length, reason: 'aynı yazım iki kavramda olmamalı');
+      for (final e in kGlossary) {
+        expect(e.desc.trim().endsWith('.'), isTrue, reason: e.term);
+        expect(e.title, isNotEmpty);
+      }
+      final scope = GlossaryScope();
+      final parts = Glossary.split(
+        'ML-KEM ve ML-DSA, TLS ile; CVE-2026-1234 ve GPT-5 işaretlenmez. TLS tekrar.',
+        scope,
+      );
+      final marked = [
+        for (final p in parts)
+          if (p.$2 != null) p.$1,
+      ];
+      expect(marked, ['ML-KEM', 'ML-DSA', 'TLS']);
+      expect(
+        parts.map((p) => p.$1).join(),
+        'ML-KEM ve ML-DSA, TLS ile; CVE-2026-1234 ve GPT-5 işaretlenmez. TLS tekrar.',
+      );
+      // Sonraki paragrafta aynı kavram yeniden işaretlenmez; Türkçe ekli yazım tanınır.
+      expect(
+        [
+          for (final p in Glossary.split("API'ler ve TLS", scope))
+            if (p.$2 != null) p.$1,
+        ],
+        ['API'],
+      );
+      final excluded = Glossary.excludedBy([
+        ('rsa', 'RSA (Rivest–Shamir–Adleman)'),
+        ('x', 'Sıfır Gün Açığı (zero-day)'),
+      ]);
+      expect(excluded, containsAll(['RSA', 'zero-day']));
+      final scoped = GlossaryScope(excluded: excluded);
+      expect(
+        [
+          for (final p in Glossary.split('RSA ve AES', scoped))
+            if (p.$2 != null) p.$1,
+        ],
+        ['AES'],
+      );
+      expect(Glossary.lookup('hardening')!.tr, 'Sıkılaştırma');
+      expect(Glossary.trFor('TLS (Transport Layer Security)'), 'Taşıma Katmanı Güvenliği');
+      expect(Glossary.trFor('Kubernetes'), isNull);
+    });
+
+    test('alan sekmeleri: alt başlıkta yalnızca o konu, Yazılar’da yalnızca yazılar; en güncel üstte', () {
+      final news = parseNews(fixture('news.json')).items.where((n) => n.readable).toList();
+      for (final area in Area.values) {
+        final articles = hubItems(
+          news,
+          area: area,
+          subtopic: null,
+          articles: true,
+          time: TimeFilter.all,
+          sort: SortOrder.recommended,
+          now: testNow,
+        );
+        expect(articles.every((n) => n.isArticle && n.area == area), isTrue);
+        for (final sub in area.subtopics) {
+          final list = hubItems(
+            news,
+            area: area,
+            subtopic: sub.name,
+            time: TimeFilter.all,
+            sort: SortOrder.recommended,
+            now: testNow,
+          );
+          expect(list.every((n) => n.subtopic == sub.name && n.area == area), isTrue);
+          for (var i = 1; i < list.length; i++) {
+            expect(list[i - 1].publishedAt.isBefore(list[i].publishedAt), isFalse);
+          }
+        }
+      }
+      expect(news.where((n) => n.isArticle), isNotEmpty);
     });
   });
 }

@@ -1,9 +1,9 @@
-import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
 import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { AiModel, Area, ArticleContent, NewsItem, Paper, Repo, Story, Vulnerability } from './types.ts';
-import { CATEGORIES, NEWS_WRITER_VERSION } from './types.ts';
+import { CATEGORIES, NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
 
 /**
  * Yayımlanacak her kaydın şemaya uyduğunu doğrular. Hatalı bir kayıt uygulamayı bozmasın diye
@@ -104,7 +104,7 @@ function isContent(value: unknown): boolean {
   const terms = c['terms'];
   if (!terms || typeof terms !== 'object' || Array.isArray(terms)) return false;
   const termOk = Object.values(terms as Record<string, unknown>).every((t) =>
-    conforms(t, { tag: isNonEmpty, title: isNonEmpty, desc: isNonEmpty, example: isString }),
+    conforms(t, { tag: isNonEmpty, title: isNonEmpty, desc: isNonEmpty, example: isString, tr: (v) => v === undefined || isString(v) }),
   );
   if (!termOk) return false;
   const text = [...modeStrings(c['simple']), ...modeStrings(c['technical'])].join('\n');
@@ -140,6 +140,8 @@ const NEWS_SHAPE: Record<string, Check> = {
   category: (v) => CATEGORIES.includes(v as never),
   area: (v) => v === null || AREA_IDS.includes(v as never),
   subtopic: (v) => v === null || SUBTOPIC_NAMES.includes(v as never),
+  subtopicVersion: isInt,
+  format: (v) => v === 'news' || v === 'article',
   tags: isStringArray,
   translated: isBool,
   points: isNullableInt,
@@ -315,6 +317,15 @@ export const upgrade = {
       if (area && (item['category'] === 'industry' || item['category'] === 'science')) item['category'] = categoryFromArea(area);
     }
     if (item['subtopic'] === undefined) item['subtopic'] = null;
+    if (!Number.isInteger(item['subtopicVersion'])) item['subtopicVersion'] = 0;
+    if (item['format'] !== 'news' && item['format'] !== 'article') item['format'] = findSource(String(item['sourceId']))?.format ?? 'news';
+    // Henüz denetlenmemiş alt başlık, anahtar kelimeleri haberde güçlü biçimde geçmiyorsa kaldırılır; toplu alt
+    // başlık denetimi (yapay zekâ) karar verene kadar haber yalnızca alanın "Tümü" sekmesinde görünür.
+    if (typeof item['subtopic'] === 'string' && Number(item['subtopicVersion']) < SUBTOPIC_VERSION) {
+      const title = String(item['titleOriginal'] ?? '');
+      const excerpt = String(item['excerptOriginal'] ?? '');
+      if (subtopicScore(item['subtopic'], title, excerpt) < 3) item['subtopic'] = null;
+    }
     // Genel kaynakların (Hacker News, The Verge …) henüz yeni editörün yazmadığı haberleri yalnızca anahtar
     // kelimeleri tutarsa bir alana girer; tutmazsa editör karar verene kadar gösterilmez.
     if (GENERAL_SOURCE_IDS.has(String(item['sourceId'])) && Number(item['writerVersion'] ?? 0) < NEWS_WRITER_VERSION) {

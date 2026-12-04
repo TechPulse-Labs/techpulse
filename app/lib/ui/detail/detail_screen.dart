@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/glossary.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/feed_logic.dart';
@@ -490,6 +491,10 @@ class _Body extends StatelessWidget {
     final body = t.text(t.rem(0.9375), color: t.c.textBody, height: 1.8);
     final heading = t.serif(t.rem(1.175), color: t.c.textMain, height: 1.3);
     var index = 0;
+    // Temel kavramlar haberde yalnızca ilk geçtikleri yerde işaretlenir; editörün açıkladıkları tekrar işaretlenmez.
+    final glossary = GlossaryScope(excluded: Glossary.excludedBy(terms.entries.map((e) => (e.key, e.value.title))));
+    void openGlossary(GlossaryEntry e) =>
+        showTermSheet(context, Term(tag: e.tag, title: e.title, desc: e.desc, example: e.example, tr: e.tr));
 
     List<Widget> paragraph(String text, {TextStyle? style}) {
       final key = SavedEntry.paraKey(mode, index);
@@ -503,6 +508,8 @@ class _Body extends StatelessWidget {
           style: style ?? body,
           terms: terms,
           onTerm: onTerm,
+          glossary: glossary,
+          onGlossary: openGlossary,
           trailing: CommentTrigger(hasComment: hasComment, onTap: () => onTrigger(key, number)),
         ),
         if (hasComment && expanded.contains(key)) ...[
@@ -528,10 +535,13 @@ class _Body extends StatelessWidget {
         _Frame(
           label: 'Olayın Arka Planı',
           children: [
-            Text(
-              background,
-              textAlign: TextAlign.justify,
+            RichParagraph(
+              text: background,
               style: t.text(t.rem(0.875), color: t.c.textBody, height: 1.75),
+              terms: const {},
+              onTerm: (_) {},
+              glossary: glossary,
+              onGlossary: openGlossary,
             ),
           ],
         ),

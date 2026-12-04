@@ -116,6 +116,7 @@ abstract final class TpGlyphs {
     '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line>',
     round: true,
   );
+  static const check = TpGlyph('<path d="M20 6 9 17l-5-5"></path>', round: true);
   static const checkAll = TpGlyph(
     '<path d="M18 6 7 17l-5-5"></path><path d="m22 10-7.5 7.5L13 16"></path>',
     round: true,

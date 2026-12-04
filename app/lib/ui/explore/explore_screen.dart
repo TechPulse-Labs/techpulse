@@ -10,9 +10,10 @@ import '../../state/providers.dart';
 import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
+import 'search_results.dart';
 import 'topic_hub.dart';
 
-/// Keşfet: arama, "Bu Hafta Ne Değişti?", sekiz alan, "Şu an popüler" ve "Gündemdeki konular".
+/// Keşfet: uygulamanın tamamında arama, "Bu Hafta Ne Değişti?", sekiz alan, "Şu an popüler" ve "Gündemdeki konular".
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
@@ -43,22 +44,10 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     final interests = ref.watch(settingsProvider.select((s) => s.interests));
     final now = ref.watch(clockProvider)();
 
-    final areas = Area.exploreOrder.where((a) => q.isEmpty || Fmt.lower(a.label).contains(q)).toList();
-    final popularAll = popular(
-      articles,
-      now,
-    ).where((n) => q.isEmpty || Fmt.lower(n.title).contains(q) || Fmt.lower(n.area?.label ?? '').contains(q)).toList();
-    final popularShown = q.isNotEmpty ? popularAll.take(20).toList() : popularAll.take(_allPopular ? 10 : 5).toList();
-    final trendAll = trendingTopics(articles, weekly, now)
-        .where(
-          (tp) =>
-              q.isEmpty ||
-              Fmt.lower(tp.name).contains(q) ||
-              Fmt.lower(tp.area.label).contains(q) ||
-              Fmt.lower(tp.summary).contains(q),
-        )
-        .toList();
-    final trendShown = (q.isNotEmpty || _allTrending) ? trendAll.take(20).toList() : trendAll.take(5).toList();
+    final popularAll = popular(articles, now);
+    final popularShown = popularAll.take(_allPopular ? 10 : 5).toList();
+    final trendAll = trendingTopics(articles, weekly, now);
+    final trendShown = _allTrending ? trendAll.take(20).toList() : trendAll.take(5).toList();
 
     final h2 = t.text(t.rem(0.75), weight: FontWeight.w700, tracking: Tp.wider, height: 1 / 0.75);
     final sectionGap = SizedBox(height: t.rem(1.25));
@@ -85,7 +74,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 SizedBox(height: t.rem(0.625)),
                 TpSearchField(
                   controller: _search,
-                  hint: 'Haber, konu, model, proje veya CVE ara...',
+                  hint: 'Haber, yazı, model, makale, CVE veya oyun ara...',
                   iconSize: t.rem(1),
                   leftPadding: t.rem(2.25),
                   onChanged: (_) => setState(() {}),
@@ -93,48 +82,35 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               ],
             ),
           ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1), t.rem(1.25), 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _WeeklyBrief(
-                  areas: interests.isNotEmpty ? interests : Area.topicOrder,
-                  weekly: weekly,
-                  open: _briefOpen,
-                  onToggle: () => setState(() => _briefOpen = !_briefOpen),
-                ),
-                sectionGap,
-                Text(Fmt.upper('Alanlar'), style: h2),
-                SizedBox(height: t.rem(0.5)),
-                _AreaGrid(areas: areas, onTap: (a) => ref.read(navProvider.notifier).openHub(a)),
-                sectionGap,
-                Text(Fmt.upper('Şu an popüler'), style: h2),
-                SizedBox(height: t.rem(0.5)),
-                Container(
-                  decoration: BoxDecoration(
-                    border: Border.symmetric(horizontal: BorderSide(color: t.c.border)),
+          // Arama: uygulamadaki bütün başlıklar (haberler, yazılar, modeller, makaleler, açıklar, sürümler, veri
+          // setleri, oyunlar, kesintiler, OWASP) aranır; Keşfet'in bölümleri arama süresince gizlenir.
+          if (q.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1), t.rem(1.25), 0),
+              child: SearchResults(query: _search.text),
+            )
+          else
+            Padding(
+              padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1), t.rem(1.25), 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _WeeklyBrief(
+                    areas: interests.isNotEmpty ? interests : Area.topicOrder,
+                    weekly: weekly,
+                    open: _briefOpen,
+                    onToggle: () => setState(() => _briefOpen = !_briefOpen),
                   ),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < popularShown.length; i++)
-                        _PopularRow(
-                          rank: i + 1,
-                          item: popularShown[i],
-                          first: i == 0,
-                          onTap: () => ref.read(navProvider.notifier).openDetail(popularShown[i]),
-                        ),
-                    ],
-                  ),
-                ),
-                if (q.isEmpty && popularAll.length > 5)
-                  _MoreButton(open: _allPopular, onTap: () => setState(() => _allPopular = !_allPopular)),
-                sectionGap,
-                Text(Fmt.upper('Gündemdeki konular'), style: h2),
-                SizedBox(height: t.rem(0.5)),
-                if (trendShown.isNotEmpty)
+                  sectionGap,
+                  Text(Fmt.upper('Alanlar'), style: h2),
+                  SizedBox(height: t.rem(0.5)),
+                  _AreaGrid(areas: Area.exploreOrder, onTap: (a) => ref.read(navProvider.notifier).openHub(a)),
+                  sectionGap,
+                  Text(Fmt.upper('Şu an popüler'), style: h2),
+                  SizedBox(height: t.rem(0.5)),
                   Container(
                     clipBehavior: Clip.antiAlias,
+                    padding: EdgeInsets.symmetric(horizontal: t.rem(0.875)),
                     decoration: BoxDecoration(
                       color: t.c.bgCard,
                       borderRadius: BorderRadius.circular(t.rem(1)),
@@ -142,26 +118,51 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                     ),
                     child: Column(
                       children: [
-                        for (var i = 0; i < trendShown.length; i++)
-                          _TrendRow(
+                        for (var i = 0; i < popularShown.length; i++)
+                          _PopularRow(
                             rank: i + 1,
-                            topic: trendShown[i],
+                            item: popularShown[i],
                             first: i == 0,
-                            onTap: () {
-                              final topic = trendShown[i];
-                              // Sekmeler: 0 "Tümü", sonra alt başlıklar.
-                              final index = hubTabs(topic.area).indexWhere((s) => s.subtopic == topic.name);
-                              ref.read(navProvider.notifier).openHub(topic.area, tab: index < 0 ? 0 : index);
-                            },
+                            onTap: () => ref.read(navProvider.notifier).openDetail(popularShown[i]),
                           ),
                       ],
                     ),
                   ),
-                if (q.isEmpty && trendAll.length > 5)
-                  _MoreButton(open: _allTrending, onTap: () => setState(() => _allTrending = !_allTrending)),
-              ],
+                  if (popularAll.length > 5)
+                    _MoreButton(open: _allPopular, onTap: () => setState(() => _allPopular = !_allPopular)),
+                  sectionGap,
+                  Text(Fmt.upper('Gündemdeki konular'), style: h2),
+                  SizedBox(height: t.rem(0.5)),
+                  if (trendShown.isNotEmpty)
+                    Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        color: t.c.bgCard,
+                        borderRadius: BorderRadius.circular(t.rem(1)),
+                        border: Border.all(color: t.c.border),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < trendShown.length; i++)
+                            _TrendRow(
+                              rank: i + 1,
+                              topic: trendShown[i],
+                              first: i == 0,
+                              onTap: () {
+                                final topic = trendShown[i];
+                                // Sekmeler: 0 "Tümü", sonra alt başlıklar.
+                                final index = hubTabs(topic.area).indexWhere((s) => s.subtopic == topic.name);
+                                ref.read(navProvider.notifier).openHub(topic.area, tab: index < 0 ? 0 : index);
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (trendAll.length > 5)
+                    _MoreButton(open: _allTrending, onTap: () => setState(() => _allTrending = !_allTrending)),
+                ],
+              ),
             ),
-          ),
           const BottomSpacer(),
         ],
       ),

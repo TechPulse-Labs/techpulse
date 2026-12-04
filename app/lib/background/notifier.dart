@@ -1,39 +1,52 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
-import '../core/areas.dart';
 import '../core/config.dart';
 import '../data/data_source.dart';
 import '../state/providers.dart';
 
-/// Telefon bildirimleri. Uygulamadaki bildirim listesine eklenen her yeni önemli gelişme (seçili alanlarda) telefona
-/// da SMS gibi bildirim olarak gelir: uygulama açıkken akış yenilenince, kapalıyken de saatte bir (Android'in uygun
-/// gördüğü zamanda, internet varken) arka planda denetlenir. İzin, ilk açılıştaki tercihler kaydedilince istenir;
-/// telefonun ayarlarından da açılıp kapatılabilir.
+/// Telefon bildirimleri. Seçili alanlara gelen her yeni haber ve yazı, uygulamadaki bildirim listesine eklenir ve
+/// telefona da SMS gibi bildirim olarak gelir: uygulama açıkken akış yenilenince, uygulama kapalıyken de yarım saatte
+/// bir (Android'in uygun gördüğü zamanda, internet varken) arka planda denetlenir. Bir denetimde çok haber gelirse en
+/// yeni üçü ayrı ayrı, kalanı "N yeni haber daha" özetiyle tek grupta gösterilir. İzin, uygulama ilk açıldığında
+/// (tanıtım ekranı görününce) istenir; telefonun ayarlarından da açılıp kapatılabilir.
 abstract final class PhoneNotifications {
   static const syncTask = 'techpulse-akis-denetimi';
-  static const _channelId = 'onemli-gelismeler';
+  static const syncInterval = Duration(minutes: 30);
+
+  /// Bildirimler SMS gibi ekranın üstünde belirsin diye kanal yüksek önemdedir. Android var olan bir kanalın önemini
+  /// sonradan değiştirmediği için yeni bir kanal kullanılır; önceki sürümün kanalı ("Önemli gelişmeler") silinir.
+  static const _channelId = 'yeni-haberler';
+  static const _oldChannelId = 'onemli-gelismeler';
 
   static final _plugin = FlutterLocalNotificationsPlugin();
 
   /// Bildirime dokunulunca açılacak haberin kimliği.
   static final ValueNotifier<String?> opened = ValueNotifier(null);
 
-  static const _details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      _channelId,
-      'Önemli gelişmeler',
-      channelDescription: 'Seçtiğiniz alanlardaki önemli teknoloji gelişmeleri',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
-      icon: 'ic_notification',
-      color: Color(0xFF121833),
-    ),
-  );
+  static const _groupKey = 'com.techpulse.techpulse.HABERLER';
+
+  /// Bir denetimde tek tek gösterilen en fazla bildirim; fazlası özet bildirimde toplanır.
+  static const maxSingle = 3;
+
+  static AndroidNotificationDetails _android({StyleInformation? style, bool summary = false}) =>
+      AndroidNotificationDetails(
+        _channelId,
+        'Yeni haberler',
+        channelDescription: 'Seçtiğiniz alanlardaki yeni teknoloji haberleri ve yazıları',
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: 'ic_notification',
+        color: const Color(0xFF121833),
+        groupKey: _groupKey,
+        setAsGroupSummary: summary,
+        styleInformation: style,
+      );
 
   static bool _foregroundReady = false;
 
@@ -51,7 +64,7 @@ abstract final class PhoneNotifications {
     _foregroundReady = true;
   }
 
-  /// Android 13 ve sonrasında bildirim iznini ister (ilk açılıştaki tercihler kaydedilince).
+  /// Android 13 ve sonrasında bildirim iznini ister (uygulama ilk açıldığında).
   static Future<bool> requestPermission() async {
     try {
       await _ensureForeground();
@@ -63,67 +76,90 @@ abstract final class PhoneNotifications {
     }
   }
 
-  /// Uygulama açıkken listeye eklenen yeni bildirimleri telefona da gönderir (en fazla üç).
+  /// Uygulama açıkken listeye eklenen yeni bildirimleri telefona da gönderir.
   static Future<void> showAll(List<AppNotification> list) async {
     if (list.isEmpty) return;
     try {
       await _ensureForeground();
-      for (final n in list.take(3)) {
-        await _show(n);
-      }
+      await _showBatch(list);
     } catch (error) {
       debugPrint('Bildirim gösterilemedi: $error');
     }
   }
 
-  static Future<void> _show(AppNotification n) => _plugin.show(
-    id: n.id.hashCode & 0x7fffffff,
-    title: n.area.label,
-    body: n.title,
-    notificationDetails: _details,
-    payload: n.id,
-  );
+  /// En yeni [maxSingle] haber ayrı ayrı; fazlası varsa grup özeti ("N yeni haber daha") de gösterilir.
+  static Future<void> _showBatch(List<AppNotification> list) async {
+    final sorted = [...list]..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    for (final n in sorted.take(maxSingle).toList().reversed) {
+      await _plugin.show(
+        id: n.id.hashCode & 0x7fffffff,
+        title: n.area.label,
+        body: n.title,
+        notificationDetails: NotificationDetails(android: _android(style: BigTextStyleInformation(n.title))),
+        payload: n.id,
+      );
+    }
+    if (sorted.length > maxSingle) {
+      final rest = sorted.length - maxSingle;
+      await _plugin.show(
+        id: 0x5ec0de,
+        title: 'TechPulse',
+        body: '$rest yeni haber daha',
+        notificationDetails: NotificationDetails(
+          android: _android(
+            summary: true,
+            style: InboxStyleInformation(
+              [for (final n in sorted.take(6)) n.title],
+              contentTitle: '${sorted.length} yeni haber',
+              summaryText: 'Seçtiğiniz alanlar',
+            ),
+          ),
+        ),
+      );
+    }
+  }
 
   /// Uygulama açılırken: bildirime dokunma olayları ve arka plan görevi kaydı. Hata uygulamayı durdurmaz.
   static Future<void> start() async {
     try {
       await _ensureForeground();
+      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      await android?.deleteNotificationChannel(channelId: _oldChannelId);
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) opened.value = launch!.notificationResponse?.payload;
       await Workmanager().initialize(callbackDispatcher);
+      // Uygulama kapalıyken de yarım saatte bir denetlenir; önceki sürümlerden kalan saatlik görev yenisiyle
+      // güncellenir.
       await Workmanager().registerPeriodicTask(
         syncTask,
         syncTask,
-        frequency: const Duration(hours: 1),
+        frequency: syncInterval,
         constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       );
     } catch (error) {
       debugPrint('Telefon bildirimleri başlatılamadı: $error');
     }
   }
 
-  /// Arka plan görevi: akışı indirir, yeni önemli gelişmeleri listeye ekler, seçili alanlardakiler için en fazla
-  /// üç bildirim gösterir.
+  /// Arka plan görevi: akışı indirir, seçili alanlardaki yeni haberleri listeye ekler ve telefona bildirir.
+  /// Tanıtım ve tercihler tamamlanmadan bildirim gönderilmez.
   static Future<void> runSync() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    if (prefs.getString(PrefKeys.onboardingSeen) != '1') return;
     final body = await HttpDataSource(baseUrl: AppConfig.apiBaseUrl).getText('news.json');
     final added = addNotifications(prefs, parseNews(body).items, DateTime.now());
     if (added.isEmpty) return;
-    final stored = prefs.getStringList(PrefKeys.interests);
-    final interests = stored == null ? Area.defaultInterests : stored.map(Area.fromId).whereType<Area>().toList();
-    final relevant = added.where((n) => interests.isEmpty || interests.contains(n.area)).take(3).toList();
-    if (relevant.isEmpty) return;
     await _initPlugin();
-    for (final n in relevant) {
-      await _show(n);
-    }
+    await _showBatch(added);
   }
 }
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
+  // Arka plan yalıtımında eklentilerin (ayarlar, bildirimler) kayıtlı olduğundan emin ol.
+  DartPluginRegistrant.ensureInitialized();
   Workmanager().executeTask((task, inputData) async {
     try {
       await PhoneNotifications.runSync();
