@@ -29,9 +29,6 @@ abstract final class AppConfig {
   /// Bir haberin paylaşım bağlantısı.
   static String shareLink(String id) => '$siteUrl/h/$id';
 
-  /// Uygulamanın Android kurulum dosyası (GitHub sürümü).
-  static const String apkUrl = 'https://github.com/esmanuryildizhan/techpulse/releases/latest/download/TechPulse.apk';
-
   /// Açılış ekranının en kısa süresi (logo görünür kalsın).
   static Duration splashMinimum = const Duration(milliseconds: 1400);
 

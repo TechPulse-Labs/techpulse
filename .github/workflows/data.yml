@@ -79,6 +79,28 @@ jobs:
           path: ~/.cache/huggingface
           key: hf-opus-mt-tc-big-en-tr-v1
 
+      # Depo başka bir hesaba ya da kuruluşa taşınınca GitHub Pages adresi değişir ve önceki yayın yeni adreste
+      # bulunmaz (GitHub, Pages adreslerini yeni yere yönlendirmez). O zaman önceki yayın, her çalışmada güncellenen
+      # ci-data dalından okunur; yapay zekânın yazdığı haberler, arşiv ve çeviriler kaybolmaz.
+      - name: Önceki yayını bul
+        run: |
+          PAGES_URL="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
+          if curl -sfL --max-time 30 -o /dev/null "$PAGES_URL/v1/meta.json"; then
+            echo "Önceki yayın: $PAGES_URL"
+          elif git fetch -q --depth=1 origin ci-data; then
+            PREVIOUS="$RUNNER_TEMP/onceki-yayin"
+            mkdir -p "$PREVIOUS"
+            git -C "$(git rev-parse --show-toplevel)" archive FETCH_HEAD | tar -x -C "$PREVIOUS"
+            if [ -f "$PREVIOUS/v1/news.json" ]; then
+              echo "PREVIOUS_DIR=$PREVIOUS" >> "$GITHUB_ENV"
+              echo "Önceki yayın $PAGES_URL adresinde yok; ci-data dalındaki son veri kullanılıyor."
+            else
+              echo "ci-data dalında önceki veri yok (ilk çalışma)."
+            fi
+          else
+            echo "Önceki yayın bulunamadı (ilk çalışma)."
+          fi
+
       - name: Veriyi topla ve Türkçe metinleri yaz
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -93,7 +115,7 @@ jobs:
           OUT_DIR: ${{ github.workspace }}/site
         run: |
           export PAGES_URL="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}"
-          echo "Önceki yayın: $PAGES_URL"
+          echo "Yayın adresi: $PAGES_URL"
           npm start
 
       - name: Özet
