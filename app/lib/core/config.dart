@@ -9,7 +9,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 abstract final class AppConfig {
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://esmanuryildizhan.github.io/techpulse/v1/',
+    defaultValue: 'https://techpulse-labs.github.io/techpulse/v1/',
   );
 
   /// Ağ cevabı bu süreden yeniyse uygulama açılışında tekrar indirilmez.

@@ -43,7 +43,7 @@ interface WikiResponse {
 }
 
 /** Wikipedia isteklerinde kendini tanıtan kullanıcı aracısı (Wikimedia kuralı). */
-const USER_AGENT = 'TechPulse/4.0 (https://github.com/esmanuryildizhan/techpulse; haber uygulamasi)';
+const USER_AGENT = 'TechPulse/4.0 (https://github.com/TechPulse-Labs/techpulse; haber uygulamasi)';
 
 /**
  * Konu adıyla İngilizce Wikipedia'da arar ve ilk uygun sayfanın serbest lisanslı görselini döndürür.
