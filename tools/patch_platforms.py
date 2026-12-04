@@ -8,19 +8,37 @@ Yaptıkları (hepsi tekrar çalıştırılabilir; ikinci çalıştırmada bir ş
     bildirim eklentisinin istediği "core library desugaring"
   * res/: bildirim simgesi ve açılış ekranı (android-config/res klasöründen, PNG ve XML)
   * MainActivity.kt: paylaşım ve bağlantı köprüsü (android-config/kotlin/MainActivity.kt)
-  * AndroidManifest.xml: paylaşılan haber bağlantıları (techpulse://h/… ve https://…/techpulse/h/…), Flutter'ın
-    kendi bağlantı yönlendirmesinin kapatılması, paylaşım uygulamaları için sorgular
+  * AndroidManifest.xml: paylaşılan haber bağlantıları (techpulse://h/… ve https://<sahip>.github.io/<depo>/h/…),
+    Flutter'ın kendi bağlantı yönlendirmesinin kapatılması, paylaşım uygulamaları için sorgular.
+    Bağlantı adresi GitHub Actions'ta depodan türetilir (GITHUB_REPOSITORY); depo başka bir hesaba ya da
+    kuruluşa taşınınca kendiliğinden yeni adrese geçer.
   * iOS Info.plist: görünen ad "TechPulse"
 
 Kullanım:  python3 tools/patch_platforms.py app
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
 
 APP_NAME = "TechPulse"
+
+
+def site_parts() -> tuple[str, str]:
+    """Paylaşım sayfalarının sunucusu ve yolu: GitHub Pages adresi `<sahip>.github.io/<depo>/h/`.
+
+    GitHub Actions'ta depodan (GITHUB_REPOSITORY), yerelde varsayılan depodan türetilir. Android bağlantı
+    eşleştirmesi büyük/küçük harfe duyarlı olduğu için sunucu adı küçük harfle yazılır.
+    """
+    repository = os.environ.get("GITHUB_REPOSITORY") or "esmanuryildizhan/techpulse"
+    owner, _, repo = repository.partition("/")
+    return f"{owner.lower()}.github.io", f"/{repo}/h/"
+
+
+LINK_HOST, LINK_PATH = site_parts()
+HTTPS_LINK = f'<data android:scheme="https" android:host="{LINK_HOST}" android:pathPrefix="{LINK_PATH}"/>'
 
 INTERNET = '<uses-permission android:name="android.permission.INTERNET"/>'
 # Android 13 ve sonrası: bildirimler telefonun ayarlarından açılabilsin (uygulama izin penceresi göstermez).
@@ -56,7 +74,7 @@ LINK_FILTERS = f"""{LINK_MARKER}
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="esmanuryildizhan.github.io" android:pathPrefix="/techpulse/h/"/>
+                {HTTPS_LINK}
             </intent-filter>
 """
 SHARE_MARKER = "<!-- TechPulse: paylaşım uygulamaları -->"
@@ -130,6 +148,11 @@ def patch_manifest(path: Path) -> list[str]:
         if count != 1:
             raise SystemExit("AndroidManifest.xml içinde MAIN intent-filter bulunamadı")
         changes.append("paylaşım bağlantıları")
+    # Depo taşındıysa (ya da adı değiştiyse) önceki derlemeden kalan bağlantı adresi güncellenir.
+    new_text = re.sub(r'<data android:scheme="https" android:host="[^"]*" android:pathPrefix="[^"]*"/>', HTTPS_LINK, text, count=1)
+    if new_text != text:
+        text = new_text
+        changes.append(f"paylaşım bağlantısı adresi ({LINK_HOST}{LINK_PATH})")
     if SHARE_MARKER not in text:
         text = text.replace("<queries>", "<queries>\n        " + SHARE_QUERIES.rstrip(), 1)
         changes.append("paylaşım sorguları")

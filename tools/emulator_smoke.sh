@@ -145,7 +145,10 @@ tap_text "Akış" "$(col 0)" "$NAV_Y"
 sleep 2
 
 # Paylaşılan bağlantı: uygulama açıkken bağlantı gelince açılış ekranından sonra haber açılır.
-ID=$(curl -s --max-time 30 "https://esmanuryildizhan.github.io/techpulse/v1/news.json" | python3 -c '
+REPO="${GITHUB_REPOSITORY:-esmanuryildizhan/techpulse}"
+OWNER="${REPO%%/*}"
+SITE="https://${OWNER,,}.github.io/${REPO#*/}"
+ID=$(curl -s --max-time 30 "$SITE/v1/news.json" | python3 -c '
 import json, sys
 items = json.load(sys.stdin)["items"]
 ok = [i for i in items if not i.get("hidden") and i.get("area") and i.get("content")]
