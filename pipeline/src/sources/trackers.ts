@@ -3,7 +3,7 @@ import { cleanText, fetchJson, fetchText, stableId, truncate } from '../util.ts'
 import { parseFeed } from './rss.ts';
 
 // ---------------------------------------------------------------------------
-// NVD: son yedi günde yayımlanan kritik (CVSS ≥ 9) CVE kayıtları
+// NVD: son günlerde yayımlanan kritik, yüksek ve orta seviyeli CVE kayıtları (kullanıcı uygulamada puan eşiği seçer)
 // ---------------------------------------------------------------------------
 
 export interface Cve {
@@ -51,27 +51,23 @@ function cpeName(part: string | undefined): string | null {
     .join(' ');
 }
 
-export async function fetchCriticalCves(now = new Date(), days = 7): Promise<Cve[]> {
-  const start = new Date(now.getTime() - days * 86_400_000);
-  const url =
-    'https://services.nvd.nist.gov/rest/json/cves/2.0?cvssV3Severity=CRITICAL&noRejected' +
-    `&pubStartDate=${nvdDate(start)}&pubEndDate=${nvdDate(now)}&resultsPerPage=200`;
-  const data = await fetchJson<NvdResponse>(url, { retries: 2, timeoutMs: 45_000 });
+function parseNvd(data: NvdResponse, minScore: number): Cve[] {
   const out: Cve[] = [];
   for (const entry of data.vulnerabilities ?? []) {
     const cve = entry.cve;
     if (!cve?.id || !cve.published) continue;
+    if (cve.vulnStatus === 'Rejected') continue;
     const description = cve.descriptions?.find((d) => d.lang === 'en')?.value ?? '';
     const metric =
       cve.metrics?.['cvssMetricV31']?.[0]?.cvssData ?? cve.metrics?.['cvssMetricV40']?.[0]?.cvssData ?? cve.metrics?.['cvssMetricV30']?.[0]?.cvssData;
     const score = Number(metric?.baseScore ?? 0);
-    if (!description || score < 9) continue;
+    if (!description || !Number.isFinite(score) || score < minScore) continue;
     const cpe = cve.configurations?.flatMap((c) => c.nodes ?? []).flatMap((n) => n.cpeMatch ?? [])[0]?.criteria?.split(':');
     out.push({
       id: cve.id,
       publishedAt: new Date(`${cve.published}Z`.replace(/Z+$/, 'Z')).toISOString(),
       score,
-      severity: String(metric?.baseSeverity ?? 'CRITICAL'),
+      severity: String(metric?.baseSeverity ?? severityOf(score)),
       vector: metric?.vectorString ?? null,
       cwes: [...new Set((cve.weaknesses ?? []).flatMap((w) => (w.description ?? []).map((d) => d.value ?? '')).filter((v) => /^CWE-\d+$/.test(v)))],
       vendor: cpeName(cpe?.[3]),
@@ -83,10 +79,54 @@ export async function fetchCriticalCves(now = new Date(), days = 7): Promise<Cve
       kev: false,
     });
   }
-  out.sort((a, b) => b.score - a.score || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-  return out.slice(0, 60);
+  return out;
 }
 
+/** CVSS v3 puanına göre seviye. */
+export function severityOf(score: number): string {
+  if (score >= 9) return 'CRITICAL';
+  if (score >= 7) return 'HIGH';
+  if (score >= 4) return 'MEDIUM';
+  return 'LOW';
+}
+
+/** Seviye başına sorgu: kaç günlük kayıt ve en fazla kaç tane (en yeniler). */
+export const CVE_QUERIES = [
+  { severity: 'CRITICAL', days: 7, limit: 100, minScore: 9 },
+  { severity: 'HIGH', days: 3, limit: 100, minScore: 7 },
+  { severity: 'MEDIUM', days: 2, limit: 60, minScore: 4 },
+] as const;
+
+/**
+ * Son günlerde yayımlanan güvenlik açıkları: kritik (CVSS 9+, son 7 gün), yüksek (7-8.9, son 3 gün) ve orta
+ * (4-6.9, son 2 gün). NVD anahtarsız erişimde 30 saniyede 5 isteğe izin verir; istekler arasında beklenir.
+ * Bir seviye okunamazsa diğerleri yine yayımlanır; hepsi okunamazsa hata fırlatılır.
+ */
+export async function fetchCves(now = new Date(), options: { delayMs?: number } = {}): Promise<Cve[]> {
+  const delayMs = options.delayMs ?? 7000;
+  const all: Cve[] = [];
+  let failures = 0;
+  let lastError: unknown = null;
+  for (const [index, q] of CVE_QUERIES.entries()) {
+    if (index > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    const start = new Date(now.getTime() - q.days * 86_400_000);
+    const url =
+      `https://services.nvd.nist.gov/rest/json/cves/2.0?cvssV3Severity=${q.severity}&noRejected` +
+      `&pubStartDate=${nvdDate(start)}&pubEndDate=${nvdDate(now)}&resultsPerPage=2000`;
+    try {
+      const data = await fetchJson<NvdResponse>(url, { retries: 2, timeoutMs: 60_000 });
+      const items = parseNvd(data, q.minScore).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      all.push(...items.slice(0, q.limit));
+    } catch (error) {
+      failures++;
+      lastError = error;
+    }
+  }
+  if (failures === CVE_QUERIES.length) throw lastError instanceof Error ? lastError : new Error('NVD okunamadı');
+  const unique = [...new Map(all.map((c) => [c.id, c])).values()];
+  unique.sort((a, b) => b.score - a.score || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+  return unique;
+}
 // ---------------------------------------------------------------------------
 // Hugging Face: trend veri setleri
 // ---------------------------------------------------------------------------

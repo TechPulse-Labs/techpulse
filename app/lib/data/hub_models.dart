@@ -174,7 +174,27 @@ class KevInfo {
   static List<KevInfo> parse(String body) => _items(body, fromJson)..sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
 }
 
-/// NVD'de son yedi günde yayımlanan kritik (CVSS ≥ 9) açıklar.
+/// CVSS v3 seviyesi: puan aralıklarıyla (kritik 9-10, yüksek 7-8.9, orta 4-6.9, düşük 0.1-3.9).
+enum CvssSeverity {
+  critical('Kritik'),
+  high('Yüksek'),
+  medium('Orta'),
+  low('Düşük');
+
+  const CvssSeverity(this.label);
+
+  final String label;
+
+  static CvssSeverity of(double score) => score >= 9
+      ? critical
+      : score >= 7
+      ? high
+      : score >= 4
+      ? medium
+      : low;
+}
+
+/// NVD'de son günlerde yayımlanan güvenlik açıkları (kritik, yüksek ve orta seviye).
 @immutable
 class CveInfo {
   const CveInfo({
@@ -196,6 +216,8 @@ class CveInfo {
   final String url;
   final bool kev;
   final List<String> cwes;
+
+  CvssSeverity get severity => CvssSeverity.of(score);
 
   static CveInfo? fromJson(Map<String, dynamic> j) {
     final id = _str(j['id']);
@@ -350,4 +372,70 @@ class IncidentInfo {
   }
 
   static List<IncidentInfo> parse(String body) => _items(body, fromJson);
+}
+
+enum GameList { topSeller, mostPlayed }
+
+/// Steam'de çok satan ve en çok oynanan oyunlar (Oyun Geliştirme → Popüler Oyunlar).
+@immutable
+class GameInfo {
+  const GameInfo({
+    required this.id,
+    required this.name,
+    required this.url,
+    required this.imageUrl,
+    required this.list,
+    required this.rank,
+    required this.peakPlayers,
+    required this.genres,
+    required this.developers,
+    required this.releasedAt,
+    required this.free,
+    required this.summary,
+  });
+
+  final String id;
+  final String name;
+  final String url;
+  final String? imageUrl;
+  final GameList list;
+  final int rank;
+  final int? peakPlayers;
+  final List<String> genres;
+  final List<String> developers;
+  final DateTime? releasedAt;
+  final bool free;
+  final String summary;
+
+  /// Son 60 günde çıktıysa "Yeni".
+  bool isNew(DateTime now) => releasedAt != null && now.difference(releasedAt!).inDays <= 60;
+
+  static GameInfo? fromJson(Map<String, dynamic> j) {
+    final id = _str(j['id']);
+    final name = _str(j['name']);
+    final url = _str(j['url']);
+    final list = switch (j['list']) {
+      'topseller' => GameList.topSeller,
+      'mostplayed' => GameList.mostPlayed,
+      _ => null,
+    };
+    if (id == null || name == null || url == null || list == null) return null;
+    final peak = j['peakPlayers'];
+    return GameInfo(
+      id: id,
+      name: name,
+      url: url,
+      imageUrl: _str(j['imageUrl']),
+      list: list,
+      rank: _int(j['rank']),
+      peakPlayers: peak is num && peak > 0 ? peak.toInt() : null,
+      genres: _strings(j['genres']),
+      developers: _strings(j['developers']),
+      releasedAt: _date(j['releasedAt']),
+      free: j['free'] == true,
+      summary: _str(j['summaryTr']) ?? _str(j['descriptionOriginal']) ?? '',
+    );
+  }
+
+  static List<GameInfo> parse(String body) => _items(body, fromJson)..sort((a, b) => a.rank.compareTo(b.rank));
 }

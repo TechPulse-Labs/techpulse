@@ -140,6 +140,16 @@ class _RootScreenState extends ConsumerState<RootScreen> {
     setState(() => _splash = false);
     _scheduleUnmount();
     _openPending();
+    _askNotificationPermissionOnce();
+  }
+
+  /// Uygulama ilk kez açıldığında (açılış ekranından sonra, tanıtım görünürken) bildirim izni bir kez istenir;
+  /// Android 13 ve sonrasında sistemin "Bildirimlere izin verilsin mi?" penceresi çıkar.
+  void _askNotificationPermissionOnce() {
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (prefs.getBool(PrefKeys.notificationPermissionAsked) == true) return;
+    unawaited(prefs.setBool(PrefKeys.notificationPermissionAsked, true));
+    unawaited(PhoneNotifications.requestPermission());
   }
 
   void _scheduleUnmount() {
@@ -195,24 +205,23 @@ class _RootScreenState extends ConsumerState<RootScreen> {
     }
   }
 
-  /// Tercihler kaydedilince: bildirim izni istenir ve bekleyen haber varsa açılır.
+  /// Tercihler kaydedilince: bildirim listesi seçilen alanlara göre başlatılır (ilk listede telefona bildirim
+  /// gönderilmez) ve bekleyen haber varsa açılır.
   void _onPreferencesSaved() {
-    unawaited(PhoneNotifications.requestPermission());
+    final items = ref.read(newsProvider).value?.data.items;
+    if (items != null) ref.read(notificationsProvider.notifier).sync(items, ref.read(clockProvider)());
     _openPending();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Yeni önemli gelişmeler bildirim listesine eklenir ve (izin verildiyse) telefona da bildirim olarak gelir.
+    // Tanıtım ve tercihler tamamlandıktan sonra seçili alanlara gelen yeni haberler bildirim listesine eklenir ve
+    // (izin verildiyse) telefona da bildirim olarak gelir.
     ref.listen(newsProvider, (previous, next) {
       final items = next.value?.data.items;
-      if (items == null) return;
+      if (items == null || !ref.read(settingsProvider).onboardingSeen) return;
       final added = ref.read(notificationsProvider.notifier).sync(items, ref.read(clockProvider)());
-      final interests = ref.read(settingsProvider).interests;
-      final relevant = added.where((n) => interests.isEmpty || interests.contains(n.area)).toList();
-      if (relevant.isNotEmpty && ref.read(settingsProvider).onboardingSeen) {
-        unawaited(PhoneNotifications.showAll(relevant));
-      }
+      if (added.isNotEmpty) unawaited(PhoneNotifications.showAll(added));
     });
     final onboarded = ref.watch(settingsProvider.select((s) => s.onboardingSeen));
     final showSplash = _splash || _opening;

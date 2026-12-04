@@ -101,9 +101,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final t = context.tp;
     final settings = ref.watch(settingsProvider);
-    // Tüm verileri sil: isim kutusu da boşalır.
+    // Kayıtlı isim başka yerden değişince (ilk açılıştaki tercih ekranı, "Tüm verileri sil") kutu da güncellenir;
+    // kullanıcı o an kutuya yazıyorsa yazdığına dokunulmaz.
     ref.listen(settingsProvider.select((s) => s.name), (previous, next) {
-      if (next.isEmpty && _name.text.isNotEmpty && !_nameFocus.hasFocus) _name.clear();
+      if (!_nameFocus.hasFocus && _name.text != next) {
+        _name.value = TextEditingValue(
+          text: next,
+          selection: TextSelection.collapsed(offset: next.length),
+        );
+      }
     });
     final storage = ref.watch(storageSizeProvider).value;
     final interests = settings.interests;
@@ -194,6 +200,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     height: 1 / 0.75,
                                   ),
                                   contentPadding: EdgeInsets.symmetric(horizontal: t.rem(0.75), vertical: t.rem(0.5)),
+                                  suffixIcon: ClearTextButton(controller: _name, focusNode: _nameFocus),
+                                  suffixIconConstraints: const BoxConstraints(),
                                 ),
                               ),
                             ),

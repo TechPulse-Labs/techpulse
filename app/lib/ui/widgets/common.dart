@@ -232,6 +232,41 @@ class IconBoxButton extends StatelessWidget {
 }
 
 /// Arama kutusu: solda büyüteç, yazı varken sağda ✕.
+/// Yazı kutusundaki "temizle" (×) düğmesi: kutu boş değilken görünür; dokununca yazı silinir ve kutu odaklanır,
+/// böylece yeni bir şey yazılabilir.
+class ClearTextButton extends StatelessWidget {
+  const ClearTextButton({super.key, required this.controller, this.focusNode});
+
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        if (value.text.isEmpty) return const SizedBox.shrink();
+        return Press(
+          onTap: () {
+            controller.clear();
+            focusNode?.requestFocus();
+          },
+          semanticLabel: 'Yazıyı temizle',
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: t.rem(0.5), vertical: t.rem(0.375)),
+            child: Container(
+              padding: EdgeInsets.all(t.rem(0.25)),
+              decoration: BoxDecoration(color: t.c.neutral400a40, shape: BoxShape.circle),
+              child: TpIcon(TpGlyphs.x, size: 10, color: t.c.textMain, strokeWidth: 2.6),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class TpSearchField extends StatefulWidget {
   const TpSearchField({
     super.key,

@@ -5,7 +5,10 @@ import { MODEL_SUMMARY_VERSION } from './types.ts';
 import { daysAgo, truncate } from './util.ts';
 
 export const NEWS_RETENTION_DAYS = 30;
+/** Yazılmış (ya da editörün gizlediği) en fazla haber: uygulamada okunanlar. */
 export const NEWS_CAP = 400;
+/** Editörün sırasını bekleyen (henüz yazılmamış) en fazla haber. */
+export const NEWS_PENDING_CAP = 300;
 export const PAPER_RETENTION_DAYS = 21;
 export const PAPER_CAP = 150;
 
@@ -53,6 +56,8 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
       category: source.defaultCategory,
       area,
       subtopic: area ? classifySubtopic(area, raw.title, raw.excerpt) : null,
+      subtopicVersion: 0,
+      format: source.format ?? 'news',
       tags: [],
       translated: false,
       points: raw.points ?? null,
@@ -72,10 +77,14 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
   }
 
   const minTime = daysAgo(NEWS_RETENTION_DAYS, now.getTime());
-  return [...byId.values()]
-    .filter((item) => Date.parse(item.publishedAt) >= minTime)
-    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.id.localeCompare(b.id))
-    .slice(0, NEWS_CAP);
+  const byDate = (a: NewsItem, b: NewsItem) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.id.localeCompare(b.id);
+  const recent = [...byId.values()].filter((item) => Date.parse(item.publishedAt) >= minTime).sort(byDate);
+  // Yazılmış haberler ile sırada bekleyenler ayrı sınırlanır: kaynak sayısı arttıkça yeni gelen (henüz yazılmamış)
+  // haberler, uygulamada okunan haberleri listeden itmez. Editörün gizlediği kayıtlar da saklanır ki yeniden
+  // yazılmasınlar.
+  const decided = recent.filter((item) => item.content !== null || item.hidden);
+  const pending = recent.filter((item) => item.content === null && !item.hidden);
+  return [...decided.slice(0, NEWS_CAP), ...pending.slice(0, NEWS_PENDING_CAP)].sort(byDate);
 }
 
 /** Trend sıralaması her çalışmada yenilenir; özet ve model kartı bilgileri korunur. */

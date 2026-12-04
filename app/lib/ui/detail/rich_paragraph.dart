@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../core/glossary.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
 
-/// Paragraftaki `[[anahtar|metin]]` işaretlerini dokunulabilir kavram etiketlerine çevirir; sonuna satır arası
-/// not düğmesini ekler.
+/// Paragraftaki `[[anahtar|metin]]` işaretlerini dokunulabilir kavram etiketlerine çevirir; işaretsiz metinde geçen
+/// temel kavramları (sözlükteki AES, TLS, API gibi) yalnızca koyu renkle gösterip dokunulabilir yapar; sonuna satır
+/// arası not düğmesini ekler.
 class RichParagraph extends StatelessWidget {
   const RichParagraph({
     super.key,
@@ -17,6 +19,8 @@ class RichParagraph extends StatelessWidget {
     required this.onTerm,
     this.trailing,
     this.justify = true,
+    this.glossary,
+    this.onGlossary,
   });
 
   final String text;
@@ -28,12 +32,45 @@ class RichParagraph extends StatelessWidget {
   /// Makale düzeninde iki yana yaslı.
   final bool justify;
 
+  /// Temel kavram işaretlemesinin haber boyunca ortak durumu (her kavram yalnızca ilk geçtiği yerde).
+  final GlossaryScope? glossary;
+  final ValueChanged<GlossaryEntry>? onGlossary;
+
   @override
   Widget build(BuildContext context) {
+    final t = context.tp;
     final spans = <InlineSpan>[];
+    // Temel kavramlar yalnızca koyu renkle ayrışır (kalın ya da zeminli değil); dokununca açıklaması açılır.
+    final basicColor = Color.lerp(t.c.accent, t.c.textMain, 0.35)!;
+    void plain(String segment) {
+      final scope = glossary;
+      if (scope == null || onGlossary == null) {
+        spans.add(TextSpan(text: segment));
+        return;
+      }
+      for (final (part, entry) in Glossary.split(segment, scope)) {
+        if (entry == null) {
+          spans.add(TextSpan(text: part));
+        } else {
+          spans.add(
+            WidgetSpan(
+              alignment: PlaceholderAlignment.baseline,
+              baseline: TextBaseline.alphabetic,
+              child: Press(
+                onTap: () => onGlossary!(entry),
+                semanticLabel: '$part: temel kavram açıklamasını gör',
+                pressedOpacity: 0.6,
+                child: Text(part, style: style.copyWith(color: basicColor)),
+              ),
+            ),
+          );
+        }
+      }
+    }
+
     var last = 0;
     for (final m in kTermMark.allMatches(text)) {
-      if (m.start > last) spans.add(TextSpan(text: text.substring(last, m.start)));
+      if (m.start > last) plain(text.substring(last, m.start));
       final key = m.group(1)!;
       final label = m.group(2)!;
       if (terms.containsKey(key)) {
@@ -49,7 +86,7 @@ class RichParagraph extends StatelessWidget {
       }
       last = m.end;
     }
-    if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
+    if (last < text.length) plain(text.substring(last));
     if (trailing != null) {
       spans.add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: trailing!));
     }

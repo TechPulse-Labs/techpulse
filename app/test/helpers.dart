@@ -22,7 +22,18 @@ import 'package:techpulse/ui/settings/settings_sheets.dart';
 String fixture(String name) => File('test/fixtures/$name').readAsStringSync();
 
 Map<String, String> allFixtures() => {
-  for (final name in ['news', 'weekly', 'models', 'papers', 'security', 'cves', 'releases', 'datasets', 'incidents'])
+  for (final name in [
+    'news',
+    'weekly',
+    'models',
+    'papers',
+    'security',
+    'cves',
+    'releases',
+    'datasets',
+    'incidents',
+    'games',
+  ])
     '$name.json': fixture('$name.json'),
 };
 
@@ -109,7 +120,7 @@ Future<Widget> buildTestApp({
 }) async {
   AppConfig.networkImages = false;
   AppConfig.imageOverride = images ? fixtureImage : null;
-  AppConfig.appVersion = '5.0.0';
+  AppConfig.appVersion = '5.1.0';
   // Açılış ekranı testlerde beklenmez (veri gelir gelmez kapanır); açılış ekranı testi süreyi kendisi verir.
   AppConfig.splashMinimum = Duration.zero;
   Fmt.now = () => testNow;

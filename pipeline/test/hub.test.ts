@@ -30,6 +30,8 @@ function news(id: string, overrides: Partial<NewsItem> = {}): NewsItem {
     category: 'security',
     area: 'security',
     subtopic: 'CVE & Exploit',
+    subtopicVersion: 0,
+    format: 'news',
     tags: [],
     translated: true,
     points: null,
@@ -154,6 +156,9 @@ describe('veri sekmeleri', () => {
         throw new Error('HTTP 500');
       },
       incidents: async () => ({ items: [], failed: [] }),
+      games: async () => {
+        throw new Error('HTTP 503');
+      },
     };
     const state = emptyState();
     state.security = [{ cveId: 'CVE-2026-2' } as State['security'][number]];

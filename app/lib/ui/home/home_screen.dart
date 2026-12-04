@@ -71,6 +71,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final t = context.tp;
+    // Alt menüdeki "Akış"a dokunulunca en üste kay (zaten Akış'taysa logodaki gibi yenile).
+    ref.listen(homeTopProvider, (previous, next) {
+      if (next.refresh) {
+        _logoTap();
+      } else if (_scroll.hasClients) {
+        _scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+      }
+    });
     final settings = ref.watch(settingsProvider);
     final tab = ref.watch(homeTabProvider);
     final filter = ref.watch(homeFilterProvider);

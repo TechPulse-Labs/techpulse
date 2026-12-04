@@ -1,4 +1,4 @@
-/// Uygulamanın sekiz alanı ve her alanın dört alt başlığı (Keşfet → alan sayfasındaki sekmeler).
+/// Uygulamanın sekiz alanı ve her alanın alt başlıkları (Keşfet → alan sayfasındaki sekmeler).
 /// Kimlikler veri hattıyla (pipeline/src/areas.ts) aynıdır.
 enum Area {
   ai('Yapay Zekâ'),
@@ -55,11 +55,19 @@ const Map<Area, List<Subtopic>> kSubtopics = {
       'Araştırma',
       'Günün en çok ilgi gören araştırma makaleleri Türkçe özetleriyle, laboratuvarların araştırma duyuruları ise haber olarak listelenir.',
     ),
+    Subtopic(
+      'Üretken Medya',
+      'Görsel, video, ses ve müzik üreten yapay zekâ modelleri ve araçları (Sora, Veo, Midjourney, FLUX, ElevenLabs gibi) bu sekmede.',
+    ),
+    Subtopic(
+      'Sektör & Politika',
+      'Yapay zekâ şirketlerinin yatırımları ve iş birlikleri, AB Yapay Zekâ Yasası gibi düzenlemeler, telif davaları ve etik tartışmalar yer alır.',
+    ),
   ],
   Area.security: [
     Subtopic(
       'CVE & Exploit',
-      'Son yedi günde yayımlanan kritik açıklar (CVSS 9 ve üzeri), CISA’nın aktif olarak sömürüldüğünü doğruladığı açıklar ve bu açıklara dair haberler bir arada.',
+      'Son günlerde yayımlanan kritik, yüksek ve orta seviyeli açıklar (CVSS puan eşiğini siz seçersiniz), CISA’nın aktif olarak sömürüldüğünü doğruladığı açıklar ve bu açıklara dair haberler bir arada.',
     ),
     Subtopic(
       'Aktif Saldırılar',
@@ -72,6 +80,14 @@ const Map<Area, List<Subtopic>> kSubtopics = {
     Subtopic(
       'Savunma',
       'Tespit ve müdahale yöntemleri, yeni savunma teknolojileri ve açık kaynak güvenlik araçlarının son sürümleri bu sekmede.',
+    ),
+    Subtopic(
+      'Kriptografi',
+      'Şifreleme algoritmaları ve protokolleri, kuantum sonrası kriptografi (ML-KEM, ML-DSA), TLS, sertifikalar ve anahtar yönetimi anlatılır.',
+    ),
+    Subtopic(
+      'OT & Kritik Altyapı',
+      'Endüstriyel kontrol sistemlerine (ICS/SCADA), enerji, su, sağlık ve ulaşım altyapılarına yönelik açıkları ve saldırıları takip edebilirsiniz.',
     ),
   ],
   Area.software: [
@@ -91,6 +107,14 @@ const Map<Area, List<Subtopic>> kSubtopics = {
       'Mimari',
       'Sistem tasarımı, ölçekleme deneyimleri ve büyük şirketlerin mühendislik bloglarından çıkan dersler bu sekmede.',
     ),
+    Subtopic(
+      'İşletim Sistemleri',
+      'Linux çekirdeği ve dağıtımları, Windows ve macOS güncellemeleri, sistem programlama ve sürücülerdeki gelişmeler bu sekmede.',
+    ),
+    Subtopic(
+      'Geliştirici Araçları',
+      'IDE’ler ve editörler, Git ve kod barındırma platformları, derleme, test ve hata ayıklama araçlarındaki yenilikler yer alır.',
+    ),
   ],
   Area.mobile: [
     Subtopic(
@@ -108,6 +132,14 @@ const Map<Area, List<Subtopic>> kSubtopics = {
     Subtopic(
       'Mağaza',
       'App Store ve Google Play politikaları, inceleme ve ret süreçleri, komisyonlar ve zorunlu SDK geçiş tarihleri anlatılır.',
+    ),
+    Subtopic(
+      'Cihazlar & Giyilebilir',
+      'Yeni telefonlar, tabletler, akıllı saatler ve giyilebilir cihazlar; geliştiricileri ilgilendiren donanım özellikleriyle birlikte anlatılır.',
+    ),
+    Subtopic(
+      'Tasarım & UX',
+      'Mobil arayüz tasarımı, Material Design ve Apple’ın tasarım yönergeleri, erişilebilirlik ve kullanıcı deneyimi bu sekmede.',
     ),
   ],
   Area.embedded: [
@@ -127,6 +159,18 @@ const Map<Area, List<Subtopic>> kSubtopics = {
       'IoT',
       'Matter, Zigbee, BLE ve MQTT gibi bağlantı teknolojileri, akıllı ev platformları ve uç bilişimdeki gelişmeleri takip edebilirsiniz.',
     ),
+    Subtopic(
+      'Bilgisayar Donanımı',
+      'Ekran kartları (GPU), işlemciler (CPU), RAM, SSD ve anakartlar; yeni ürünler, performans testleri ve fiyatlar bu sekmede.',
+    ),
+    Subtopic(
+      'Savunma & Havacılık',
+      'Savunma sanayii, havacılık ve uzay sistemlerindeki elektronik ve gömülü yazılım: insansız hava araçları, radar, uydu ve aviyonik.',
+    ),
+    Subtopic(
+      'Otomotiv & Robotik',
+      'Araç elektroniği ve yazılım tanımlı araçlar, otonom sürüş, robotlar ve endüstriyel otomasyondaki gelişmeleri takip edebilirsiniz.',
+    ),
   ],
   Area.cloud: [
     Subtopic(
@@ -144,6 +188,14 @@ const Map<Area, List<Subtopic>> kSubtopics = {
     Subtopic(
       'Kesinti & İzleme',
       'Büyük bulut ve geliştirici platformlarının son bir haftadaki kesintileri ile izleme ve gözlemlenebilirlik araçlarının son sürümleri bir arada.',
+    ),
+    Subtopic(
+      'Ağ & Veri Merkezi',
+      'Veri merkezi yatırımları ve enerji kullanımı, ağ altyapısı, CDN, DNS ve yeni bulut bölgeleri bu sekmede.',
+    ),
+    Subtopic(
+      'Serverless & Platformlar',
+      'Serverless ve edge çalıştırma ortamları, Vercel, Netlify ve Fly.io gibi geliştirici platformları ile platform mühendisliği yer alır.',
     ),
   ],
   Area.data: [
@@ -163,6 +215,14 @@ const Map<Area, List<Subtopic>> kSubtopics = {
       'ETL',
       'Spark, Kafka, Airflow, dbt ve Iceberg gibi veri mühendisliği araçlarının haberleri ve son sürümleri yer alır.',
     ),
+    Subtopic(
+      'Analitik & BI',
+      'Veri analizi, iş zekâsı ve görselleştirme araçları (Power BI, Tableau, Looker), raporlama ve ürün analitiği anlatılır.',
+    ),
+    Subtopic(
+      'Veri Platformları',
+      'Snowflake, Databricks ve BigQuery gibi veri platformlarını, lakehouse mimarisini, veri kataloğu ve yönetişimini takip edebilirsiniz.',
+    ),
   ],
   Area.gamedev: [
     Subtopic(
@@ -181,26 +241,47 @@ const Map<Area, List<Subtopic>> kSubtopics = {
       'Mobil Oyun',
       'Mobil oyun pazarı, gelir modelleri, LiveOps ve oyuncu kazanımı ile Türkiye’deki mobil oyun stüdyoları yer alır.',
     ),
+    Subtopic(
+      'Popüler Oyunlar',
+      'Steam’de çok satan ve en çok oynanan oyunlar ile yeni çıkan popüler oyunların haberleri: oyuncuların neyi sevdiğini buradan takip edebilirsiniz.',
+    ),
+    Subtopic(
+      'Oyun Tasarımı',
+      'Oyun ve seviye tasarımı, anlatı, bağımsız (indie) oyun geliştirme ve stüdyoların geliştirme hikâyeleri bu sekmede.',
+    ),
   ],
 };
 
 /// Alan sayfasındaki sekme: "Tümü", alt başlıklar ve Siber Güvenlik'te "OWASP Top 10".
 class HubTab {
-  const HubTab._(this.name, this.desc, this.subtopic, {this.owasp = false});
+  const HubTab._(this.name, this.desc, this.subtopic, {this.owasp = false, this.articles = false});
 
   final String name;
   final String desc;
 
-  /// Alt başlık sekmesinde alt başlığın adı; "Tümü" ve "OWASP Top 10"da null.
+  /// Alt başlık sekmesinde alt başlığın adı; "Tümü", "Yazılar" ve "OWASP Top 10"da null.
   final String? subtopic;
   final bool owasp;
 
-  bool get all => subtopic == null && !owasp;
+  /// "Yazılar": alandaki blog yazıları, rehberler, incelemeler ve mühendislik yazıları.
+  final bool articles;
+
+  bool get all => subtopic == null && !owasp && !articles;
 }
 
-/// Bir alanın sekmeleri: önce "Tümü", sonra alt başlıklar.
+/// Bir alanın sekmeleri: önce "Tümü" ve "Yazılar", sonra alt başlıklar.
 List<HubTab> hubTabs(Area area) => [
-  HubTab._('Tümü', '${area.label} alanındaki bütün haberler, en yeni en üstte olacak şekilde sıralanır.', null),
+  HubTab._(
+    'Tümü',
+    '${area.label} alanındaki bütün haberler ve yazılar, en yeni en üstte olacak şekilde sıralanır.',
+    null,
+  ),
+  HubTab._(
+    'Yazılar',
+    '${area.label} alanında yazılmış blog yazıları, rehberler, incelemeler ve mühendislik yazıları; uzman yazarlardan ve geliştirici topluluklarından (DEV, Medium ve şirket blogları).',
+    null,
+    articles: true,
+  ),
   for (final s in area.subtopics) HubTab._(s.name, s.desc, s.name),
   if (area == Area.security)
     const HubTab._(

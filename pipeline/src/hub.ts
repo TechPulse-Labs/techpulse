@@ -1,9 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AREA_INFO, areaOfSubtopic } from './areas.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/releases.ts';
-import { fetchCriticalCves, fetchIncidents, fetchTrendingDatasets, type Cve, type Dataset, type Incident } from './sources/trackers.ts';
-import { MODEL_SUMMARY_VERSION, SCHEMA_VERSION, type Envelope, type SourceStatus, type State } from './types.ts';
+import { fetchPopularGames, type Game } from './sources/games.ts';
+import { fetchCves, fetchIncidents, fetchTrendingDatasets, type Cve, type Dataset, type Incident } from './sources/trackers.ts';
+import { MODEL_SUMMARY_VERSION, SCHEMA_VERSION, SUBTOPIC_VERSION, type Envelope, type SourceStatus, type State } from './types.ts';
 import { errorMessage, fetchJson, log, mapLimit } from './util.ts';
 
 /**
@@ -16,9 +18,10 @@ export interface HubState {
   cves: Cve[];
   datasets: Dataset[];
   incidents: Incident[];
+  games: Game[];
 }
 
-export const HUB_FILES = ['releases', 'cves', 'datasets', 'incidents'] as const;
+export const HUB_FILES = ['releases', 'cves', 'datasets', 'incidents', 'games'] as const;
 type HubKey = (typeof HUB_FILES)[number];
 
 export interface HubFetchers {
@@ -26,6 +29,7 @@ export interface HubFetchers {
   cves: () => Promise<Cve[]>;
   datasets: () => Promise<Dataset[]>;
   incidents: () => Promise<{ items: Incident[]; failed: string[] }>;
+  games: () => Promise<Game[]>;
 }
 
 export function defaultHubFetchers(token: string | undefined, now: Date): HubFetchers {
@@ -34,13 +38,14 @@ export function defaultHubFetchers(token: string | undefined, now: Date): HubFet
       const project = RELEASE_PROJECTS.find((p) => p.id === id);
       return project ? fetchLatestRelease(project, token) : null;
     },
-    cves: () => fetchCriticalCves(now),
+    cves: () => fetchCves(now),
     datasets: () => fetchTrendingDatasets(),
     incidents: () => fetchIncidents(now),
+    games: () => fetchPopularGames(),
   };
 }
 
-export const emptyHub = (): HubState => ({ releases: [], cves: [], datasets: [], incidents: [] });
+export const emptyHub = (): HubState => ({ releases: [], cves: [], datasets: [], incidents: [], games: [] });
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -113,10 +118,10 @@ export async function collectHub(
         ? { ...cve, titleTr: before.titleTr ?? null, summaryTr: before.summaryTr }
         : cve;
     });
-    status('nvd', 'NVD (kritik CVE)', 'https://nvd.nist.gov', true, cves.length, null);
+    status('nvd', 'NVD (CVE)', 'https://nvd.nist.gov', true, cves.length, null);
   } catch (error) {
     log.warn(`NVD: ${errorMessage(error)}`);
-    status('nvd', 'NVD (kritik CVE)', 'https://nvd.nist.gov', false, 0, errorMessage(error));
+    status('nvd', 'NVD (CVE)', 'https://nvd.nist.gov', false, 0, errorMessage(error));
     cves = previous.cves.filter((c) => now.getTime() - Date.parse(c.publishedAt) < WEEK_MS);
   }
   for (const cve of cves) cve.kev = kevIds.has(cve.id);
@@ -153,7 +158,28 @@ export async function collectHub(
     incidents = previous.incidents.filter((i) => now.getTime() - Date.parse(i.startedAt) < WEEK_MS);
   }
 
-  return { releases, cves, datasets, incidents };
+  // Popüler oyunlar (Steam)
+  const oldGames = new Map(previous.games.map((g) => [`${g.list}:${g.id}`, g]));
+  let games: Game[];
+  try {
+    games = (await fetchers.games()).map((g) => {
+      const before = oldGames.get(`${g.list}:${g.id}`);
+      if (before && before.descriptionOriginal === g.descriptionOriginal && before.summaryTr) return { ...g, summaryTr: before.summaryTr };
+      // Steam'in Türkçe mağaza metni varsa doğrudan kullanılır.
+      return hasTurkishLetters(g.descriptionOriginal) ? { ...g, summaryTr: g.descriptionOriginal } : g;
+    });
+    status('steam', 'Steam (popüler oyunlar)', 'https://store.steampowered.com', true, games.length, null);
+  } catch (error) {
+    log.warn(`Steam: ${errorMessage(error)}`);
+    status('steam', 'Steam (popüler oyunlar)', 'https://store.steampowered.com', false, 0, errorMessage(error));
+    games = previous.games;
+  }
+
+  return { releases, cves, datasets, incidents, games };
+}
+
+function hasTurkishLetters(text: string): boolean {
+  return /[çğıöşüÇĞİÖŞÜ]/.test(text);
 }
 
 // ---------------------------------------------------------------------------
@@ -222,7 +248,7 @@ export interface ExtrasSummary {
  * dolunca kalanlar sonraki çalışmaya kalır.
  */
 export async function writeExtras(state: State, hub: HubState, llm: LlmClient, options: { maxRequests?: number; now?: Date } = {}): Promise<ExtrasSummary> {
-  const maxRequests = options.maxRequests ?? 10;
+  const maxRequests = options.maxRequests ?? 12;
   const now = options.now ?? new Date();
   const jobs: ExtrasJob[] = [
     {
@@ -243,12 +269,35 @@ export async function writeExtras(state: State, hub: HubState, llm: LlmClient, o
         return true;
       },
     },
+    // Alt başlık denetimi: henüz denetlenmemiş haberler, alanlarının alt başlıklarından yalnızca gerçekten
+    // anlattıkları konuya yerleştirilir; hiçbirine uymayan haber yalnızca "Tümü" sekmesinde görünür.
+    ...AREA_INFO.map(
+      (area): ExtrasJob => ({
+        name: `alt başlık (${area.label})`,
+        instruction: `Her kayıt "${area.label}" alanında bir haber. title: haberin ASIL konusu olan alt başlığın adını aşağıdaki listeden birebir yaz. Haber bu alt başlıklardan hiçbirinin konusunu doğrudan anlatmıyorsa (yalnızca dolaylı ilgiliyse) boş metin ("") yaz; zorlama yapma. summary: "".\nAlt başlıklar:\n${area.subtopics.map((sub) => `- ${sub.name}: ${sub.desc}`).join('\n')}`,
+        batch: 30,
+        items: state.news
+          .filter((n) => n.area === area.id && !n.hidden && n.titleTr && n.subtopicVersion < SUBTOPIC_VERSION)
+          .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+          .map((n) => ({ id: n.id, input: `${n.titleTr}\n${n.summaryTr ?? ''}\n(Özgün başlık: ${n.titleOriginal})` })),
+        apply: (id, title) => {
+          const n = state.news.find((x) => x.id === id);
+          if (!n) return false;
+          n.subtopic = title && areaOfSubtopic(title) === n.area ? title : null;
+          n.subtopicVersion = SUBTOPIC_VERSION;
+          return true;
+        },
+      }),
+    ),
     {
-      name: 'kritik CVE',
+      name: 'CVE',
       instruction:
-        'Her kayıt NVD\'de yeni yayımlanmış kritik (CVSS 9 ve üzeri) bir güvenlik açığı. title: "Ürün: açık türü" biçiminde kısa Türkçe başlık (en fazla 80 karakter, ör. "Synology MailPlus Server: yetkisiz dosya okuma ve yazma"). summary: 1-2 cümle; etkilenen ürün ve sürümler, açığın türü ve saldırgana etkisi.',
-      batch: 10,
-      items: hub.cves.filter((c) => !c.summaryTr).map((c) => ({ id: c.id, input: `${c.id} (CVSS ${c.score})\n${c.descriptionOriginal}` })),
+        'Her kayıt NVD\'de yeni yayımlanmış bir güvenlik açığı (CVSS puanı verildi). title: "Ürün: açık türü" biçiminde kısa Türkçe başlık (en fazla 80 karakter, ör. "Synology MailPlus Server: yetkisiz dosya okuma ve yazma"). summary: 1-2 cümle; etkilenen ürün ve sürümler, açığın türü ve saldırgana etkisi.',
+      batch: 15,
+      items: hub.cves
+        .filter((c) => !c.summaryTr)
+        .sort((a, b) => b.score - a.score)
+        .map((c) => ({ id: c.id, input: `${c.id} (CVSS ${c.score})\n${c.descriptionOriginal}` })),
       apply: (id, title, summary) => {
         const c = hub.cves.find((x) => x.id === id);
         if (!c || !summary) return false;
@@ -311,6 +360,20 @@ export async function writeExtras(state: State, hub: HubState, llm: LlmClient, o
         const d = hub.datasets.find((x) => x.id === id);
         if (!d || !summary) return false;
         d.summaryTr = summary;
+        return true;
+      },
+    },
+    {
+      name: 'oyun',
+      instruction: 'Her kayıt Steam\'de popüler bir oyun; açıklama mağaza metnidir. title: "". summary: 1-2 cümle; oyunun türü ve oyuncuya ne vaat ettiği (pazarlama dili ve abartı olmadan).',
+      batch: 10,
+      items: hub.games
+        .filter((g) => !g.summaryTr && g.descriptionOriginal)
+        .map((g) => ({ id: `${g.list}:${g.id}`, input: `${g.name}${g.genres.length ? ` — tür: ${g.genres.join(', ')}` : ''}\n${g.descriptionOriginal}` })),
+      apply: (id, _title, summary) => {
+        const g = hub.games.find((x) => `${x.list}:${x.id}` === id);
+        if (!g || !summary) return false;
+        g.summaryTr = summary;
         return true;
       },
     },

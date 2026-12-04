@@ -78,6 +78,49 @@ final datasetsProvider = StreamProvider<Snapshot<List<DatasetInfo>>>(
 final incidentsProvider = StreamProvider<Snapshot<List<IncidentInfo>>>(
   (ref) => ref.watch(repositoryProvider).watch(Endpoint.incidents, IncidentInfo.parse),
 );
+final gamesProvider = StreamProvider<Snapshot<List<GameInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.games, GameInfo.parse),
+);
+
+/// Güvenlik açıkları listesinde gösterilecek en düşük CVSS puanı (telefonda saklanır); null: tümü.
+class CvssMinController extends Notifier<int?> {
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  /// Seçilebilen eşikler.
+  static const options = [9, 8, 7, 6, 5, 4];
+
+  @override
+  int? build() {
+    final value = _prefs.getInt(PrefKeys.cvssMin);
+    return options.contains(value) ? value : null;
+  }
+
+  void set(int? min) {
+    state = options.contains(min) ? min : null;
+    unawaited(state == null ? _prefs.remove(PrefKeys.cvssMin) : _prefs.setInt(PrefKeys.cvssMin, state!));
+  }
+}
+
+final cvssMinProvider = NotifierProvider<CvssMinController, int?>(CvssMinController.new);
+
+/// Alt menüde zaten açık olan "Akış"a dokunulunca akış en üste kayar (logoya dokunmak gibi). Her dokunuşta
+/// sayaç artar; [HomeTopRequest.refresh] true ise akış ayrıca yenilenir.
+@immutable
+class HomeTopRequest {
+  const HomeTopRequest(this.serial, {required this.refresh});
+
+  final int serial;
+  final bool refresh;
+}
+
+class HomeTopController extends Notifier<HomeTopRequest> {
+  @override
+  HomeTopRequest build() => const HomeTopRequest(0, refresh: false);
+
+  void request({required bool refresh}) => state = HomeTopRequest(state.serial + 1, refresh: refresh);
+}
+
+final homeTopProvider = NotifierProvider<HomeTopController, HomeTopRequest>(HomeTopController.new);
 
 /// Akışı ağdan yeniler. Başarısız olursa kullanıcıya gösterilecek hatayı döndürür.
 Future<AppException?> refreshFeeds(WidgetRef ref) async {
@@ -111,6 +154,8 @@ abstract final class PrefKeys {
   static const notifications = 'techpulse_notifications';
   static const notifiedIds = 'techpulse_notified_ids';
   static const notificationOrder = 'techpulse_notification_order';
+  static const cvssMin = 'techpulse_cvss_min';
+  static const notificationPermissionAsked = 'techpulse_notification_permission_asked';
 }
 
 @immutable
@@ -453,7 +498,7 @@ class NotificationsController extends Notifier<List<AppNotification>> {
     unawaited(_prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
   }
 
-  /// Yeni gelen önemli gelişmeleri bildirim listesine ekler (bkz. [addNotifications]) ve eklenenleri döndürür.
+  /// Seçili alanlardaki yeni haberleri bildirim listesine ekler (bkz. [addNotifications]) ve eklenenleri döndürür.
   List<AppNotification> sync(List<NewsItem> items, DateTime now) {
     final added = addNotifications(_prefs, items, now);
     if (added.isNotEmpty) state = build();
@@ -566,18 +611,21 @@ List<AppNotification> _storedNotifications(SharedPreferences prefs) {
   }
 }
 
-/// Yeni gelen önemli gelişmeleri (önem 4-5, son 48 saat) okunmamış bildirim olarak listeye ekler ve eklenenleri
-/// döndürür. İlk açılışta en fazla 5, sonra her denetimde en fazla 10 kayıt eklenir; liste 50 kayıtla sınırlıdır.
-/// Bir kez bildirilen haber, listeden silinse de yeniden eklenmez. Uygulama ve arka plan görevi bunu birlikte kullanır.
+/// Seçili alanlardaki (alan seçilmemişse bütün alanlardaki) yeni haber ve yazıları (son 48 saat) okunmamış bildirim
+/// olarak listeye ekler ve eklenenleri döndürür. İlk denetimde yalnızca en yeni 5 kayıt eklenir (geçmiş birikmiş
+/// haberler bildirim yağmuruna dönüşmesin), sonra her denetimde en fazla 30. Liste 50 kayıtla sınırlıdır; bir kez
+/// bildirilen haber, listeden silinse de yeniden eklenmez. Uygulama ve arka plan görevi bunu birlikte kullanır.
 List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> items, DateTime now) {
   final notified = (prefs.getStringList(PrefKeys.notifiedIds) ?? const <String>[]).toSet();
   final firstRun = !prefs.containsKey(PrefKeys.notifiedIds);
+  final stored = prefs.getStringList(PrefKeys.interests);
+  final interests = stored == null ? Area.defaultInterests : stored.map(Area.fromId).whereType<Area>().toList();
   final fresh =
       items
           .where(
             (n) =>
                 n.readable &&
-                (n.importance ?? 0) >= 4 &&
+                (interests.isEmpty || interests.contains(n.area)) &&
                 now.difference(n.publishedAt).inHours < 48 &&
                 !notified.contains(n.id),
           )
@@ -588,12 +636,14 @@ List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> i
     return const [];
   }
   final added = fresh
-      .take(firstRun ? 5 : 10)
+      .take(firstRun ? 5 : 30)
       .map((n) => AppNotification(id: n.id, area: n.area!, title: n.title, publishedAt: n.publishedAt, unread: true))
       .toList();
+  // İlk denetimde eklenmeyen eski haberler de "bildirildi" sayılır; sonraki denetimde topluca gelmezler.
+  final seen = firstRun ? fresh.map((n) => n.id) : added.map((n) => n.id);
   final list = [...added, ..._storedNotifications(prefs)].take(NotificationsController.limit).toList();
   unawaited(prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
-  unawaited(prefs.setStringList(PrefKeys.notifiedIds, [...added.map((n) => n.id), ...notified].take(400).toList()));
+  unawaited(prefs.setStringList(PrefKeys.notifiedIds, [...seen, ...notified].take(600).toList()));
   return added;
 }
 

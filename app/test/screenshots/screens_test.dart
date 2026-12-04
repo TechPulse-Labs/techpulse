@@ -30,6 +30,14 @@ void main() {
       await expectLater(find.byType(TechPulseApp), matchesGoldenFile('goldens/${suffix}_$name.png'));
     }
 
+    /// Öğeyi görünür yapıp dokunur (yatay kayan sekmeler ve uzun sayfalar için).
+    Future<void> tapIn(WidgetTester tester, Finder finder) async {
+      await tester.ensureVisible(finder);
+      await settle(tester);
+      await tester.tap(finder);
+      await settle(tester);
+    }
+
     Future<void> scrollTo(WidgetTester tester, Finder target, {double delta = 300}) async {
       await tester.scrollUntilVisible(target, delta, scrollable: find.byType(Scrollable).last);
       await settle(tester);
@@ -45,8 +53,7 @@ void main() {
       await shot(tester, '00_splash');
       await settle(tester, frames: 20);
       await shot(tester, '01_onboarding');
-      await tester.tap(find.text('Anladım'));
-      await settle(tester);
+      await tapIn(tester, find.text('Anladım'));
       await tester.tap(find.text('Yapay Zekâ'));
       await tester.tap(find.text('Veri Bilimi'));
       await tester.enterText(find.byType(TextField).first, 'Esma');
@@ -145,43 +152,65 @@ void main() {
       await tester.tap(find.text('Yapay Zekâ').first);
       await settle(tester);
       await shot(tester, '13_hub_all');
-      await tester.tap(find.text('Modeller'));
-      await settle(tester);
+      await tapIn(tester, find.text('Modeller'));
       await shot(tester, '14_hub_models');
-      await tester.tap(find.text('Araştırma'));
-      await settle(tester);
+      await tapIn(tester, find.text('Araştırma'));
       await shot(tester, '15_hub_research');
-      await tester.tap(find.text('Keşfet').first);
+      await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 
       await tester.tap(find.text('Siber Güvenlik').first);
       await settle(tester);
-      await tester.tap(find.text('CVE & Exploit'));
-      await settle(tester);
+      await tapIn(tester, find.text('CVE & Exploit'));
       await shot(tester, '16_hub_cve');
-      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+      await tester.tap(find.text('7+'));
+      await settle(tester);
+      await shot(tester, '16b_hub_cve_threshold');
+      await tester.ensureVisible(find.text('OWASP Top 10'));
       await settle(tester);
       await tester.tap(find.text('OWASP Top 10'));
       await settle(tester);
       await shot(tester, '17_hub_owasp');
-      await tester.tap(find.text('Keşfet').first);
+      await tester.tap(find.text('Yıl seç'));
+      await settle(tester);
+      await shot(tester, '17b_owasp_years');
+      await tester.tap(find.text('2017'));
+      await settle(tester);
+      await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 
       await tester.tap(find.text('Bulut & DevOps').first);
       await settle(tester);
-      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+      await tester.ensureVisible(find.text('Kesinti & İzleme'));
       await settle(tester);
       await tester.tap(find.text('Kesinti & İzleme'));
       await settle(tester);
       await shot(tester, '18_hub_incidents');
-      await tester.tap(find.text('Keşfet').first);
+      await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 
       await tester.tap(find.text('Veri Bilimi').first);
       await settle(tester);
-      await tester.tap(find.text('Kütüphaneler'));
-      await settle(tester);
+      await tapIn(tester, find.text('Kütüphaneler'));
       await shot(tester, '19_hub_releases');
+      await tester.tap(find.text('Keşfet').last);
+      await settle(tester);
+
+      await tester.tap(find.text('Oyun Geliştirme').first);
+      await settle(tester);
+      await tapIn(tester, find.text('Yazılar'));
+      await shot(tester, '28_hub_articles');
+      await tester.ensureVisible(find.text('Popüler Oyunlar'));
+      await settle(tester);
+      await tester.tap(find.text('Popüler Oyunlar'));
+      await settle(tester);
+      await shot(tester, '29_hub_games');
+      await tester.tap(find.text('Keşfet').last);
+      await settle(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'güvenlik');
+      await settle(tester);
+      await shot(tester, '30_search');
     });
 
     testWidgets('ayarlar, okuma geçmişi ve bildirimler ($suffix)', (tester) async {
