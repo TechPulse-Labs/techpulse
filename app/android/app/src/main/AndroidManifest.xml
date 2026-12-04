@@ -34,7 +34,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="esmanuryildizhan.github.io" android:pathPrefix="/techpulse/h/"/>
+                <data android:scheme="https" android:host="techpulse-labs.github.io" android:pathPrefix="/techpulse/h/"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
