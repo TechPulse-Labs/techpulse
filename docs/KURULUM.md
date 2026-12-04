@@ -4,7 +4,7 @@ Bu rehber, hiç mobil programlama bilmeyen biri için adım adım yazıldı.
 
 ## 1. Uygulamayı Android telefona kurmak (5 dakika)
 
-1. Telefonun tarayıcısında şu adresi açın: **github.com/esmanuryildizhan/techpulse/releases/latest**
+1. Telefonun tarayıcısında şu adresi açın: **github.com/TechPulse-Labs/techpulse/releases/latest**
 2. Sayfanın altındaki **Assets** bölümünde **TechPulse.apk** dosyasına dokunun ve indirin (yaklaşık 20 MB).
 3. İndirme bitince bildirimden veya **Dosyalar → İndirilenler** klasöründen **TechPulse.apk** dosyasına dokunun.
 4. Telefon "Bilinmeyen uygulamalar yüklenemez" ya da "Bu kaynaktan yüklemeye izin ver" derse **Ayarlar**'a dokunun, açılan sayfadaki anahtarı açın ve geri dönün.
@@ -20,7 +20,7 @@ Bu rehber, hiç mobil programlama bilmeyen biri için adım adım yazıldı.
 ## 2. Veriler nasıl güncelleniyor?
 
 * GitHub Actions'taki **Veri hattı** iş akışı saatte bir (her saatin 23. dakikasında) kendiliğinden çalışır.
-* 40 kaynağı okur; yeni haberlerin kaynak sayfasını okuyup **yapay zekâ editörüyle** (Claude Haiku 5.5) Türkçe başlık, kısa özet ve ayrıntılı anlatım yazar; sonucu şu adreste yayınlar: `https://esmanuryildizhan.github.io/techpulse/`
+* 40 kaynağı okur; yeni haberlerin kaynak sayfasını okuyup **yapay zekâ editörüyle** (Claude Haiku 5.5) Türkçe başlık, kısa özet ve ayrıntılı anlatım yazar; sonucu şu adreste yayınlar: `https://techpulse-labs.github.io/techpulse/`
 * Editör, depo ayarlarındaki **ANTHROPIC_API_KEY** adlı gizli anahtarı kullanır (GitHub'da depo → **Settings → Secrets and variables → Actions**). Anahtarı kimseyle paylaşmayın, koda veya sohbete yapıştırmayın. Anahtar silinirse veri hattı durmaz; yedek olarak OPUS-MT makine çevirisine döner.
 * Maliyet: Anthropic hesabından ölçülen kullanımla ayda yaklaşık 5 ABD doları. Anthropic Console'da aylık harcama sınırı koymanızı öneririz.
 * **Elle çalıştırmak için:** GitHub'da depoyu açın → **Actions** → soldan **Veri hattı** → sağdaki **Run workflow** → yeşil **Run workflow** düğmesi.

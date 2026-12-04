@@ -32,7 +32,7 @@ def site_parts() -> tuple[str, str]:
     GitHub Actions'ta depodan (GITHUB_REPOSITORY), yerelde varsayılan depodan türetilir. Android bağlantı
     eşleştirmesi büyük/küçük harfe duyarlı olduğu için sunucu adı küçük harfle yazılır.
     """
-    repository = os.environ.get("GITHUB_REPOSITORY") or "esmanuryildizhan/techpulse"
+    repository = os.environ.get("GITHUB_REPOSITORY") or "TechPulse-Labs/techpulse"
     owner, _, repo = repository.partition("/")
     return f"{owner.lower()}.github.io", f"/{repo}/h/"
 

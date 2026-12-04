@@ -490,12 +490,12 @@ void main() {
 
     test('paylaşım bağlantısı ve gelen bağlantıdan haber kimliği', () {
       final item = items.first;
-      expect(shareText(item), '${item.title}\nhttps://esmanuryildizhan.github.io/techpulse/h/${item.id}');
-      expect(AppConfig.shareLink('abc'), 'https://esmanuryildizhan.github.io/techpulse/h/abc');
+      expect(shareText(item), '${item.title}\nhttps://techpulse-labs.github.io/techpulse/h/${item.id}');
+      expect(AppConfig.shareLink('abc'), 'https://techpulse-labs.github.io/techpulse/h/abc');
       const id = '1dc2762f4f39da9084325249';
       expect(PlatformBridge.articleId('techpulse://h/$id'), id);
-      expect(PlatformBridge.articleId('https://esmanuryildizhan.github.io/techpulse/h/$id'), id);
-      expect(PlatformBridge.articleId('https://esmanuryildizhan.github.io/techpulse/h/$id?utm=wa'), id);
+      expect(PlatformBridge.articleId('https://techpulse-labs.github.io/techpulse/h/$id'), id);
+      expect(PlatformBridge.articleId('https://techpulse-labs.github.io/techpulse/h/$id?utm=wa'), id);
       expect(PlatformBridge.articleId('https://example.com/haber'), isNull);
       expect(PlatformBridge.articleId(null), isNull);
     });

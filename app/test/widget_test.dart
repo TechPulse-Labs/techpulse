@@ -389,14 +389,14 @@ void main() {
     await settle(tester, frames: 3);
     expect(find.textContaining('WhatsApp açılamadı.'), findsOneWidget);
     await tapText(tester, 'Bağlantıyı Kopyala');
-    expect(clipboard, '${item.title}\nhttps://esmanuryildizhan.github.io/techpulse/h/${item.id}');
+    expect(clipboard, '${item.title}\nhttps://techpulse-labs.github.io/techpulse/h/${item.id}');
     expect(find.text('Başlık ve haber bağlantısı panoya kopyalandı.'), findsOneWidget);
   });
 
   testWidgets('paylaşılan bağlantı uygulamada haberi açar (açılış ekranından sonra)', (tester) async {
     await start(tester);
     final target = items[3];
-    PlatformBridge.link.value = 'https://esmanuryildizhan.github.io/techpulse/h/${target.id}';
+    PlatformBridge.link.value = 'https://techpulse-labs.github.io/techpulse/h/${target.id}';
     await tester.pump();
     expect(find.byType(SplashScreen), findsOneWidget);
     await settle(tester, frames: 20);

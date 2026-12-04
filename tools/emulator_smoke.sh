@@ -145,7 +145,7 @@ tap_text "Akış" "$(col 0)" "$NAV_Y"
 sleep 2
 
 # Paylaşılan bağlantı: uygulama açıkken bağlantı gelince açılış ekranından sonra haber açılır.
-REPO="${GITHUB_REPOSITORY:-esmanuryildizhan/techpulse}"
+REPO="${GITHUB_REPOSITORY:-TechPulse-Labs/techpulse}"
 OWNER="${REPO%%/*}"
 SITE="https://${OWNER,,}.github.io/${REPO#*/}"
 ID=$(curl -s --max-time 30 "$SITE/v1/news.json" | python3 -c '

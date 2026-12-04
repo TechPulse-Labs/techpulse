@@ -309,8 +309,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // Paylaşım sayfaları ve 21 günlük arşiv (akıştan düşen haberler de bağlantıyla açılabilsin).
   const archive = updateArchive(previousArchive, output.news, now);
   meta.counts.archive = archive.length;
-  const siteUrl = (options.siteUrl ?? options.previousBaseUrl ?? 'https://esmanuryildizhan.github.io/techpulse').replace(/\/+$/, '');
-  const apkUrl = options.apkUrl ?? 'https://github.com/esmanuryildizhan/techpulse/releases/latest/download/TechPulse.apk';
+  const siteUrl = (options.siteUrl ?? options.previousBaseUrl ?? 'https://techpulse-labs.github.io/techpulse').replace(/\/+$/, '');
+  const apkUrl = options.apkUrl ?? 'https://github.com/TechPulse-Labs/techpulse/releases/latest/download/TechPulse.apk';
 
   await writeOutput(options.outDir, output, meta, weekly);
   await writeHub(options.outDir, hub, generatedAt);

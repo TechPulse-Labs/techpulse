@@ -1,4 +1,4 @@
-const UA = 'Mozilla/5.0 (compatible; TechPulseBot/1.0; +https://github.com/esmanuryildizhan/techpulse)';
+const UA = 'Mozilla/5.0 (compatible; TechPulseBot/1.0; +https://github.com/TechPulse-Labs/techpulse)';
 const feeds = process.argv.slice(2);
 const out = [];
 async function get(url) {
