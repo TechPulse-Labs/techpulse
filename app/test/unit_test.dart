@@ -9,6 +9,7 @@ import 'package:techpulse/core/areas.dart';
 import 'package:techpulse/core/format.dart';
 import 'package:techpulse/core/glossary.dart';
 import 'package:techpulse/core/links.dart';
+import 'package:techpulse/core/update_check.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/core/theme.dart';
@@ -26,6 +27,29 @@ import 'package:techpulse/state/providers.dart';
 import 'helpers.dart';
 
 void main() {
+  group('Yeni sürüm denetimi', () {
+    test('sürüm notlarından derleme numarası okunur', () {
+      expect(UpdateCheck.buildFromNotes('Derleme 45 · 2026-12-08 17:16 UTC. Telefona kurmak için'), 45);
+      expect(UpdateCheck.buildFromNotes('sürüm notu'), isNull);
+      expect(UpdateCheck.buildFromNotes(null), isNull);
+    });
+
+    test('yalnızca daha yeni ve ertelenmemiş derleme gösterilir', () {
+      expect(UpdateCheck.newerBuild(installed: 45, latest: 46), 46);
+      expect(UpdateCheck.newerBuild(installed: 45, latest: 45), isNull);
+      expect(UpdateCheck.newerBuild(installed: 45, latest: 44), isNull);
+      expect(UpdateCheck.newerBuild(installed: 45, latest: null), isNull);
+      expect(UpdateCheck.newerBuild(installed: 0, latest: 46), isNull);
+      expect(UpdateCheck.newerBuild(installed: 45, latest: 46, dismissed: 46), isNull);
+      expect(UpdateCheck.newerBuild(installed: 45, latest: 47, dismissed: 46), 47);
+    });
+
+    test('yerel ve test derlemelerinde GitHub\'a sorulmaz', () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await UpdateCheck.check(await SharedPreferences.getInstance()), isNull);
+    });
+  });
+
   group('Dış bağlantılar', () {
     test('yalnızca http ve https adresleri açılır', () {
       expect(webUri('https://example.com/a?b=1')?.host, 'example.com');

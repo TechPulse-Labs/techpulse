@@ -23,6 +23,12 @@ abstract final class AppConfig {
 
   static const String appName = 'TechPulse';
 
+  /// CI'daki derleme numarası (GitHub Actions çalışma numarası). Yerel ve test derlemelerinde 0: sürüm denetimi yapılmaz.
+  static const int buildNumber = int.fromEnvironment('BUILD_NUMBER');
+
+  /// APK'ların yayımlandığı GitHub deposu (sahip/ad).
+  static const String repository = String.fromEnvironment('REPOSITORY', defaultValue: 'TechPulse-Labs/techpulse');
+
   /// Paylaşılan haber sayfalarının kökü (veri adresinin bir üstü): `<site>/h/<kimlik>`.
   static String get siteUrl => apiBaseUrl.replaceFirst(RegExp(r'/v1/?$'), '').replaceFirst(RegExp(r'/+$'), '');
 
