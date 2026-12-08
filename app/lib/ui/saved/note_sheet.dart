@@ -9,7 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/sheet.dart';
 
 /// Kişisel çalışma notu (en fazla 100 kelime). [paraKey] verilirse paragrafın satır arası notudur.
-/// [autoPrompt]: haber yeni kaydedildi ("Kaydedildi — Çalışma Notu Ekle", "Atla").
+/// [autoPrompt]: haber yeni kaydedildi ("Çalışma Notu Ekle", "Atla").
 ///
 /// Haber henüz kaydedilmemişse pencereyi açmak onu kaydetmez: haber ancak "Notu Kaydet"e basılınca notuyla birlikte
 /// kaydedilir. Yanlışlıkla açılan ya da vazgeçilen not hiçbir iz bırakmaz.
@@ -103,7 +103,7 @@ class _NoteBodyState extends ConsumerState<_NoteBody> {
     final title = para
         ? '${widget.paraNumber ?? 1}. Paragraf Çalışma Notu'
         : widget.autoPrompt
-        ? 'Kaydedildi — Çalışma Notu Ekle'
+        ? 'Çalışma Notu Ekle'
         : 'Kişisel Çalışma Notu';
     final subtitle = para
         ? 'Satır arası çalışma notu (maks. 100 kelime)'

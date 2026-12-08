@@ -57,7 +57,7 @@ interface Entry {
   content: string;
 }
 
-/** Görsel adresini doğrular: yalnızca https (http olanlar https'e yükseltilir), izleme pikselleri atlanır. */
+/** Görsel adresini doğrular: yalnızca https (http olanlar https'e yükseltilir), izleme pikselleri ve profil fotoğrafları atlanır. */
 export function normalizeImageUrl(raw: unknown, base?: string): string | null {
   // Bazı siteler og:image adresini iki kez kodlar (&amp;#038;); çözülmezse adres bozulur.
   const value = decodeHTML(decodeHTML(str(raw).trim()));
@@ -73,6 +73,8 @@ export function normalizeImageUrl(raw: unknown, base?: string): string | null {
   const href = url.toString();
   if (/(feedburner|feedsportal|doubleclick|pixel|tracking|gravatar\.com|s\.w\.org\/images\/core\/emoji|\/emoji\/|spacer\.gif|1x1)/i.test(href)) return null;
   if (/\.(svg|ico)(\?|$)/i.test(url.pathname)) return null;
+  // Profil fotoğrafları (ör. paylaşılan tweet'in yazarı) haberin görseli değildir; alanın kapak görseli kullanılır.
+  if (/pbs\.twimg\.com\/profile_images|avatars\.githubusercontent\.com|\/avatars?\//i.test(href)) return null;
   return href;
 }
 

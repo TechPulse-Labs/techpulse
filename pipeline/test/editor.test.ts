@@ -141,6 +141,9 @@ describe('akış görselleri', () => {
       normalizeImageUrl('https://cdn.example.com/a.jpg?quality=90&amp;#038;strip=all'),
       'https://cdn.example.com/a.jpg?quality=90&strip=all',
     );
+    // Profil fotoğrafları haber görseli sayılmaz.
+    assert.equal(normalizeImageUrl('https://pbs.twimg.com/profile_images/1/abc_400x400.jpg'), null);
+    assert.equal(normalizeImageUrl('https://avatars.githubusercontent.com/u/1?v=4'), null);
     assert.match(byTitle.get('Inline image in content')?.content ?? '', /full article body/);
     assert.equal(byTitle.get('Thumbnail only')?.content, '');
   });
@@ -328,11 +331,12 @@ describe('yapay zekâ editörü', () => {
     assert.equal(phi.importance, 5);
     assert.equal(phi.readingMinutes, 1);
 
-    // Sayfası okunamayan haber kısa yazılır, teknik anlatım içermez; görseli Wikipedia'dan bulunur.
+    // Sayfası okunamayan haber kısa yazılır, teknik anlatım içermez; görseli yoksa uygulama alanın kapağını gösterir
+    // (konu adıyla Wikipedia'da görsel aranmaz).
     const hn = news.items.find((n) => n.sourceId === 'hacker-news' && !n.url.includes('github.com'))!;
     assert.equal(hn.content!.basis, 'excerpt');
     assert.equal(hn.content!.technical, null);
-    assert.equal(hn.imageUrl, 'https://upload.wikimedia.org/phi.jpg');
+    assert.equal(hn.imageUrl, null);
 
     // İstekler: sayfa metni, kısa yazma talimatı, Teknik istekte Temel'in özeti ve kavram anahtarları.
     const phiRequest = requests.find((r) => r.schema === NEWS_SCHEMA && r.user.includes('Introducing Phi-5'))!;
