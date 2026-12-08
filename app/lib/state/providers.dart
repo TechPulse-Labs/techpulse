@@ -75,6 +75,87 @@ final extendedArticlesProvider = Provider<List<NewsItem>>(
   (ref) => [...ref.watch(articlesProvider), ...ref.watch(archivedItemsProvider)],
 );
 
+/// Bir yıllık kart arşivinin aylık dosyalarının önbellek anahtarı (ör. `month_2026-12`).
+String monthCacheKey(String month) => 'month_$month';
+
+/// Telefonda tutulan aylık kart önbellekleri: içinde bulunulan ay ve önceki 12 ay; daha eskileri açılışta silinir.
+Set<String> monthCacheKeys(DateTime now) => {
+  for (var i = 0; i <= 12; i++)
+    monthCacheKey(
+      '${DateTime(now.year, now.month - i).year.toString().padLeft(4, '0')}-'
+      '${DateTime(now.year, now.month - i).month.toString().padLeft(2, '0')}',
+    ),
+};
+
+final _monthPattern = RegExp(r'^\d{4}-\d{2}$');
+final _hashPattern = RegExp(r'"hash":"([0-9a-f]+)"');
+
+/// "1 yıl" filtresi: son bir yılın metinsiz haber kartları (v1/archive/months). Yalnızca bu filtre seçilince
+/// indirilir. Dizindeki özeti değişmemiş aylar telefondaki önbellekten okunur; çoğunlukla yalnızca içinde bulunulan
+/// ay indirilir. Ağ yoksa önbellekteki aylar gösterilir.
+final yearCardsProvider = FutureProvider<List<NewsItem>>((ref) async {
+  final source = ref.watch(dataSourceProvider);
+  final store = ref.watch(localStoreProvider);
+  Future<CachedBody?> cached(String month) async {
+    try {
+      return await store.readCache(monthCacheKey(month));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? months;
+  try {
+    final index = jsonDecode(await source.getText('archive/months/index.json'));
+    final raw = index is Map<String, dynamic> ? index['months'] : null;
+    if (raw is Map<String, dynamic>) months = raw;
+  } catch (_) {
+    months = null; // çevrimdışı: yalnızca önbellekteki aylar
+  }
+  final now = ref.read(clockProvider)();
+  final wanted =
+      months?.keys.where(_monthPattern.hasMatch) ?? monthCacheKeys(now).map((k) => k.substring('month_'.length));
+  final out = <NewsItem>[];
+  for (final month in wanted) {
+    final old = await cached(month);
+    final hash = months?[month];
+    var body =
+        old != null &&
+            (months == null ||
+                _hashPattern.firstMatch(old.body.substring(0, old.body.length.clamp(0, 300)))?.group(1) == hash)
+        ? old.body
+        : null;
+    if (body == null && months != null) {
+      try {
+        body = await source.getText('archive/months/$month.json');
+        await store.writeCache(monthCacheKey(month), body);
+      } catch (_) {
+        body = old?.body;
+      }
+    }
+    if (body == null) continue;
+    try {
+      out.addAll(parseNews(body).items);
+    } catch (_) {
+      // Bozuk bir ay diğerlerini etkilemez.
+    }
+  }
+  return out;
+});
+
+/// "1 yıl" filtresi için: akış, 30 günlük arşiv kartları ve bir yıllık kartlar (tekrarsız).
+final yearArticlesProvider = Provider<List<NewsItem>>((ref) {
+  final base = ref.watch(extendedArticlesProvider);
+  final year = ref.watch(yearCardsProvider).value ?? const <NewsItem>[];
+  if (year.isEmpty) return base;
+  final seen = {for (final n in base) n.id};
+  return [
+    ...base,
+    for (final n in year)
+      if (n.isArchivedCard && !n.hidden && n.area != null && seen.add(n.id)) n,
+  ];
+});
+
 final weeklyDataProvider = Provider<Weekly>((ref) => ref.watch(weeklyProvider).value?.data ?? Weekly.empty);
 
 /// Alt menüde zaten açık olan "Akış"a dokunulunca akış en üste kayar (logoya dokunmak gibi). Her dokunuşta
@@ -140,6 +221,7 @@ Future<AppException?> refreshFeeds(WidgetRef ref) async {
       // Arşiv alınamazsa akış yine günceldir.
     }
   }
+  if (ref.read(yearCardsProvider.exists)) ref.invalidate(yearCardsProvider);
   return null;
 }
 
