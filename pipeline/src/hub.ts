@@ -6,7 +6,7 @@ import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/re
 import { fetchPopularGames, type Game } from './sources/games.ts';
 import { fetchCves, fetchIncidents, fetchTrendingDatasets, type Cve, type Dataset, type Incident } from './sources/trackers.ts';
 import { SCHEMA_VERSION, SUBTOPIC_VERSION, type Envelope, type SourceStatus, type State } from './types.ts';
-import { errorMessage, fetchJson, log, mapLimit } from './util.ts';
+import { errorMessage, fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
 
 /**
  * Veri dosyaları: son sürümler (GitHub/endoflife.date), yeni kritik CVE'ler (NVD), trend veri setleri (Hugging Face),
@@ -70,8 +70,8 @@ export async function loadPreviousHub(options: { previousBaseUrl?: string; previ
         if (envelope?.schemaVersion !== SCHEMA_VERSION || !Array.isArray(envelope.items)) return;
         const items = envelope.items.filter((i) => isObject(i) && typeof i['id'] === 'string');
         (hub as unknown as Record<HubKey, unknown[]>)[key] = items;
-      } catch {
-        // İlk çalışmada dosya yoktur.
+      } catch (error) {
+        previousReadFailed(`${key}.json`, error);
       }
     }),
   );

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { archiveCards, readable } from './share.ts';
 import type { NewsItem } from './types.ts';
 import { SCHEMA_VERSION } from './types.ts';
-import { fetchJson, log, mapLimit } from './util.ts';
+import { fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
 
 /**
  * Bir yıllık kart arşivi ("1 yıl" filtresi). Okunabilir haberlerin metinsiz kartları (haber başına ~1 KB) aylık
@@ -33,8 +33,8 @@ export async function loadMonthCards(options: { previousBaseUrl?: string; previo
       if (options.previousBaseUrl) {
         return await fetchJson<T>(`${options.previousBaseUrl.replace(/\/+$/, '')}/${path}?t=${Date.now()}`, { retries: 1, timeoutMs: 30_000 });
       }
-    } catch {
-      // İlk çalışmada aylık arşiv yoktur.
+    } catch (error) {
+      previousReadFailed(path, error);
     }
     return null;
   };
