@@ -19,6 +19,7 @@ Bunları **Ayarlar** ekranından dışa aktarabilir ya da uygulamayı kaldırara
 Uygulama yalnızca bilgi **indirir**, hiçbir şey **göndermez**:
 
 - **Haber verisi:** GitHub Pages (`techpulse-labs.github.io`) üzerindeki herkese açık dosyalar. Arka plandaki yeni haber denetimi de aynı dosyaları indirir.
+- **Yeni sürüm denetimi:** Uygulama açılışta (en fazla 6 saatte bir) GitHub'dan (`api.github.com`) son sürümün numarasını okur.
 - **Haber görselleri:** Haberi yayımlayan sitenin kendi sunucusundan yüklenir.
 - **"Kaynağa git"** dediğinizde haber, telefonunuzun tarayıcısında yayıncının sitesinde açılır.
 
