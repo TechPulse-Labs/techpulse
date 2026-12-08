@@ -33,8 +33,8 @@ class TopicHub extends ConsumerWidget {
     final items = tab.owasp
         ? const <NewsItem>[]
         : hubItems(
-            // Alan sayfasında son bir ayın haberleri: akış ve arşiv kartları.
-            ref.watch(extendedArticlesProvider),
+            // Alan sayfasında son bir ayın haberleri (akış ve arşiv kartları); "1 yıl" filtresinde bir yılın kartları.
+            ref.watch(filter.time == TimeFilter.year ? yearArticlesProvider : extendedArticlesProvider),
             area: area,
             subtopic: tab.subtopic,
             time: filter.time,

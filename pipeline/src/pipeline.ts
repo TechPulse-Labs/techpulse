@@ -22,6 +22,7 @@ import { errorMessage, fetchJson, log, mapLimit } from './util.ts';
 import { upgrade, validate } from './validate.ts';
 import { collectHub, defaultHubFetchers, emptyHub, loadPreviousHub, writeExtras, writeHub, type ExtrasSummary, type HubFetchers } from './hub.ts';
 import { loadArchive, updateArchive, writeArchive } from './share.ts';
+import { loadMonthCards, updateMonthCards, writeMonthCards } from './yearcards.ts';
 
 export interface Fetchers {
   feed: (source: FeedSource) => Promise<RawNews[]>;
@@ -149,6 +150,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const previousWeekly = await loadPreviousWeekly(options);
   const previousHub = options.previousBaseUrl || options.previousDir ? await loadPreviousHub(options) : emptyHub();
   const previousArchive = await loadArchive(options, now);
+  const previousMonthCards = await loadMonthCards(options);
   // Kaldırılan kaynakların eski haberleri yayımlanmaz.
   previous.news = previous.news.filter((n) => findSource(n.sourceId));
   // Arşivde duran ama akışta olmayan okunabilir haberler akışa geri alınır: yazılmış haber sınırı eskiden gizlenen
@@ -333,6 +335,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   await writeHub(options.outDir, hub, generatedAt);
   const shownIds = new Set(output.news.filter((n) => !n.hidden && n.area !== null && n.content !== null).map((n) => n.id));
   await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl, inFeed: shownIds });
+  // "1 yıl" filtresi için bir yıllık metinsiz kartlar (aylık dosyalar).
+  await writeMonthCards(options.outDir, updateMonthCards(previousMonthCards, archive, output.news, now), generatedAt);
   return { state: output, meta, weekly };
 }
 
