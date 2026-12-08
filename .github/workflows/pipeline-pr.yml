@@ -1,0 +1,38 @@
+name: Veri hattı testleri
+
+# Pull request'lerde veri hattının tip denetimi ve testleri. Yayın yapmaz, hiçbir dala yazmaz, sır kullanmaz.
+# (Asıl veri hattı "Veri hattı" iş akışıdır: data.yml.)
+
+on:
+  pull_request:
+    paths: ["pipeline/**", ".github/workflows/pipeline-pr.yml"]
+
+concurrency:
+  group: pipeline-pr-${{ github.head_ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tip denetimi ve testler
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

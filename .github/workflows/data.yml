@@ -1,6 +1,6 @@
 name: Veri hattı
 
-# Saatte bir kaynakları toplar ve sonucu GitHub Pages'te statik JSON olarak yayımlar; uygulama bu dosyaları okur.
+# Saatte bir (ya da daha sık) kaynakları toplar ve sonucu GitHub Pages'te statik JSON olarak yayımlar; uygulama bu dosyaları okur.
 # Türkçe metinler:
 #  - GEMINI_API_KEY sırrı tanımlıysa yapay zekâ editörü Google Gemini (ücretsiz katman), yoksa ANTHROPIC_API_KEY
 #    tanımlıysa Claude Haiku 5.5 olur; editör her kaydın kaynağını okuyup
@@ -9,7 +9,10 @@ name: Veri hattı
 
 on:
   schedule:
-    - cron: "23 * * * *" # her saatin 23. dakikası (UTC); tam saat başındaki yoğunluktan kaçınmak için
+    # GitHub zamanlanmış çalışmaları yoğunlukta geciktirir ya da hiç başlatmaz: tek bir saatlik zamanlamayla günde
+    # yalnızca 2-3 çalışma oluyordu. Saatte dört kez denenir; bir çalışma sürerken gelenler sırada bekler (en fazla
+    # biri, aşağıdaki concurrency), yeni bir şey yoksa çalışma kısa sürer. Tam saat başındaki yoğunluktan kaçınılır.
+    - cron: "8,23,38,53 * * * *"
   workflow_dispatch:
     inputs:
       max_texts:

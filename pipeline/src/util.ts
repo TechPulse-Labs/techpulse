@@ -160,6 +160,27 @@ export function errorMessage(error: unknown): string {
   return String(error).slice(0, 200);
 }
 
+/** Dosya ya da adres yok (HTTP 404, ENOENT): önceki yayında o dosya henüz oluşmamış demektir. */
+export function isNotFound(error: unknown): boolean {
+  if (error instanceof HttpError) return error.status === 404;
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT';
+}
+
+/**
+ * Önceki yayından bir dosya okunamadığında çağrılır. Dosya yoksa (ilk çalışma ya da yeni eklenen dosya) sorun yoktur;
+ * başka bir hata (zaman aşımı, 5xx, bozuk JSON) varsa çalışma durdurulur. Önceki yayın okunamadan yayımlamak, yapay
+ * zekânın yazdığı haberleri ve arşivi bir sonraki yayında kalıcı olarak siler.
+ */
+export function previousReadFailed(what: string, error: unknown): void {
+  if (isNotFound(error)) {
+    log.info(`Önceki yayında ${what} yok (ilk çalışmada normaldir).`);
+    return;
+  }
+  throw new Error(
+    `Önceki yayındaki ${what} okunamadı (${errorMessage(error)}). Biriken içerik silinmesin diye bu çalışma yayımlanmayacak.`,
+  );
+}
+
 /** Sınırlı eşzamanlılıkla eşleme: aynı anda en fazla `limit` iş çalışır. */
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const results = new Array<R>(items.length);
