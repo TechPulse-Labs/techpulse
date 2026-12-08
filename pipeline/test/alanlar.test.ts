@@ -7,7 +7,7 @@ import type { LlmClient, LlmRequest } from '../src/llm.ts';
 import { FEEDS } from '../src/sources/feeds.ts';
 import { parseSteamDate } from '../src/sources/games.ts';
 import { CVE_QUERIES, severityOf } from '../src/sources/trackers.ts';
-import { SUBTOPIC_VERSION, type NewsItem, type State } from '../src/types.ts';
+import { SUBTOPIC_NAMES_VERSION, SUBTOPIC_VERSION, type NewsItem, type State } from '../src/types.ts';
 import { upgrade, validate } from '../src/validate.ts';
 import { applyNews, NEWS_SCHEMA, type NewsOut } from '../src/writer.ts';
 
@@ -121,6 +121,9 @@ describe('alanlar ve alt başlıklar', () => {
     assert.equal(gone.subtopic, null, 'artık olmayan sekme kaldırılır');
     const reviewed = validate.news([upgrade.news(raw({ subtopicVersion: SUBTOPIC_VERSION }))])[0]!;
     assert.equal(reviewed.subtopic, 'Modeller');
+    const sameNames = validate.news([upgrade.news(raw({ subtopicVersion: SUBTOPIC_NAMES_VERSION }))])[0]!;
+    assert.equal(sameNames.subtopic, 'Modeller', 'sekme adları değişmediyse önceki karar yeniden denetlenene kadar korunur');
+    assert.ok(sameNames.subtopicVersion < SUBTOPIC_VERSION, 'yapay zekâ yeniden denetler');
     const strong = validate.news([upgrade.news(raw({ titleOriginal: 'Qwen 4 open-weight model released', id: 'n2' }))])[0]!;
     assert.equal(strong.subtopic, 'Modeller');
     const blog = validate.news([upgrade.news(raw({ sourceId: 'martin-fowler', id: 'n3' }))])[0]!;
