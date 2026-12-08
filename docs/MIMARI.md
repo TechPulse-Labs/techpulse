@@ -1,0 +1,115 @@
+# TechPulse: Mimari ve geliştirme
+
+Bu belge uygulamanın arka planda nasıl çalıştığını, kullanılan teknolojileri ve projenin nasıl derlenip test edildiğini anlatır. Uygulamayı kullanmak için [README](../README.md) yeterlidir.
+
+## Genel bakış
+
+TechPulse'un ayrı bir sunucusu yoktur. GitHub Actions'ta zamanlanmış bir veri hattı içeriği hazırlar ve GitHub Pages'te statik JSON olarak yayımlar; uygulama bu dosyaları okur.
+
+```
+Yayıncı akışları (RSS/Atom), Hacker News, Hugging Face, GitHub, NVD, CISA KEV,
+Steam, bulut durum sayfaları, endoflife.date
+        │  saatte bir
+        ▼
+Veri hattı · GitHub Actions · Node.js + TypeScript  (pipeline/)
+  topla → temizle → tekilleştir → alanlara ayır → kaynak sayfayı oku
+  → yapay zekâ editörü Türkçe başlık, özet ve ayrıntılı anlatımı yazar
+  → şemaya göre doğrula → 21 günlük arşivi güncelle
+        │
+        ▼
+GitHub Pages · statik JSON API  (v1/news.json, cves.json, releases.json, weekly.json, …)
+  ve Open Graph önizlemeli paylaşım sayfaları (/h/<kimlik>)
+        │  HTTPS
+        ▼
+Flutter uygulaması  (app/)
+  önce önbellek, sonra ağ · internetsiz çalışma · kişisel veriler telefondaki SQLite'ta
+```
+
+**Yapay zekâ editörü.** Veri hattı her yeni haberde yayıncının sayfasını okur ve bir dil modelinden yapılandırılmış bir yanıt ister: Türkçe başlık, özet, metnin sade ve teknik sürümleri, olayın arka planı ve kavram kartları. Depoda hangi API anahtarı tanımlıysa ona göre Google Gemini ya da Anthropic Claude kullanılır. Anahtar yoksa akış durmaz; açık kaynaklı OPUS‑MT çeviri modeline geçilir. Her haber bir kez yazılır ve sonraki çalışmalarda yeniden kullanılır; doğrulamadan geçmeyen hiçbir kayıt uygulamaya ulaşmaz.
+
+**Dayanıklılık.** Her kaynak ayrı ayrı okunur; bir akışın bozulması diğerlerini durdurmaz. Editör bir haberi yazamazsa haber kısa özetiyle yayımlanır ve bir sonraki saatlik çalışmada yeniden denenir. Telefonda son indirilen veriler bağlantı yokken de açılır.
+
+**Telif.** TechPulse haberleri kopyalamaz. Kendi özetini yazar, yayıncıyı her zaman belirtir ve asıl habere bağlantı verir.
+
+**Uygulama bağlantıları.** [TechPulse-Labs/techpulse-labs.github.io](https://github.com/TechPulse-Labs/techpulse-labs.github.io) deposu Android'in `assetlinks.json` dosyasını barındırır; böylece paylaşılan `techpulse-labs.github.io/techpulse/h/…` bağlantıları doğrudan uygulamada açılır.
+
+## Kullanılan teknolojiler
+
+| Katman | Teknolojiler |
+|---|---|
+| Mobil uygulama | Flutter 3.47, Dart, Riverpod 3 (durum yönetimi), dio (ağ), sqflite (yerel veritabanı), shared_preferences, cached_network_image |
+| Cihaz özellikleri | WorkManager (arka plan denetimi), flutter_local_notifications, Android App Links, `pdf` ve `file_picker` (yedekleme) |
+| Tasarım | Açık ve koyu paletleriyle özel tasarım sistemi; Inter, Newsreader ve JetBrains Mono yazı tipleri; özel çizgi simgeler |
+| Veri hattı | Node.js 24, TypeScript, Mozilla Readability, fast-xml-parser, linkedom |
+| Yapay zekâ ve çeviri | Google Gemini veya Anthropic Claude (yapılandırılmış çıktı), yedek olarak OPUS‑MT (Python, Hugging Face Transformers) |
+| Barındırma ve CI | GitHub Actions (saatlik veri hattı, derleme, testler, emülatör denemesi, yayın), GitHub Pages (JSON API) |
+
+## Proje yapısı
+
+```
+app/                  Flutter uygulaması
+  lib/
+    core/             tema, alanlar, kavram sözlüğü, ayarlar, biçimlendirme
+    data/             modeller, depo (önce önbellek, sonra ağ), SQLite, yedekleme
+    state/            Riverpod sağlayıcıları, akış sıralaması, arama
+    ui/               ekranlar: akış, haber, keşfet, kaydedilenler, ayarlar, tanıtım
+    background/       arka plan denetimi ve bildirimler
+  test/               birim ve arayüz testleri, ekran görüntüsü testleri
+pipeline/             veri hattı
+  src/sources/        her kaynak türü için bir modül (RSS, Hacker News, Hugging Face, GitHub, NVD, …)
+  src/                sınıflandırma, yapay zekâ editörü, doğrulama, haftalık özet, paylaşım sayfaları
+  mt/                 OPUS-MT çeviri yedeği (Python)
+  test/
+tools/                platform ayarları, emülatör denemesi, CI betikleri
+docs/                 kurulum rehberi ve ekran görüntüleri
+.github/workflows/    data.yml (saatlik veri), app.yml (derleme ve yayın), sources-check.yml
+```
+
+## Kaynaktan derleme
+
+### Gereksinimler
+
+- Flutter 3.47 (stable), Android SDK ve Java 17
+- Veri hattı için Node.js 22.18 veya üstü (CI'da Node.js 24 kullanılır)
+
+### Uygulamayı çalıştırma
+
+```bash
+cd app
+flutter pub get
+flutter run
+```
+
+Uygulama varsayılan olarak `https://techpulse-labs.github.io/techpulse/v1/` adresindeki veriyi okur. Kendi veri hattınızı kullanmak için:
+
+```bash
+flutter run --dart-define=API_BASE_URL=https://<kullanici-adi>.github.io/<depo>/v1/
+```
+
+CI'daki gibi işlemci mimarisine göre ayrılmış yayın APK'sı derlemek için:
+
+```bash
+flutter build apk --release --split-per-abi
+```
+
+### Veri hattını yerelde çalıştırma
+
+```bash
+cd pipeline
+npm ci
+npm test
+MT_DISABLED=1 OUT_DIR=dist npm start
+```
+
+API anahtarı olmadan da veri hattı veriyi toplar ve yayımlar; metinler bu durumda özgün İngilizce hâliyle kalır. Yapay zekâ editörünü açmak için `GEMINI_API_KEY` ya da `ANTHROPIC_API_KEY` tanımlayın. Bütün ortam değişkenleri [`pipeline/src/index.ts`](../pipeline/src/index.ts) dosyasının başında açıklanmıştır.
+
+### Testler
+
+```bash
+cd app && flutter analyze && flutter test --exclude-tags screenshots
+cd pipeline && npm test && npm run typecheck
+```
+
+`main` dalına gelen her değişiklikte kod analizi ve bütün testler çalışır, iki temada ekran görüntüleri üretilir, APK'lar derlenir, yayın APK'sı bir Android emülatörüne kurulup ana ekranlar gezilerek çökme olup olmadığı kontrol edilir ve ancak bunlardan sonra [Releases](https://github.com/TechPulse-Labs/techpulse/releases/latest) sayfasına yüklenir.
+
+Yazı tipleri (Inter, Newsreader, JetBrains Mono) SIL Open Font License ile dağıtılır; lisans metinleri `app/assets/fonts/` klasöründedir.
