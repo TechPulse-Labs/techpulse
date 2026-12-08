@@ -323,7 +323,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     sources: statuses.sort((a, b) => a.name.localeCompare(b.name, 'tr')),
   };
 
-  // Paylaşım sayfaları ve 21 günlük arşiv (akıştan düşen haberler de bağlantıyla açılabilsin).
+  // Paylaşım sayfaları ve 30 günlük arşiv (akıştan düşen haberler de bağlantıyla açılabilsin).
   const archive = updateArchive(previousArchive, output.news, now);
   meta.counts.archive = archive.length;
   const siteUrl = (options.siteUrl ?? options.previousBaseUrl ?? 'https://techpulse-labs.github.io/techpulse').replace(/\/+$/, '');
@@ -331,7 +331,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
 
   await writeOutput(options.outDir, output, meta, weekly);
   await writeHub(options.outDir, hub, generatedAt);
-  await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl });
+  const shownIds = new Set(output.news.filter((n) => !n.hidden && n.area !== null && n.content !== null).map((n) => n.id));
+  await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl, inFeed: shownIds });
   return { state: output, meta, weekly };
 }
 

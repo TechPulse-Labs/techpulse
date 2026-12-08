@@ -7,7 +7,7 @@ import '../data/models.dart';
 import 'providers.dart';
 
 /// Kimliği bilinen bir haberi açar (bildirim, paylaşılan bağlantı, okuma geçmişi). Önce akışta, sonra kaydedilenlerde
-/// ve okuma geçmişinde, bulunamazsa 21 günlük arşivde arar. Haber açıldıysa true döner.
+/// ve okuma geçmişinde, bulunamazsa 30 günlük arşivde arar. Haber açıldıysa true döner.
 Future<bool> openArticleById(WidgetRef ref, String id) async {
   final item =
       ref.read(articlesProvider).where((n) => n.id == id).firstOrNull ??
@@ -17,6 +17,16 @@ Future<bool> openArticleById(WidgetRef ref, String id) async {
   if (item == null || !item.readable) return false;
   ref.read(navProvider.notifier).openDetail(item);
   return true;
+}
+
+/// Bir haber kartına dokunulunca: arşiv kartının metni o günün arşiv dosyasından okunur (ağ gerekir).
+Future<void> openNewsCard(WidgetRef ref, NewsItem item) async {
+  if (!item.isArchivedCard) {
+    ref.read(navProvider.notifier).openDetail(item);
+    return;
+  }
+  final toast = ref.read(toastProvider.notifier);
+  if (!await openArticleById(ref, item.id)) toast.show('Haber açılamadı. İnternet bağlantınızı kontrol edin.');
 }
 
 /// Akıştan düşmüş bir haberi arşivden (v1/archive) okur; bulunamazsa null.

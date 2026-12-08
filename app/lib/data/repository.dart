@@ -5,7 +5,11 @@ import 'local_store.dart';
 /// Veri hattının yayınladığı uç noktalar.
 enum Endpoint {
   news('news.json'),
-  weekly('weekly.json');
+  weekly('weekly.json'),
+
+  /// Akıştan düşmüş (yaklaşık bir haftadan eski) haberlerin metinsiz kartları, 30 güne kadar. Yalnızca gerektiğinde
+  /// (alan sayfası ya da "1 ay"/"1 yıl" filtresi) indirilir.
+  archiveCards('archive/cards.json');
 
   const Endpoint(this.path);
 

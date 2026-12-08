@@ -432,6 +432,54 @@ void main() {
     expect(tester.widget<DetailScreen>(find.byType(DetailScreen)).item.id, target.id);
   });
 
+  testWidgets('alan sayfası akıştan düşmüş haberleri arşiv kartlarından gösterir; kart arşivden açılır', (
+    tester,
+  ) async {
+    final base = items.firstWhere((n) => n.area == Area.data && n.subtopic == 'Veri Mühendisliği');
+    final old = {
+      ...base.raw,
+      'id': 'arsiv1',
+      'url': 'https://example.com/arsiv1',
+      'publishedAt': '2026-11-15T09:00:00.000Z',
+    };
+    final card = {...old, 'content': null, 'archived': true};
+    final source = FakeSource({
+      ...allFixtures(),
+      'archive/cards.json': jsonEncode({
+        'schemaVersion': 1,
+        'generatedAt': '2026-12-03T13:00:00Z',
+        'items': [card],
+      }),
+      'archive/index.json': jsonEncode({
+        'schemaVersion': 1,
+        'generatedAt': '2026-12-03T13:00:00Z',
+        'ids': {'arsiv1': '2026-11-15'},
+      }),
+      'archive/2026-11-15.json': jsonEncode({
+        'schemaVersion': 1,
+        'generatedAt': '2026-12-03T13:00:00Z',
+        'items': [old],
+      }),
+    });
+    await start(tester, source: source);
+    expect(
+      tester.widgetList<NewsCard>(find.byType(NewsCard)).any((c) => c.item.id == 'arsiv1'),
+      isFalse,
+      reason: 'ana akış bir haftalık; arşiv kartları yalnızca gerektiğinde',
+    );
+    await tapText(tester, 'Keşfet', last: true);
+    await tapText(tester, 'Veri Bilimi');
+    await tapText(tester, 'Veri Mühendisliği');
+    final ids = await hubCardIds(tester);
+    expect(ids, contains('arsiv1'));
+    expect(ids, contains(base.id));
+    await tapCentered(tester, find.byWidgetPredicate((w) => w is NewsCard && w.item.id == 'arsiv1'));
+    await settle(tester, frames: 10);
+    final opened = tester.widget<DetailScreen>(find.byType(DetailScreen)).item;
+    expect(opened.id, 'arsiv1');
+    expect(opened.content, isNotNull, reason: 'metin günün arşiv dosyasından okunur');
+  });
+
   testWidgets('keşfet: arama, Gizle ⌄; alan sayfası Tümü ile başlar, kartlar görselli, açıklama özet cümlesi', (
     tester,
   ) async {
