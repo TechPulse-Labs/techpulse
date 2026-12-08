@@ -397,6 +397,19 @@ describe('yapay zekâ editörü', () => {
     const third = fakeEditor();
     await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: second, now: new Date(NOW.getTime() + 7_200_000), fetchers: fetchers(), extrasMaxRequests: 0, llm: third.client });
     assert.equal(third.requests.length, 0);
+
+    // Akıştan düşmüş ama arşivde duran yazılmış haber akışa geri alınır ve yeniden yazılmaz.
+    const pruned = await readEnvelope<NewsItem>(second, 'news');
+    const dropped = pruned.items.find((n) => n.content !== null && !n.hidden)!;
+    pruned.items = pruned.items.filter((n) => n.id !== dropped.id);
+    await writeFile(join(second, 'v1', 'news.json'), JSON.stringify(pruned));
+    const fourthOut = await mkdtemp(join(tmpdir(), 'tp-ai-'));
+    const fourth = fakeEditor();
+    await runPipeline({ outDir: fourthOut, previousDir: second, now: new Date(NOW.getTime() + 7_200_000), fetchers: fetchers(), extrasMaxRequests: 0, llm: fourth.client });
+    const restored = (await readEnvelope<NewsItem>(fourthOut, 'news')).items.find((n) => n.id === dropped.id);
+    assert.ok(restored, 'arşivdeki haber akışa döner');
+    assert.deepEqual(restored!.content, dropped.content);
+    assert.equal(fourth.requests.length, 0, 'geri alınan haber yeniden yazılmaz');
   });
 
   it('Türkçe harfleri olmadan yazılan yanıtı bir kez daha ister', async () => {

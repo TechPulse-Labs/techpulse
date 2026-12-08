@@ -31,6 +31,8 @@ export const FEEDS: FeedSource[] = [
   { id: 'mozilla-hacks', name: 'Mozilla Hacks', kind: 'official', url: 'https://hacks.mozilla.org/feed/', homepage: 'https://hacks.mozilla.org/', defaultCategory: 'dev', area: 'software', maxItems: 1, format: 'article' },
   { id: 'chrome-developers', name: 'Chrome for Developers', kind: 'official', url: 'https://developer.chrome.com/static/blog/feed.xml', homepage: 'https://developer.chrome.com/blog', defaultCategory: 'dev', area: 'software', maxItems: 2 },
   { id: 'web-dev', name: 'web.dev', kind: 'official', url: 'https://web.dev/static/blog/feed.xml', homepage: 'https://web.dev/blog', defaultCategory: 'dev', area: 'software', maxItems: 1 },
+  { id: 'webkit', name: 'WebKit Blog', kind: 'official', url: 'https://webkit.org/feed/', homepage: 'https://webkit.org/blog/', defaultCategory: 'dev', area: 'software', maxItems: 2 },
+  { id: 'w3c', name: 'W3C News', kind: 'official', url: 'https://www.w3.org/news/feed/', homepage: 'https://www.w3.org/news/', defaultCategory: 'dev', area: 'software', maxItems: 2 },
   { id: 'nodejs', name: 'Node.js Blog', kind: 'official', url: 'https://nodejs.org/en/feed/blog.xml', homepage: 'https://nodejs.org/en/blog', defaultCategory: 'dev', area: 'software', maxItems: 2 },
   { id: 'python-insider', name: 'Python Insider', kind: 'official', url: 'https://blog.python.org/feeds/posts/default?alt=rss', homepage: 'https://blog.python.org/', defaultCategory: 'dev', area: 'software', maxItems: 1 },
   { id: 'go-blog', name: 'The Go Blog', kind: 'official', url: 'https://go.dev/blog/feed.atom', homepage: 'https://go.dev/blog/', defaultCategory: 'dev', area: 'software', maxItems: 1 },
@@ -91,6 +93,7 @@ export const FEEDS: FeedSource[] = [
   { id: 'databricks', name: 'Databricks Blog', kind: 'official', url: 'https://www.databricks.com/feed', homepage: 'https://www.databricks.com/blog', defaultCategory: 'data', area: 'data', maxItems: 3 },
 
   { id: 'duckdb', name: 'DuckDB', kind: 'official', url: 'https://duckdb.org/feed.xml', homepage: 'https://duckdb.org/news/', defaultCategory: 'data', area: 'data', maxItems: 2 },
+  { id: 'our-world-in-data', name: 'Our World in Data', kind: 'official', url: 'https://ourworldindata.org/atom.xml', homepage: 'https://ourworldindata.org/', defaultCategory: 'data', area: 'data', maxItems: 1, format: 'article' },
   { id: 'aws-big-data', name: 'AWS Big Data Blog', kind: 'official', url: 'https://aws.amazon.com/blogs/big-data/feed/', homepage: 'https://aws.amazon.com/blogs/big-data/', defaultCategory: 'data', area: 'data', maxItems: 3 },
   { id: 'clickhouse', name: 'ClickHouse Blog', kind: 'official', url: 'https://clickhouse.com/rss.xml', homepage: 'https://clickhouse.com/blog', defaultCategory: 'data', area: 'data', maxItems: 2 },
 
@@ -131,6 +134,7 @@ export const FEEDS: FeedSource[] = [
   { id: 'gamefromscratch', name: 'GameFromScratch', kind: 'community', url: 'https://gamefromscratch.com/feed/', homepage: 'https://gamefromscratch.com/', defaultCategory: 'dev', area: 'gamedev', maxItems: 2, format: 'article' },
 
   { id: 'gpuopen', name: 'AMD GPUOpen', kind: 'official', url: 'https://gpuopen.com/feed/', homepage: 'https://gpuopen.com/', defaultCategory: 'dev', area: 'gamedev', maxItems: 1 },
+  { id: 'khronos', name: 'Khronos Group', kind: 'official', url: 'https://www.khronos.org/feeds/news_feed', homepage: 'https://www.khronos.org/news/', defaultCategory: 'dev', area: 'gamedev', maxItems: 2 },
   { id: 'mobilegamer', name: 'MobileGamer.biz', kind: 'news', url: 'https://mobilegamer.biz/feed/', homepage: 'https://mobilegamer.biz/', defaultCategory: 'dev', area: 'gamedev', maxItems: 2 },
   { id: 'pocketgamer-biz', name: 'PocketGamer.biz', kind: 'news', url: 'https://www.pocketgamer.biz/rss/', homepage: 'https://www.pocketgamer.biz/', defaultCategory: 'dev', area: 'gamedev', maxItems: 2 },
   // Bilim ve teknoloji (editör yalnızca sekiz alana uyanları yayımlar)
@@ -166,6 +170,11 @@ export const FEEDS: FeedSource[] = [
   { id: 'portswigger-research', name: 'PortSwigger Research', kind: 'official', url: 'https://portswigger.net/research/rss', homepage: 'https://portswigger.net/research', defaultCategory: 'security', area: 'security', maxItems: 1, format: 'article' },
   { id: 'socket', name: 'Socket (tedarik zinciri)', kind: 'official', url: 'https://socket.dev/api/blog/feed.atom', homepage: 'https://socket.dev/blog', defaultCategory: 'security', area: 'security', maxItems: 2 },
   { id: 'wiz', name: 'Wiz Blog', kind: 'official', url: 'https://www.wiz.io/feed/rss.xml', homepage: 'https://www.wiz.io/blog', defaultCategory: 'security', area: 'security', maxItems: 2 },
+  // Tespit kuralları ve tehdit avcılığı
+  { id: 'elastic-security-labs', name: 'Elastic Security Labs', kind: 'official', url: 'https://www.elastic.co/security-labs/rss/feed.xml', homepage: 'https://www.elastic.co/security-labs', defaultCategory: 'security', area: 'security', maxItems: 2 },
+  { id: 'dfir-report', name: 'The DFIR Report', kind: 'community', url: 'https://thedfirreport.com/feed/', homepage: 'https://thedfirreport.com/', defaultCategory: 'security', area: 'security', maxItems: 1, format: 'article' },
+  { id: 'red-canary', name: 'Red Canary', kind: 'official', url: 'https://redcanary.com/blog/feed/', homepage: 'https://redcanary.com/blog/', defaultCategory: 'security', area: 'security', maxItems: 2 },
+  { id: 'huntress', name: 'Huntress', kind: 'official', url: 'https://www.huntress.com/blog/rss.xml', homepage: 'https://www.huntress.com/blog', defaultCategory: 'security', area: 'security', maxItems: 1 },
   // Alanlara yazılar (blog, rehber, inceleme) ve kapsamı genişleten kaynaklar
   { id: 'the-decoder', name: 'The Decoder', kind: 'news', url: 'https://the-decoder.com/feed/', homepage: 'https://the-decoder.com/', defaultCategory: 'ai', area: 'ai', maxItems: 3 },
   { id: 'lilian-weng', name: 'Lil\'Log (Lilian Weng)', kind: 'community', url: 'https://lilianweng.github.io/index.xml', homepage: 'https://lilianweng.github.io/', defaultCategory: 'ai', area: 'ai', maxItems: 1, format: 'article' },
