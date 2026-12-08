@@ -5,8 +5,11 @@ import { MODEL_SUMMARY_VERSION } from './types.ts';
 import { canonicalUrl, daysAgo, truncate } from './util.ts';
 
 export const NEWS_RETENTION_DAYS = 30;
-/** Yazılmış en fazla haber: uygulamada okunanlar. */
-export const NEWS_CAP = 400;
+/**
+ * Yazılmış en fazla haber: uygulamada okunanlar. 400 haber yalnızca son 4-5 günü tutuyordu; alan sekmeleri bu kadar
+ * kısa bir sürede dolmadığı için sınır yükseltildi (yaklaşık bir haftalık haber).
+ */
+export const NEWS_CAP = 600;
 /** Editörün sırasını bekleyen (henüz yazılmamış) en fazla haber. */
 export const NEWS_PENDING_CAP = 300;
 /**

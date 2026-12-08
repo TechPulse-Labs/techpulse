@@ -151,6 +151,18 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const previousArchive = await loadArchive(options, now);
   // Kaldırılan kaynakların eski haberleri yayımlanmaz.
   previous.news = previous.news.filter((n) => findSource(n.sourceId));
+  // Arşivde duran ama akışta olmayan okunabilir haberler akışa geri alınır: yazılmış haber sınırı eskiden gizlenen
+  // kayıtlarla paylaşıldığı için okunan haberler akıştan düşmüştü ve alan sekmeleri yalnızca birkaç günün haberiyle
+  // kalıyordu. Sınırlar ve yeniden denetimler (alt başlık, reklam) bu haberlere de uygulanır.
+  const inFeed = new Set(previous.news.map((n) => n.id));
+  const restored = validate.news(
+    [...previousArchive.values()].filter((n) => !inFeed.has(n.id) && findSource(n.sourceId)).map((n) => upgrade.news(n)),
+    (msg) => log.warn(`Arşiv: ${msg}`),
+  );
+  if (restored.length > 0) {
+    previous.news.push(...restored);
+    log.info(`Arşivden akışa geri alınan haber: ${restored.length}`);
+  }
   log.info(
     `Önceki yayın: ${previous.news.length} haber, ${previous.models.length} model, ${previous.papers.length} makale, ` +
       `${previous.repos.length} proje, ${previous.security.length} güvenlik kaydı`,
