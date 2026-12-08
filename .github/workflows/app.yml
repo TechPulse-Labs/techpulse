@@ -149,7 +149,8 @@ jobs:
         run: |
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
           for apk in ../TechPulse.apk ../TechPulse-32bit.apk ../TechPulse-x86_64.apk; do
-            if ! "$AAPT2" dump resources "$apk" | grep -q "drawable/ic_notification"; then
+            "$AAPT2" dump resources "$apk" > "$RUNNER_TEMP/kaynaklar.txt"
+            if ! grep -q "drawable/ic_notification" "$RUNNER_TEMP/kaynaklar.txt"; then
               echo "::error::$apk içinde bildirim simgesi (drawable/ic_notification) yok; bildirimler çalışmaz."
               exit 1
             fi
