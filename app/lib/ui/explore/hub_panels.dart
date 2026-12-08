@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/links.dart';
 import '../../core/theme.dart';
 import '../../state/providers.dart';
 import '../widgets/common.dart';
@@ -11,8 +12,11 @@ import '../widgets/tp_icon.dart';
 // Alan sayfasındaki bölümlerin ortak parçaları: bölüm başlığı ve dış bağlantı satırı (OWASP Top 10 sekmesinde).
 
 Future<void> openExternal(WidgetRef ref, String url) async {
-  final uri = Uri.tryParse(url);
-  if (uri == null || !uri.hasScheme) return;
+  final uri = webUri(url);
+  if (uri == null) {
+    ref.read(toastProvider.notifier).show('Bağlantı açılamadı.');
+    return;
+  }
   try {
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok) ref.read(toastProvider.notifier).show('Bağlantı açılamadı.');
