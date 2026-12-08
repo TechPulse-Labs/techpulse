@@ -27,9 +27,15 @@ export const NEWS_WRITER_VERSION = 4;
  * Alt başlık kararının sürümü. 2: alt başlık yalnızca haber gerçekten o konuyu anlatıyorsa verilir (yapay zekâ
  * editörü ya da toplu alt başlık denetimi karar verir); uymuyorsa boş kalır ve haber yalnızca alanın "Tümü"
  * sekmesinde görünür. 3: alan sekmeleri yenilendi (ör. "CVE ve Exploit", "Breaking Changes", "Mağaza"); bütün
- * haberler yeni sekmelere göre yeniden denetlenir, bu sırada reklam ve tanıtım içerikleri de ayıklanır.
+ * haberler yeni sekmelere göre yeniden denetlenir, bu sırada reklam ve tanıtım içerikleri de ayıklanır. 4: alt başlık
+ * kuralı gevşetildi; haberin ana konusu bir sekmenin kapsamına giriyorsa o sekmeye konur (sürüm 3'te haberlerin
+ * yarısından fazlası hiçbir sekmeye girmiyordu). Sekme adları değişmedi: sürüm 3 kararları yeniden denetlenene kadar
+ * korunur (bkz. SUBTOPIC_NAMES_VERSION).
  */
-export const SUBTOPIC_VERSION = 3;
+export const SUBTOPIC_VERSION = 4;
+
+/** Sekme adlarının en son değiştiği alt başlık sürümü. Bundan eski kararlar anahtar kelimelerle yeniden tahmin edilir. */
+export const SUBTOPIC_NAMES_VERSION = 3;
 
 /**
  * 3: haberler ve makaleler uzun biçimde yazılır. Sade anlatım olayın tamamını anlatır (700-1.200 kelime);

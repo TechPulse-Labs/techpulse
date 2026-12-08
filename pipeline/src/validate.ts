@@ -3,7 +3,7 @@ import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { AiModel, Area, ArticleContent, NewsItem, Paper, Repo, Story, Vulnerability } from './types.ts';
-import { CATEGORIES, NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
+import { CATEGORIES, NEWS_WRITER_VERSION, SUBTOPIC_NAMES_VERSION } from './types.ts';
 
 /**
  * Yayımlanacak her kaydın şemaya uyduğunu doğrular. Hatalı bir kayıt uygulamayı bozmasın diye
@@ -319,11 +319,12 @@ export const upgrade = {
     if (item['subtopic'] === undefined) item['subtopic'] = null;
     if (!Number.isInteger(item['subtopicVersion'])) item['subtopicVersion'] = 0;
     if (item['format'] !== 'news' && item['format'] !== 'article') item['format'] = findSource(String(item['sourceId']))?.format ?? 'news';
-    // Alt başlıklar değiştiğinde (SUBTOPIC_VERSION) henüz denetlenmemiş haberin alt başlığı yeniden tahmin edilir:
+    // Sekme adları değiştiğinde (SUBTOPIC_NAMES_VERSION) eski adlarla verilmiş alt başlık yeniden tahmin edilir:
     // alanında artık bulunmayan ad anahtar kelimelerle yenisine çevrilir, bulunan ad ise anahtar kelimeleri haberde
     // güçlü biçimde geçmiyorsa kaldırılır. Toplu alt başlık denetimi (yapay zekâ) karar verene kadar alt başlığı
-    // olmayan haber yalnızca alanın "Tümü" sekmesinde görünür.
-    if (Number(item['subtopicVersion']) < SUBTOPIC_VERSION) {
+    // olmayan haber yalnızca alanın "Tümü" sekmesinde görünür. Adlar aynı kalıp yalnızca kural değiştiyse
+    // (SUBTOPIC_VERSION) önceki karar, yeniden denetlenene kadar korunur; sekmeler bu arada boşalmaz.
+    if (Number(item['subtopicVersion']) < SUBTOPIC_NAMES_VERSION) {
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
       const area = (AREA_IDS as readonly unknown[]).includes(item['area']) ? (item['area'] as Area) : null;
