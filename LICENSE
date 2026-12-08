@@ -1,0 +1,69 @@
+Copyright (c) 2026 Zeynep Yaren Dalgıç, Esma Nur Yıldızhan. Tüm hakları saklıdır.
+
+TÜRKÇE
+
+Bu depodaki kaynak kodu, tasarımlar, görseller ve diğer tüm içerik
+(aşağıda "Yazılım") Zeynep Yaren Dalgıç ve Esma Nur Yıldızhan'a aittir ve
+5846 sayılı Fikir ve Sanat Eserleri Kanunu ile uluslararası telif hakkı
+mevzuatı kapsamında korunmaktadır.
+
+Bu bir açık kaynak lisansı değildir. Hak sahiplerinin önceden verilmiş yazılı
+izni olmadan Yazılımın tamamı veya herhangi bir bölümü:
+
+  - kopyalanamaz, çoğaltılamaz,
+  - değiştirilemez, uyarlanamaz, başka bir esere dahil edilemez,
+  - dağıtılamaz, yayımlanamaz, satılamaz, kiralanamaz, alt lisanslanamaz,
+  - ticari veya ticari olmayan herhangi bir amaçla kullanılamaz.
+
+Yalnızca şu kullanımlara izin verilir:
+
+  - Kodu GitHub üzerinde incelemek amacıyla görüntülemek ve GitHub Hizmet
+    Şartları'nın izin verdiği ölçüde depoyu GitHub içinde çatallamak (fork).
+    Bu izin, kodu GitHub dışında kullanma hakkı vermez.
+  - Hak sahiplerinin resmi olarak yayımladığı TechPulse uygulamasını (APK)
+    kişisel olarak cihaza kurup kullanmak.
+
+Üçüncü taraf bileşenler (ör. app/assets/fonts klasöründeki yazı tipleri ve
+kullanılan açık kaynak kütüphaneler) bu lisansın kapsamında değildir; her biri
+kendi lisansına tabidir. Uygulamada gösterilen haber içerikleri ve görselleri
+ilgili yayıncılarına aittir.
+
+Yazılım "olduğu gibi" sunulur; hiçbir garanti verilmez.
+
+İzin talepleri için: https://github.com/ZeynepYarend veya
+https://github.com/esmanuryildizhan
+
+ENGLISH
+
+Copyright (c) 2026 Zeynep Yaren Dalgıç, Esma Nur Yıldızhan. All rights reserved.
+
+The source code, designs, images and all other content in this repository
+(the "Software") are owned by Zeynep Yaren Dalgıç and Esma Nur Yıldızhan and
+are protected by Turkish Law No. 5846 on Intellectual and Artistic Works and
+international copyright law.
+
+This is not an open source license. Without the prior written permission of
+the copyright holders, no part of the Software may be:
+
+  - copied or reproduced,
+  - modified, adapted or incorporated into another work,
+  - distributed, published, sold, rented or sublicensed,
+  - used for any purpose, commercial or non-commercial.
+
+Only the following is permitted:
+
+  - Viewing the code on GitHub for review, and forking the repository within
+    GitHub to the extent required by the GitHub Terms of Service. This does
+    not grant any right to use the code outside GitHub.
+  - Installing and using, for personal use, the TechPulse app (APK) as
+    officially released by the copyright holders.
+
+Third-party components (such as the fonts in app/assets/fonts and the open
+source libraries used) are not covered by this license; each remains under
+its own license. News content and images shown in the app belong to their
+respective publishers.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+For permission requests: https://github.com/ZeynepYarend or
+https://github.com/esmanuryildizhan
