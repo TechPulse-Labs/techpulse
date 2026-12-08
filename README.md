@@ -58,7 +58,10 @@ Veri hattı, kullanılan teknolojiler, proje yapısı ve testler: [docs/MIMARI.m
 - **Esma Nur Yıldızhan** · [@esmanuryildizhan](https://github.com/esmanuryildizhan)
 - **Zeynep Yaren Dalgıç** · [@ZeynepYarend](https://github.com/ZeynepYarend)
 
-## Lisans
+## Telif ve lisans
 
-<!-- TODO: Proje herkese açılmadan önce bir lisans seçilip (örneğin MIT) LICENSE dosyası eklenmeli. -->
-Lisans henüz belirlenmedi. Haber içerikleri yayıncılarına aittir; TechPulse yalnızca özetler ve kaynağa bağlantı verir.
+© 2026 Zeynep Yaren Dalgıç, Esma Nur Yıldızhan. Tüm hakları saklıdır.
+
+Bu proje açık kaynak değildir. Kod yalnızca incelemek için görüntülenebilir; yazılı izin olmadan kopyalanamaz, değiştirilemez, dağıtılamaz veya kullanılamaz. Ayrıntılar: [LICENSE](LICENSE)
+
+Yazı tipleri ve kullanılan açık kaynak kütüphaneler kendi lisanslarına tabidir. Haber içerikleri yayıncılarına aittir; TechPulse yalnızca özetler ve kaynağa bağlantı verir.
