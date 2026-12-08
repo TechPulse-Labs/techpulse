@@ -27,7 +27,7 @@ abstract final class UpdateCheck {
     return latest;
   }
 
-  /// GitHub'a sorar. Ağ yoksa, sınır aşılmışsa ya da yerel/test derlemesiyse (derleme numarası 0) null döner.
+  /// Açılıştaki denetim. Ağ yoksa, sınır aşılmışsa ya da yerel/test derlemesiyse (derleme numarası 0) null döner.
   static Future<int?> check(SharedPreferences prefs, {Dio? dio, DateTime? now}) async {
     const installed = AppConfig.buildNumber;
     if (installed <= 0) return null;
@@ -35,28 +35,64 @@ abstract final class UpdateCheck {
     final last = prefs.getInt(lastCheckKey);
     if (last != null && time.difference(DateTime.fromMillisecondsSinceEpoch(last)) < interval) return null;
     try {
-      final client = dio ??
-          Dio(BaseOptions(
-            connectTimeout: const Duration(seconds: 8),
-            receiveTimeout: const Duration(seconds: 8),
-            headers: const {'Accept': 'application/vnd.github+json'},
-          ));
-      final response = await client.get<Map<String, dynamic>>(
-        'https://api.github.com/repos/${AppConfig.repository}/releases/tags/latest',
-      );
+      final latest = await _latestBuild(dio);
       await prefs.setInt(lastCheckKey, time.millisecondsSinceEpoch);
-      return newerBuild(
-        installed: installed,
-        latest: buildFromNotes(response.data?['body'] as String?),
-        dismissed: prefs.getInt(dismissedKey),
-      );
+      return newerBuild(installed: installed, latest: latest, dismissed: prefs.getInt(dismissedKey));
     } catch (_) {
       return null;
     }
+  }
+
+  /// Ayarlar > Hakkında'daki "Güncellemeleri kontrol et": 6 saat sınırına ve "Sonra" denmiş derlemeye bakılmaz.
+  static Future<UpdateCheckResult> checkNow(
+    SharedPreferences prefs, {
+    Dio? dio,
+    DateTime? now,
+    int installed = AppConfig.buildNumber,
+  }) async {
+    if (installed <= 0) return const UpdateCheckResult(UpdateStatus.localBuild);
+    try {
+      final latest = await _latestBuild(dio);
+      await prefs.setInt(lastCheckKey, (now ?? DateTime.now()).millisecondsSinceEpoch);
+      if (latest == null) return const UpdateCheckResult(UpdateStatus.failed);
+      final newer = newerBuild(installed: installed, latest: latest);
+      return newer == null
+          ? const UpdateCheckResult(UpdateStatus.upToDate)
+          : UpdateCheckResult(UpdateStatus.newer, build: newer);
+    } catch (_) {
+      return const UpdateCheckResult(UpdateStatus.failed);
+    }
+  }
+
+  /// GitHub'daki "latest" sürümünün derleme numarası (notlarda bulunamazsa null).
+  static Future<int?> _latestBuild(Dio? dio) async {
+    final client = dio ??
+        Dio(BaseOptions(
+          connectTimeout: const Duration(seconds: 8),
+          receiveTimeout: const Duration(seconds: 8),
+          headers: const {'Accept': 'application/vnd.github+json'},
+        ));
+    final response = await client.get<Map<String, dynamic>>(
+      'https://api.github.com/repos/${AppConfig.repository}/releases/tags/latest',
+    );
+    return buildFromNotes(response.data?['body'] as String?);
   }
 
   /// "Sonra" denince bu derleme için bir daha sorulmaz (daha yenisi çıkınca yine sorulur).
   static Future<void> dismiss(SharedPreferences prefs, int build) => prefs.setInt(dismissedKey, build);
 
   static String get releasePage => 'https://github.com/${AppConfig.repository}/releases/latest';
+
+  /// Son sürümün APK dosyası; tarayıcıda açılınca indirme doğrudan başlar.
+  static String get apkDownload => '$releasePage/download/TechPulse.apk';
+}
+
+enum UpdateStatus { newer, upToDate, failed, localBuild }
+
+/// Elle yapılan denetimin sonucu; [build] yalnızca [UpdateStatus.newer] için dolu.
+class UpdateCheckResult {
+  const UpdateCheckResult(this.status, {this.build});
+
+  final UpdateStatus status;
+  final int? build;
 }

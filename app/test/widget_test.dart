@@ -909,7 +909,7 @@ void main() {
     await tapText(tester, 'Ayarlar', last: true);
     expect(find.text('TechPulse v5.2.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
-    expect(find.text('Sürüm 5.2.0'), findsOneWidget);
+    expect(find.text('Sürüm 5.2.0 · yerel derleme'), findsOneWidget);
     await tapText(tester, 'Başlangıç Tanıtımını Tekrar Gör');
     expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
     await tapText(tester, 'Anladım');

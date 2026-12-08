@@ -4,14 +4,18 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/areas.dart';
 import '../../core/config.dart';
 import '../../core/format.dart';
+import '../../core/links.dart';
 import '../../core/theme.dart';
+import '../../core/update_check.dart';
 import '../../data/backup.dart';
 import '../../data/local_store.dart';
 import '../../state/providers.dart';
+import '../update_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/sheet.dart';
 import 'settings_screen.dart';
@@ -450,11 +454,71 @@ class _HistoryBody extends ConsumerWidget {
 
 Future<void> showAboutSheet(BuildContext context) => showTpSheet(context, builder: (_) => const _AboutBody());
 
-class _AboutBody extends ConsumerWidget {
+class _AboutBody extends ConsumerStatefulWidget {
   const _AboutBody();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AboutBody> createState() => _AboutBodyState();
+}
+
+class _AboutBodyState extends ConsumerState<_AboutBody> {
+  bool _checking = false;
+  String? _status;
+
+  /// 6 saat sınırını beklemeden GitHub'a sorar; yeni derleme varsa "Yeni sürüm var" penceresi açılır.
+  Future<void> _checkUpdates() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _status = null;
+    });
+    final result = await UpdateCheck.checkNow(ref.read(sharedPreferencesProvider));
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _status = switch (result.status) {
+        UpdateStatus.newer => 'Derleme ${result.build} yayımlandı.',
+        UpdateStatus.upToDate => 'En güncel sürümü kullanıyorsunuz.',
+        UpdateStatus.failed => 'Denetlenemedi; internet bağlantınızı kontrol edip tekrar deneyin.',
+        UpdateStatus.localBuild =>
+          'Bu bir geliştirme derlemesi; güncellemeyi aşağıdan son sürümü indirerek alabilirsiniz.',
+      };
+    });
+    if (result.status == UpdateStatus.newer) await showUpdateSheet(context, result.build!);
+  }
+
+  /// APK'yı tarayıcıda indirir; açılamazsa sürüm sayfası denenir.
+  Future<void> _download() async {
+    for (final url in [UpdateCheck.apkDownload, UpdateCheck.releasePage]) {
+      final uri = webUri(url);
+      if (uri == null) continue;
+      try {
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+      } catch (_) {}
+    }
+    if (mounted) ref.read(toastProvider.notifier).show('İndirme bağlantısı açılamadı.');
+  }
+
+  Widget _button(String label, VoidCallback onTap, {Color? color}) {
+    final t = context.tp;
+    return Press(
+      onTap: onTap,
+      pressedOpacity: 0.85,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: EdgeInsets.symmetric(vertical: t.rem(0.625)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(t.rem(0.75)),
+          border: Border.all(color: t.c.border),
+        ),
+        alignment: Alignment.center,
+        child: Text(label, style: t.text(t.rem(0.75), weight: FontWeight.w600, color: color, height: 1 / 0.75)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final t = context.tp;
     final body = t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625);
     return _subpage(context, 'Hakkında', [
@@ -499,32 +563,23 @@ class _AboutBody extends ConsumerWidget {
               child: Text('Uygulama Sürümü', style: t.mono(11, color: t.c.textMuted)),
             ),
             Text(
-              'Sürüm ${AppConfig.appVersion}',
+              AppConfig.buildNumber > 0
+                  ? 'Sürüm ${AppConfig.appVersion} · Derleme ${AppConfig.buildNumber}'
+                  : 'Sürüm ${AppConfig.appVersion} · yerel derleme',
               style: t.mono(11, weight: FontWeight.w600, color: t.c.accent),
             ),
           ],
         ),
       ),
-      Press(
-        onTap: () {
-          Navigator.of(context).pop();
-          ref.read(navProvider.notifier).selectTab(AppTab.home);
-          ref.read(settingsProvider.notifier).showOnboarding();
-        },
-        pressedOpacity: 0.85,
-        child: Container(
-          padding: EdgeInsets.symmetric(vertical: t.rem(0.625)),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(t.rem(0.75)),
-            border: Border.all(color: t.c.border),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            'Başlangıç Tanıtımını Tekrar Gör',
-            style: t.text(t.rem(0.75), weight: FontWeight.w600, height: 1 / 0.75),
-          ),
-        ),
-      ),
+      _button(_checking ? 'Denetleniyor…' : 'Güncellemeleri kontrol et', _checkUpdates, color: t.c.accent),
+      if (_status != null)
+        Text(_status!, textAlign: TextAlign.center, style: t.text(11, color: t.c.textMuted, height: 1.5)),
+      _button('Son sürümü indir (APK)', _download),
+      _button('Başlangıç Tanıtımını Tekrar Gör', () {
+        Navigator.of(context).pop();
+        ref.read(navProvider.notifier).selectTab(AppTab.home);
+        ref.read(settingsProvider.notifier).showOnboarding();
+      }),
     ]);
   }
 }
