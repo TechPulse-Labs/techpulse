@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,50 @@ void main() {
     test('yerel ve test derlemelerinde GitHub\'a sorulmaz', () async {
       SharedPreferences.setMockInitialValues({});
       expect(await UpdateCheck.check(await SharedPreferences.getInstance()), isNull);
+    });
+
+    Dio fakeGitHub(String? notes) => Dio()
+      ..interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) => notes == null
+              ? handler.reject(DioException(requestOptions: options, type: DioExceptionType.connectionError))
+              : handler.resolve(Response(requestOptions: options, statusCode: 200, data: {'body': notes})),
+        ),
+      );
+
+    test('elle denetim 6 saat sınırına ve "Sonra"ya bakmaz', () async {
+      final now = DateTime(2026, 12, 8, 20);
+      SharedPreferences.setMockInitialValues({
+        UpdateCheck.lastCheckKey: now.subtract(const Duration(minutes: 5)).millisecondsSinceEpoch,
+        UpdateCheck.dismissedKey: 46,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final result = await UpdateCheck.checkNow(
+        prefs,
+        dio: fakeGitHub('Derleme 46 · 2026-12-08'),
+        now: now,
+        installed: 45,
+      );
+      expect(result.status, UpdateStatus.newer);
+      expect(result.build, 46);
+    });
+
+    test('elle denetim: güncel, ağ hatası ve yerel derleme ayrı bildirilir', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      Future<UpdateStatus> status(String? notes, int installed) async =>
+          (await UpdateCheck.checkNow(prefs, dio: fakeGitHub(notes), installed: installed)).status;
+      expect(await status('Derleme 45', 45), UpdateStatus.upToDate);
+      expect(await status(null, 45), UpdateStatus.failed);
+      expect(await status('sürüm notu', 45), UpdateStatus.failed);
+      expect(await status('Derleme 46', 0), UpdateStatus.localBuild);
+    });
+
+    test('APK bağlantısı son sürümün TechPulse.apk dosyasına gider', () {
+      expect(
+        UpdateCheck.apkDownload,
+        'https://github.com/${AppConfig.repository}/releases/latest/download/TechPulse.apk',
+      );
     });
   });
 
