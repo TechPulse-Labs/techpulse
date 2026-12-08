@@ -74,7 +74,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                 SizedBox(height: t.rem(0.625)),
                 TpSearchField(
                   controller: _search,
-                  hint: 'Haber, yazı, model, makale, CVE veya oyun ara...',
+                  hint: 'Haber, yazı ya da konu ara...',
                   iconSize: t.rem(1),
                   leftPadding: t.rem(2.25),
                   onChanged: (_) => setState(() {}),
@@ -82,8 +82,8 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
               ],
             ),
           ),
-          // Arama: uygulamadaki bütün başlıklar (haberler, yazılar, modeller, makaleler, açıklar, sürümler, veri
-          // setleri, oyunlar, kesintiler, OWASP) aranır; Keşfet'in bölümleri arama süresince gizlenir.
+          // Arama: haberler, yazılar, alanlar ve konular (alan sekmeleri) ve OWASP riskleri aranır; Keşfet'in
+          // bölümleri arama süresince gizlenir.
           if (q.isNotEmpty)
             Padding(
               padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(1), t.rem(1.25), 0),

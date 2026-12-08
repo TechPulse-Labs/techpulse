@@ -6,7 +6,7 @@ import '../core/theme.dart';
 import 'widgets/common.dart';
 
 /// Açılış ekranı rengi (Android'in açılış ekranıyla aynı: res/values/splash_colors.xml).
-const Color kSplashBackground = Color(0xFF0A0F1E);
+const Color kSplashBackground = Color(0xFF000000);
 
 /// Nabız işaretinin kutusu (dp). Android'in açılış ekranındaki işaretle aynı boyut ve konum: geçiş fark edilmez.
 const double kSplashMark = 200;

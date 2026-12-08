@@ -1,4 +1,4 @@
-import { AREA_IDS, AREA_INFO, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, AREA_INFO, isSubtopicOf, SUBTOPIC_NAMES } from './areas.ts';
 import { stripMarks } from './content.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import type { Area, NewsItem } from './types.ts';
@@ -22,7 +22,10 @@ export interface Weekly {
   /** Hangi yöntemle yazıldı: 'ai' veya 'auto' (yapay zekâ yokken haber başlıklarından). */
   writer: 'ai' | 'auto';
   areas: Partial<Record<Area, AreaBrief>>;
-  /** Alt başlık → gündemdeki konuların kısa özeti (ör. "Godot 4.5, Unity ve Unreal Engine güncellemeleri"). */
+  /**
+   * "alan/alt başlık" → gündemdeki konuların kısa özeti (ör. "gamedev/Oyun Motorları" → "Godot 4.5, Unity ve Unreal
+   * Engine güncellemeleri"). Anahtar alanı da içerir: aynı alt başlık adı iki alanda bulunabilir ("Paketler").
+   */
   topics: Record<string, string>;
 }
 
@@ -31,7 +34,7 @@ export const WEEKLY_SYSTEM = `Sen TechPulse'un editörüsün. Uygulamanın Keşf
 1) areas: Listede haberi olan her alan için:
 - badge: O alanda bu haftanın öne çıkan gelişmesini SAYIYLA anlatan kısa ifade; en fazla 40 karakter, küçük harfle başlar ve şu cümlenin içine oturur: "Bu hafta X, Y ve Z öne çıktı." Örnekler: "1 yeni açık ağırlıklı model", "2 kritik güvenlik yaması", "1 majör dil sürümü", "2 SDK güncellemesi", "1 oyun motoru güncellemesi". Sayı listedeki haberlerle doğrulanabilmeli.
 - detail: Alanın haftadaki en önemli gelişmesi; tek cümle, en fazla 120 karakter, somut (ürün, sürüm ya da kurum adıyla). Örnek: "TypeScript 6.0 sürüm notlarındaki kırıcı değişiklikler kesinleşti."
-2) topics: Listede haberi olan her alt başlık için gündemdeki konuları anlatan kısa bir isim öbeği; en fazla 55 karakter, nokta yok. Cümle ya da haber başlığı değil; öne çıkan 2-3 ürün, teknoloji ya da konuyu virgülle sıralayan bir öbek. Örnekler: "Açık ağırlıklı modeller, benchmark ve yerel çalıştırma", "Godot 4.5, Unity ve Unreal Engine güncellemeleri", "npm, PyPI ve CI/CD paket güvenliği uyarıları".
+2) topics: Listede haberi olan her alt başlık için (area: alt başlığın bulunduğu alanın kimliği, name: alt başlığın listedeki adı) gündemdeki konuları anlatan kısa bir isim öbeği; en fazla 55 karakter, nokta yok. Cümle ya da haber başlığı değil; öne çıkan 2-3 ürün, teknoloji ya da konuyu virgülle sıralayan bir öbek. Örnekler: "Açık ağırlıklı modeller, benchmark ve yerel çalıştırma", "Godot 4.5, Unity ve Unreal Engine güncellemeleri", "npm, PyPI ve CI/CD paket güvenliği uyarıları".
 
 Yalnızca listedeki haberlere dayan; olgu uydurma. Doğal ve doğru bir Türkçe kullan, "yapay zekâ" yaz.`;
 
@@ -53,8 +56,8 @@ export const WEEKLY_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        properties: { name: { type: 'string', enum: [...SUBTOPIC_NAMES] }, summary: { type: 'string' } },
-        required: ['name', 'summary'],
+        properties: { area: { type: 'string', enum: [...AREA_IDS] }, name: { type: 'string', enum: [...SUBTOPIC_NAMES] }, summary: { type: 'string' } },
+        required: ['area', 'name', 'summary'],
       },
     },
   },
@@ -63,7 +66,12 @@ export const WEEKLY_SCHEMA = {
 
 interface WeeklyOut {
   areas: { area: string; badge: string; detail: string }[];
-  topics: { name: string; summary: string }[];
+  topics: { area?: string; name: string; summary: string }[];
+}
+
+/** Haftalık özette alt başlığın anahtarı: "alan/alt başlık" (ör. "software/Paketler"). */
+export function weeklyTopicKey(area: Area, name: string): string {
+  return `${area}/${name}`;
 }
 
 /** Yeni özet gerekli mi? Günde bir kez yazılır. */
@@ -124,10 +132,10 @@ export function applyWeekly(out: WeeklyOut, byArea: Map<Area, NewsItem[]>, now: 
     weekly.areas[a.area as Area] = { badge: inSentence, detail };
   }
   for (const t of Array.isArray(out.topics) ? out.topics : []) {
-    if (!SUBTOPIC_NAMES.includes(t.name)) continue;
+    if (!isSubtopicOf(t.area as Area, t.name)) continue;
     // Uzun yanıt kesilip "…" ile gösterilmez; özet yoksa uygulama konunun son haberini gösterir.
     const summary = plain(t.summary, 400).replace(/[.]+$/, '');
-    if (summary && summary.length <= 80) weekly.topics[t.name] = summary;
+    if (summary && summary.length <= 80) weekly.topics[weeklyTopicKey(t.area as Area, t.name)] = summary;
   }
   return weekly;
 }
@@ -145,7 +153,12 @@ export async function buildWeekly(
 ): Promise<Weekly> {
   const ageHours = previous ? (now.getTime() - Date.parse(previous.generatedAt)) / 3_600_000 : Infinity;
   const byArea = weekItems(news, now);
-  const fresh = ageHours < WEEKLY_REFRESH_HOURS && (previous?.writer === 'ai' || !llm);
+  // Eski biçimdeki (yalnızca alt başlık adıyla anahtarlanmış) ya da artık var olmayan alt başlıkları içeren özet yenilenir.
+  const current = previous ? Object.keys(previous.topics).every((key) => {
+    const [area, ...name] = key.split('/');
+    return isSubtopicOf(area as Area, name.join('/'));
+  }) : false;
+  const fresh = ageHours < WEEKLY_REFRESH_HOURS && current && (previous?.writer === 'ai' || !llm);
   if (previous && fresh) return previous;
   if (llm && byArea.size > 0) {
     try {

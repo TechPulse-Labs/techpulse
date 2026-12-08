@@ -37,20 +37,15 @@
   }
  },
  "topics": {
-  "Modeller": "Anthropic ve OpenAI gizli modellerini açmalı ve Claude post-kuantum…",
-  "Ajanlar": "NVIDIA Groq 3 LPX ve Kyber Galaxy ile yapay zekâ ajanlarında güvenlik…",
-  "Aktif Saldırılar": "Perplexity otonom ajanı engelledi ve Osaic Wealth veri ihlali…",
-  "CVE & Exploit": "CISA aktif istismar edilen Rejetto HFS ve TYPO3 açıklarını KEV…",
-  "Savunma": "OpenSSH kuantum tehditlerine karşı varsayılan anahtar değişimi…",
-  "Diller": "AWS re:Invent 2026 duyuruları ve geliştiriciler için yeni yerel…",
-  "Backend & DB": "Astral ty 1.0 tipi denetleyicisi OpenAI'da milyonlarca satır kod için…",
-  "iOS": "Apple katlanabilir telefonu iPhone Duo menteşe çatlakları ve parça…",
-  "Android": "Google'dan yeni yıl güncellemesi, Android 17 QPR3 HiLight ve Translate…",
-  "Çipler": "SpaceX ve Nvidia yörünge veri merkezleri kuruyor, MSI yeni Z990…",
-  "MCU & Kartlar": "Nvidia yönetim kurulu Jensen Huang skandalı sonrasında değişime…",
-  "Kesinti & İzleme": "Allstate kesintisi ikinci haftasına girdi ve AO3 on yedi gün kapalı…",
-  "Docker & K8s": "KubeRay, Kubernetes tabanlı yapay zekâ altyapılarında CNCF sandbox…",
-  "ETL": "Databricks Spark Declarative Pipelines artımlı geri sarma özelliği ve…",
-  "PC & Konsol": "Valve Şubat 2027 Steam Next Fest etkinliğini iptal etti ve Itch.io yeni…"
+  "ai/Modeller": "Anthropic ve OpenAI gizli modellerini açmalı ve Claude post-kuantum…",
+  "security/Aktif Tehditler": "Perplexity otonom ajanı engelledi ve Osaic Wealth veri ihlali…",
+  "security/CVE ve Exploit": "CISA aktif istismar edilen Rejetto HFS ve TYPO3 açıklarını KEV…",
+  "cloud/Kesintiler ve Güvenlik": "Allstate kesintisi ikinci haftasına girdi ve AO3 on yedi gün kapalı…",
+  "cloud/Kubernetes": "KubeRay, Kubernetes tabanlı yapay zekâ altyapılarında CNCF sandbox…",
+  "data/Veri Mühendisliği": "Databricks Spark Declarative Pipelines artımlı geri sarma özelliği ve…",
+  "gamedev/Mağaza": "Valve Şubat 2027 Steam Next Fest etkinliğini iptal etti ve Itch.io yeni…",
+  "embedded/Mikrodenetleyiciler": "Nvidia yönetim kurulu Jensen Huang skandalı sonrasında değişime…",
+  "mobile/SDK'lar": "Google'dan yeni yıl güncellemesi, Android 17 QPR3 HiLight ve Translate…",
+  "software/Geliştirici Araçları": "Astral ty 1.0 tipi denetleyicisi OpenAI'da milyonlarca satır kod için…"
  }
 }

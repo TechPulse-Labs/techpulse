@@ -26,6 +26,9 @@ export function canonicalUrl(raw: string): string | null {
   for (const key of [...url.searchParams.keys()]) {
     if (TRACKING_PARAMS.test(key)) url.searchParams.delete(key);
   }
+  // Medium aynı yazıyı her etiket akışında farklı bir "source=rss-…" parametresiyle verir; parametre kaldırılmazsa
+  // aynı yazı birden çok haber olarak görünür.
+  if (/^rss\b|^rss-/i.test(url.searchParams.get('source') ?? '')) url.searchParams.delete('source');
   if (url.pathname.length > 1 && url.pathname.endsWith('/')) url.pathname = url.pathname.replace(/\/+$/, '');
   return url.toString();
 }

@@ -116,6 +116,18 @@ class SqfliteStore implements LocalStore {
   }
 
   @override
+  Future<void> pruneCache(Set<String> keep) async {
+    final rows = await _db.query('cache_index', columns: ['key']);
+    for (final row in rows) {
+      final key = row['key'] as String;
+      if (keep.contains(key)) continue;
+      await _db.delete('cache_index', where: 'key = ?', whereArgs: [key]);
+      final file = _file(key);
+      if (file.existsSync()) await file.delete();
+    }
+  }
+
+  @override
   Future<int> cacheBytes() async {
     final rows = await _db.rawQuery('SELECT COALESCE(SUM(bytes), 0) AS total FROM cache_index');
     return (rows.first['total'] as num?)?.toInt() ?? 0;

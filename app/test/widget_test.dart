@@ -10,11 +10,11 @@ import 'package:techpulse/background/notifier.dart';
 import 'package:techpulse/core/areas.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
+import 'package:techpulse/core/theme.dart';
 import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/state/providers.dart';
 import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
-import 'package:techpulse/ui/explore/topic_hub.dart';
 import 'package:techpulse/ui/home/home_screen.dart';
 import 'package:techpulse/ui/home/news_card.dart';
 import 'package:techpulse/ui/onboarding.dart';
@@ -57,6 +57,22 @@ void main() {
 
   Future<void> tapText(WidgetTester tester, String text, {bool last = false}) =>
       tapCentered(tester, last ? find.text(text).last : find.text(text).first);
+
+  /// Alan sayfasında listelenen haber kartlarının kimlikleri (sayfanın sonuna kadar kaydırarak).
+  Future<Set<String>> hubCardIds(WidgetTester tester) async {
+    final ids = <String>{};
+    final list = find.byType(CustomScrollView).last;
+    final position = tester
+        .state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)).first)
+        .position;
+    for (var i = 0; i < 60; i++) {
+      ids.addAll(tester.widgetList<NewsCard>(find.byType(NewsCard)).map((c) => c.item.id));
+      if (position.pixels >= position.maxScrollExtent) break;
+      await tester.drag(list, const Offset(0, -400));
+      await settle(tester, frames: 3);
+    }
+    return ids;
+  }
 
   Future<void> openFirstCard(WidgetTester tester) async {
     await tester.tap(find.byType(NewsCard).first);
@@ -434,23 +450,28 @@ void main() {
     await settle(tester);
 
     await tapText(tester, 'Veri Bilimi');
-    final tabs = ['Tümü', 'ML', 'Veri Setleri', 'Kütüphaneler', 'ETL'];
+    final tabs = ['Tümü', 'Veri Kaynakları', 'Veri Mühendisliği', 'Kütüphaneler'];
     final xs = [for (final tab in tabs) tester.getTopLeft(find.text(tab).first).dx];
     expect(xs, orderedEquals([...xs]..sort()), reason: 'Sekmeler: Tümü, sonra alt başlıklar');
+    expect(find.text('Yazılar'), findsNothing, reason: 'Yazılar ayrı sekme değil; yazılar Tümü’de');
     expect(find.textContaining('Veri Bilimi alanındaki bütün haberler'), findsOneWidget);
     expect(find.byType(NewsImage), findsWidgets);
 
-    await tapText(tester, 'Veri Setleri');
-    expect(find.text('Öne Çıkan Veri Setleri'), findsOneWidget);
-    expect(find.textContaining('Hugging Face’te öne çıkan yeni veri setleri'), findsOneWidget);
-    await tapText(tester, 'Kütüphaneler');
-    expect(find.text('Son Sürümler'), findsOneWidget);
-    expect(find.text('pandas'), findsOneWidget);
+    await tapText(tester, 'Veri Mühendisliği');
+    expect(find.textContaining('Spark, Kafka, Airflow, dbt ve lakehouse'), findsOneWidget, reason: 'bilgi kartı');
+    // Sekmelerde yalnızca haberler var: veri bölümleri ve sürüm listeleri yok.
+    for (final gone in ['Öne Çıkan Veri Setleri', 'Son Sürümler', 'İlgili Haberler', 'pandas']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
+    expect(await hubCardIds(tester), {
+      for (final n in items)
+        if (n.area == Area.data && n.subtopic == 'Veri Mühendisliği') n.id,
+    });
     await tapText(tester, 'Keşfet');
     expect(find.text('ALANLAR'), findsOneWidget);
   });
 
-  testWidgets('keşfet araması: haber, model, açık, oyun ve OWASP başlıkları da aranır; popüler kutuda', (tester) async {
+  testWidgets('keşfet araması: haberler, alan sekmeleri ve OWASP başlıkları aranır; popüler kutuda', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
     // "Şu an popüler" çerçeveli bir kutuda.
@@ -462,18 +483,16 @@ void main() {
       await settle(tester);
     }
 
-    await search('Resident Evil');
-    expect(find.text('POPÜLER OYUNLAR'), findsOneWidget);
-    expect(find.text('Resident Evil Requiem'), findsOneWidget);
+    // Arama haberlerde, alan sekmelerinde ve OWASP risklerinde yapılır; kaldırılan veri listeleri aranmaz.
+    await search('Kesintiler');
+    expect(find.text('ALANLAR VE KONULAR'), findsOneWidget);
+    expect(find.text('Kesintiler ve Güvenlik'), findsWidgets);
     expect(find.text('ALANLAR'), findsNothing, reason: 'arama sürerken Keşfet bölümleri gizlenir');
 
-    await search('cve-2026-144669');
-    expect(find.text('GÜVENLİK AÇIKLARI'), findsOneWidget);
-    expect(find.text('CVE-2026-144669'), findsOneWidget);
-    expect(find.textContaining('CVSS 6.5 · Orta'), findsOneWidget);
-
+    await search('Resident Evil');
+    expect(find.text('POPÜLER OYUNLAR'), findsNothing);
     await search('ergo');
-    expect(find.text('MODELLER'), findsOneWidget);
+    expect(find.text('MODELLER'), findsNothing);
 
     await search('sunucu taraflı istek');
     expect(find.text('OWASP TOP 10'), findsOneWidget);
@@ -491,27 +510,56 @@ void main() {
     expect(find.text('ALANLAR'), findsOneWidget);
   });
 
-  testWidgets('alan sayfası: Yazılar sekmesi, alt başlıkta yalnızca ilgili haberler ve Steam’de popüler oyunlar', (
-    tester,
-  ) async {
+  testWidgets('alan sayfası: yeni sekmeler; Tümü ve alt başlık sekmelerinde yalnızca haberler', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
     await tapText(tester, 'Oyun Geliştirme');
-    await tapText(tester, 'Yazılar');
-    expect(find.textContaining('blog yazıları, rehberler'), findsOneWidget);
-    final articles = items.where((n) => n.area == Area.gamedev && n.isArticle).length;
-    expect(find.byType(NewsCard), findsNWidgets(articles));
-    if (articles == 0) expect(find.text('Bu alanda seçili kriterlere uygun yazı henüz yok.'), findsOneWidget);
+    for (final tab in ['Tümü', 'Oyun Motorları', 'Grafik ve Shader', 'Fizik ve AI']) {
+      expect(find.text(tab), findsWidgets, reason: tab);
+    }
+    expect(find.text('Yazılar'), findsNothing);
+    expect(find.text('Popüler Oyunlar'), findsNothing);
+    expect(await hubCardIds(tester), {
+      for (final n in items)
+        if (n.area == Area.gamedev) n.id,
+    }, reason: 'Tümü: alanın bütün haberleri');
+
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 20000));
+    await settle(tester);
+    await tapText(tester, 'Oyun Motorları');
+    expect(find.textContaining('Unity, Unreal, Godot ve Bevy'), findsOneWidget, reason: 'sekmenin bilgi kartı');
+    expect(find.text('Son Sürümler'), findsNothing);
+    expect(find.byType(NewsCard), findsNothing);
+    expect(find.textContaining('Bu konuda seçili kriterlere uygun haber henüz yok'), findsOneWidget);
 
     await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-1200, 0));
     await settle(tester);
-    await tapText(tester, 'Popüler Oyunlar');
-    expect(find.text('Steam’de Çok Satanlar'), findsOneWidget);
-    expect(find.text('Resident Evil Requiem'), findsOneWidget);
-    expect(find.text('İlgili Haberler'), findsOneWidget);
-    expect(find.textContaining('Yalnızca “Popüler Oyunlar” konusunu anlatan haberler'), findsOneWidget);
-    final related = items.where((n) => n.area == Area.gamedev && n.subtopic == 'Popüler Oyunlar').length;
-    expect(find.byType(NewsCard), findsNWidgets(related));
+    await tapText(tester, 'Mağaza');
+    expect(find.text('Steam’de Çok Satanlar'), findsNothing, reason: 'veri listeleri kaldırıldı, yalnızca haberler');
+    expect(find.text('İlgili Haberler'), findsNothing);
+    final related = {
+      for (final n in items)
+        if (n.area == Area.gamedev && n.subtopic == 'Mağaza') n.id,
+    };
+    expect(related, isNotEmpty);
+    expect(await hubCardIds(tester), related, reason: 'yalnızca oyun alanının Mağaza haberleri');
+  });
+
+  testWidgets('görseli olmayan haberde alanın kapak görseli gösterilir', (tester) async {
+    for (final area in Area.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Tp(
+            c: TpColors.light,
+            root: 16,
+            child: SizedBox(width: 360, height: 144, child: NewsImage(url: null, area: area)),
+          ),
+        ),
+      );
+      final image = tester.widget<Image>(find.byType(Image));
+      expect((image.image as AssetImage).assetName, 'assets/covers/${area.name}.webp');
+      expect(image.fit, BoxFit.cover);
+    }
   });
 
   testWidgets('detay: temel kavram yalnızca renkle işaretli; dokununca açıklama ve Türkçesi', (tester) async {
@@ -560,55 +608,36 @@ void main() {
     expect(find.text('En üste dönüldü ve akış güncellendi.'), findsOneWidget);
   });
 
-  testWidgets('yapay zekâ: Modeller ve Araştırma sekmelerinde modeller ve makaleler', (tester) async {
+  testWidgets('yapay zekâ ve siber güvenlik: sekmelerde veri bölümü yok; OWASP sekmesi ve yıl seçimi', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
     await tapText(tester, 'Yapay Zekâ');
     await tapText(tester, 'Modeller');
-    expect(find.text('Öne Çıkan Modeller'), findsOneWidget);
-    final models = jsonDecode(fixture('models.json'))['items'] as List<dynamic>;
-    expect(find.text((models.first as Map<String, dynamic>)['name'] as String), findsOneWidget);
-    expect(find.text('Son Sürümler'), findsOneWidget);
-    await tapText(tester, 'Araştırma');
-    expect(find.text('Günün Makaleleri'), findsOneWidget);
-    expect(find.textContaining('oy ·'), findsWidgets);
-  });
+    for (final gone in ['Öne Çıkan Modeller', 'Son Sürümler', 'Günün Makaleleri', 'Öne Çıkan Veri Setleri']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
+    expect(await hubCardIds(tester), {
+      for (final n in items)
+        if (n.area == Area.ai && n.subtopic == 'Modeller') n.id,
+    });
+    await tapText(tester, 'Keşfet');
 
-  testWidgets('siber güvenlik: CVSS eşiği seçilir, CISA KEV ve OWASP Top 10 yıl seçimi', (tester) async {
-    await start(tester);
-    await tapText(tester, 'Keşfet', last: true);
     await tapText(tester, 'Siber Güvenlik');
-    await tapText(tester, 'CVE & Exploit');
-    expect(find.text('Yeni Güvenlik Açıkları'), findsOneWidget);
-    final cves = (jsonDecode(fixture('cves.json'))['items'] as List<dynamic>).cast<Map<String, dynamic>>();
-    final total = cves.length;
-    final critical = cves.where((c) => (c['score'] as num) >= 9).length;
-    // Varsayılan: kritik, yüksek ve orta seviyeli bütün açıklar.
-    expect(find.text('$total açık listeleniyor (kritik, yüksek ve orta)'), findsOneWidget);
-    expect(find.textContaining('· Kritik'), findsWidgets);
-    await tapText(tester, '9+');
-    expect(find.text('CVSS 9 ve üzeri $critical açık listeleniyor'), findsOneWidget);
-    expect(find.textContaining('· Yüksek'), findsNothing);
-    await tapText(tester, '7+');
-    expect(find.textContaining('CVSS 7 ve üzeri'), findsOneWidget);
-    // Seçim telefonda saklanır.
-    final container = ProviderScope.containerOf(tester.element(find.byType(TopicHub)));
-    expect(container.read(cvssMinProvider), 7);
-    await tapText(tester, 'Tümü', last: true);
-    expect(container.read(cvssMinProvider), isNull);
-
-    await tester.scrollUntilVisible(
-      find.text('Aktif Olarak Sömürülen Açıklar'),
-      400,
-      scrollable: find.byType(Scrollable).last,
-    );
-    expect(find.text('Aktif Olarak Sömürülen Açıklar'), findsOneWidget);
+    await tapText(tester, 'CVE ve Exploit');
+    expect(find.text('Yeni Güvenlik Açıkları'), findsNothing);
+    expect(find.text('9+'), findsNothing, reason: 'CVSS eşiği listeyle birlikte kaldırıldı');
+    await tapText(tester, 'Aktif Tehditler');
+    expect(find.text('Aktif Olarak Sömürülen Açıklar'), findsNothing);
+    expect(await hubCardIds(tester), {
+      for (final n in items)
+        if (n.area == Area.security && n.subtopic == 'Aktif Tehditler') n.id,
+    });
 
     await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 20000));
     await settle(tester);
     await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-1200, 0));
     await settle(tester);
-    await tapText(tester, 'OWASP Top 10');
+    await tapText(tester, 'OWASP');
     expect(find.text('OWASP Top 10 · 2025'), findsOneWidget);
     expect(find.text('Yazılım Tedarik Zinciri Hataları'), findsOneWidget);
     // Yıllar yan yana değil, açılır listede.
@@ -622,15 +651,20 @@ void main() {
     expect(find.text('Sunucu Taraflı İstek Sahteciliği (SSRF)'), findsOneWidget);
   });
 
-  testWidgets('bulut: Kesinti & İzleme sekmesinde son kesintiler', (tester) async {
+  testWidgets('bulut: Kesintiler ve Güvenlik sekmesinde yalnızca konusunu anlatan haberler', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
     await tapText(tester, 'Bulut & DevOps');
-    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-400, 0));
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-1200, 0));
     await settle(tester);
-    await tapText(tester, 'Kesinti & İzleme');
-    expect(find.text('Son Kesintiler'), findsOneWidget);
-    expect(find.text('Çözüldü'), findsWidgets);
+    await tapText(tester, 'Kesintiler ve Güvenlik');
+    expect(find.text('Son Kesintiler'), findsNothing);
+    final related = {
+      for (final n in items)
+        if (n.area == Area.cloud && n.subtopic == 'Kesintiler ve Güvenlik') n.id,
+    };
+    expect(related, isNotEmpty);
+    expect(await hubCardIds(tester), related);
   });
 
   testWidgets('gündemdeki konuya dokununca alan sayfası o sekmeyle açılır', (tester) async {
@@ -638,7 +672,7 @@ void main() {
     await tapText(tester, 'Keşfet', last: true);
     await tapCentered(tester, find.textContaining('#1').first);
     expect(find.text('Tümü'), findsWidgets);
-    expect(find.byType(NewsCard), findsWidgets);
+    expect(await hubCardIds(tester), isNotEmpty);
   });
 
   testWidgets('bildirimler: sıralama, dokununca okundu, ok ile haber açılır, hepsi okundu, okunanlar silinir', (
@@ -774,9 +808,9 @@ void main() {
       },
     );
     await tapText(tester, 'Ayarlar', last: true);
-    expect(find.text('TechPulse v5.1.0 ›'), findsOneWidget);
+    expect(find.text('TechPulse v5.2.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
-    expect(find.text('Sürüm 5.1.0'), findsOneWidget);
+    expect(find.text('Sürüm 5.2.0'), findsOneWidget);
     await tapText(tester, 'Başlangıç Tanıtımını Tekrar Gör');
     expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
     await tapText(tester, 'Anladım');

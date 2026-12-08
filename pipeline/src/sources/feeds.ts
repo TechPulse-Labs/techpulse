@@ -63,8 +63,8 @@ export const FEEDS: FeedSource[] = [
   { id: '9to5mac', name: '9to5Mac', kind: 'news', url: 'https://9to5mac.com/feed/', homepage: 'https://9to5mac.com/', defaultCategory: 'mobile', area: 'mobile', maxItems: 2 },
   { id: 'swiftlee', name: 'SwiftLee', kind: 'community', url: 'https://www.avanderlee.com/feed/', homepage: 'https://www.avanderlee.com/', defaultCategory: 'mobile', area: 'mobile', maxItems: 1, format: 'article' },
   { id: 'hacking-with-swift', name: 'Hacking with Swift', kind: 'community', url: 'https://www.hackingwithswift.com/articles/rss', homepage: 'https://www.hackingwithswift.com/', defaultCategory: 'mobile', area: 'mobile', maxItems: 1, format: 'article' },
-  { id: 'ios-dev-weekly', name: 'iOS Dev Weekly', kind: 'community', url: 'https://iosdevweekly.com/issues.rss', homepage: 'https://iosdevweekly.com/', defaultCategory: 'mobile', area: 'mobile', maxItems: 1 },
-  { id: 'android-weekly', name: 'Android Weekly', kind: 'community', url: 'https://androidweekly.net/rss.xml', homepage: 'https://androidweekly.net/', defaultCategory: 'mobile', area: 'mobile', maxItems: 1 },
+  { id: 'ios-dev-weekly', name: 'iOS Dev Weekly', kind: 'community', url: 'https://iosdevweekly.com/issues.rss', homepage: 'https://iosdevweekly.com/', defaultCategory: 'mobile', area: 'mobile', maxItems: 1, noImage: true },
+  { id: 'android-weekly', name: 'Android Weekly', kind: 'community', url: 'https://androidweekly.net/rss.xml', homepage: 'https://androidweekly.net/', defaultCategory: 'mobile', area: 'mobile', maxItems: 1, noImage: true },
   { id: 'proandroiddev', name: 'ProAndroidDev', kind: 'community', url: 'https://proandroiddev.com/feed', homepage: 'https://proandroiddev.com/', defaultCategory: 'mobile', area: 'mobile', maxItems: 2, format: 'article' },
   // Bulut ve DevOps
   { id: 'aws-news', name: 'AWS News Blog', kind: 'official', url: 'https://aws.amazon.com/blogs/aws/feed/', homepage: 'https://aws.amazon.com/blogs/aws/', defaultCategory: 'cloud', area: 'cloud', maxItems: 3 },
@@ -85,7 +85,7 @@ export const FEEDS: FeedSource[] = [
   { id: 'opentelemetry', name: 'OpenTelemetry Blog', kind: 'official', url: 'https://opentelemetry.io/blog/index.xml', homepage: 'https://opentelemetry.io/blog/', defaultCategory: 'cloud', area: 'cloud', maxItems: 1 },
   { id: 'redhat', name: 'Red Hat Blog', kind: 'official', url: 'https://www.redhat.com/en/rss/blog', homepage: 'https://www.redhat.com/en/blog', defaultCategory: 'cloud', area: 'cloud', maxItems: 2 },
   { id: 'the-new-stack', name: 'The New Stack', kind: 'news', url: 'https://thenewstack.io/feed/', homepage: 'https://thenewstack.io/', defaultCategory: 'cloud', area: 'cloud', maxItems: 3 },
-  { id: 'sre-weekly', name: 'SRE Weekly', kind: 'community', url: 'https://sreweekly.com/feed/', homepage: 'https://sreweekly.com/', defaultCategory: 'cloud', area: 'cloud', maxItems: 1 },
+  { id: 'sre-weekly', name: 'SRE Weekly', kind: 'community', url: 'https://sreweekly.com/feed/', homepage: 'https://sreweekly.com/', defaultCategory: 'cloud', area: 'cloud', maxItems: 1, noImage: true },
   // Veri bilimi
   { id: 'kdnuggets', name: 'KDnuggets', kind: 'news', url: 'https://www.kdnuggets.com/feed', homepage: 'https://www.kdnuggets.com/', defaultCategory: 'data', area: 'data', maxItems: 3 },
   { id: 'databricks', name: 'Databricks Blog', kind: 'official', url: 'https://www.databricks.com/feed', homepage: 'https://www.databricks.com/blog', defaultCategory: 'data', area: 'data', maxItems: 3 },
@@ -103,7 +103,7 @@ export const FEEDS: FeedSource[] = [
   { id: 'motherduck', name: 'MotherDuck Blog', kind: 'official', url: 'https://motherduck.com/rss.xml', homepage: 'https://motherduck.com/blog/', defaultCategory: 'data', area: 'data', maxItems: 1 },
   { id: 'analytics-vidhya', name: 'Analytics Vidhya', kind: 'community', url: 'https://www.analyticsvidhya.com/feed/', homepage: 'https://www.analyticsvidhya.com/', defaultCategory: 'data', area: 'data', maxItems: 2, format: 'article' },
   { id: 'ml-mastery', name: 'Machine Learning Mastery', kind: 'community', url: 'https://machinelearningmastery.com/feed/', homepage: 'https://machinelearningmastery.com/', defaultCategory: 'data', area: 'data', maxItems: 2, format: 'article' },
-  { id: 'data-engineering-weekly', name: 'Data Engineering Weekly', kind: 'community', url: 'https://www.dataengineeringweekly.com/feed', homepage: 'https://www.dataengineeringweekly.com/', defaultCategory: 'data', area: 'data', maxItems: 1 },
+  { id: 'data-engineering-weekly', name: 'Data Engineering Weekly', kind: 'community', url: 'https://www.dataengineeringweekly.com/feed', homepage: 'https://www.dataengineeringweekly.com/', defaultCategory: 'data', area: 'data', maxItems: 1, noImage: true },
   { id: 'netflix-tech', name: 'Netflix TechBlog', kind: 'official', url: 'https://netflixtechblog.com/feed', homepage: 'https://netflixtechblog.com/', defaultCategory: 'data', area: 'data', maxItems: 1, format: 'article' },
   // Gömülü sistemler ve donanım
   { id: 'hackaday', name: 'Hackaday', kind: 'community', url: 'https://hackaday.com/blog/feed/', homepage: 'https://hackaday.com/', defaultCategory: 'hardware', area: 'embedded', maxItems: 3 },

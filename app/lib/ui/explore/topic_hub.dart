@@ -11,33 +11,15 @@ import '../home/news_card.dart';
 import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
-import 'hub_panels.dart';
 import 'owasp.dart';
 
-/// Alan sayfası: üstte "Tümü", "Yazılar" ve alt başlık sekmeleri, sekmenin kısa açıklaması, sekmeye özel veri
-/// bölümleri (modeller, makaleler, açıklar, son sürümler, veri setleri, kesintiler, popüler oyunlar, OWASP) ve
-/// görselli haber kartları.
+/// Alan sayfası: üstte "Tümü" ve alt başlık sekmeleri (Siber Güvenlik'te "OWASP"), sekmenin altında kısa bilgi kartı ve
+/// yalnızca haberler: "Tümü"de alanın bütün haberleri, alt başlık sekmesinde yalnızca o konuyu anlatan haberler.
+/// "OWASP" sekmesi OWASP Top 10 risklerini gösterir.
 class TopicHub extends ConsumerWidget {
   const TopicHub({super.key, required this.area});
 
   final Area area;
-
-  /// Sekmenin haberlerden önce gösterilen veri bölümleri.
-  static List<Widget> panelsFor(Area area, HubTab tab) {
-    final sub = tab.subtopic;
-    if (tab.owasp) return const [OwaspPanel()];
-    if (sub == null) return const [];
-    final panels = <Widget>[
-      if (area == Area.ai && sub == 'Modeller') const ModelsPanel(),
-      if (area == Area.ai && sub == 'Araştırma') const PapersPanel(),
-      if (area == Area.security && sub == 'CVE & Exploit') ...const [CvePanel(), KevPanel()],
-      if (area == Area.data && sub == 'Veri Setleri') const DatasetsPanel(),
-      if (area == Area.cloud && sub == 'Kesinti & İzleme') const IncidentsPanel(),
-      if (area == Area.gamedev && sub == 'Popüler Oyunlar') const GamesPanel(),
-      ReleasesPanel(area: area, subtopic: sub),
-    ];
-    return panels;
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,12 +35,10 @@ class TopicHub extends ConsumerWidget {
             ref.watch(articlesProvider),
             area: area,
             subtopic: tab.subtopic,
-            articles: tab.articles,
             time: filter.time,
             sort: filter.sort,
             now: now,
           );
-    final panels = panelsFor(area, tab);
     final small = t.text(t.rem(0.72), color: t.c.textMuted, height: 1.6);
 
     return ScrollConfiguration(
@@ -183,25 +163,16 @@ class TopicHub extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  for (final panel in panels) ...[SizedBox(height: t.rem(1.25)), panel],
+                  if (tab.owasp) ...[SizedBox(height: t.rem(1.25)), const OwaspPanel()],
+                  // Sekmede yalnızca haberler listelenir: alt başlık sekmesinde yalnızca o konuyu anlatan haberler
+                  // (en güncel olan üstte); konuyla ilgisi olmayan haberler buraya karışmaz.
                   if (!tab.owasp) ...[
-                    // Alt başlık sekmesinde yalnızca o konuyu anlatan haberler listelenir (en güncel olan üstte);
-                    // konuyla ilgisi olmayan son haberler buraya karışmaz.
-                    if (tab.subtopic != null) ...[
-                      SizedBox(height: t.rem(panels.isEmpty ? 1.25 : 0.25)),
-                      PanelTitle(
-                        title: 'İlgili Haberler',
-                        caption: 'Yalnızca “${tab.name}” konusunu anlatan haberler; en güncel olan en üstte.',
-                      ),
-                    ],
                     if (items.isEmpty)
                       Padding(
                         padding: EdgeInsets.symmetric(vertical: t.rem(2), horizontal: t.rem(1)),
                         child: Text(
                           tab.subtopic != null
                               ? 'Bu konuda seçili kriterlere uygun haber henüz yok. Alanın bütün haberleri “Tümü” sekmesinde.'
-                              : tab.articles
-                              ? 'Bu alanda seçili kriterlere uygun yazı henüz yok.'
                               : 'Seçili kriterlere uygun yeni haber bulunmuyor.',
                           textAlign: TextAlign.center,
                           style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625),

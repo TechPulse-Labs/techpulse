@@ -154,21 +154,18 @@ void main() {
       await shot(tester, '13_hub_all');
       await tapIn(tester, find.text('Modeller'));
       await shot(tester, '14_hub_models');
-      await tapIn(tester, find.text('Araştırma'));
-      await shot(tester, '15_hub_research');
       await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 
       await tester.tap(find.text('Siber Güvenlik').first);
       await settle(tester);
-      await tapIn(tester, find.text('CVE & Exploit'));
+      await tapIn(tester, find.text('CVE ve Exploit'));
       await shot(tester, '16_hub_cve');
-      await tester.tap(find.text('7+'));
+      await tapIn(tester, find.text('Aktif Tehditler'));
+      await shot(tester, '16c_hub_active_threats');
+      await tester.ensureVisible(find.text('OWASP'));
       await settle(tester);
-      await shot(tester, '16b_hub_cve_threshold');
-      await tester.ensureVisible(find.text('OWASP Top 10'));
-      await settle(tester);
-      await tester.tap(find.text('OWASP Top 10'));
+      await tester.tap(find.text('OWASP'));
       await settle(tester);
       await shot(tester, '17_hub_owasp');
       await tester.tap(find.text('Yıl seç'));
@@ -181,30 +178,21 @@ void main() {
 
       await tester.tap(find.text('Bulut & DevOps').first);
       await settle(tester);
-      await tester.ensureVisible(find.text('Kesinti & İzleme'));
+      await tester.ensureVisible(find.text('Kesintiler ve Güvenlik'));
       await settle(tester);
-      await tester.tap(find.text('Kesinti & İzleme'));
+      await tester.tap(find.text('Kesintiler ve Güvenlik'));
       await settle(tester);
-      await shot(tester, '18_hub_incidents');
-      await tester.tap(find.text('Keşfet').last);
-      await settle(tester);
-
-      await tester.tap(find.text('Veri Bilimi').first);
-      await settle(tester);
-      await tapIn(tester, find.text('Kütüphaneler'));
-      await shot(tester, '19_hub_releases');
+      await shot(tester, '18_hub_outages');
       await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 
       await tester.tap(find.text('Oyun Geliştirme').first);
       await settle(tester);
-      await tapIn(tester, find.text('Yazılar'));
-      await shot(tester, '28_hub_articles');
-      await tester.ensureVisible(find.text('Popüler Oyunlar'));
+      await tester.ensureVisible(find.text('Mağaza'));
       await settle(tester);
-      await tester.tap(find.text('Popüler Oyunlar'));
+      await tester.tap(find.text('Mağaza'));
       await settle(tester);
-      await shot(tester, '29_hub_games');
+      await shot(tester, '29_hub_store');
       await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 

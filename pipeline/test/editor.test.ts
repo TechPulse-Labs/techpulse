@@ -18,7 +18,7 @@ import { NEWS_WRITER_VERSION } from '../src/types.ts';
 import { WEEKLY_SCHEMA, type Weekly } from '../src/weekly.ts';
 import { applyNews, danglingMarks, DEEP_SCHEMA, editorQueue, NEWS_SCHEMA, newsPrompt, paragraphs, plain } from '../src/writer.ts';
 import { cleanMarks, contentFromStory, lacksTurkishLetters, markFirst, stripMarks, termKey } from '../src/content.ts';
-import { knownImage, wikipediaImage } from '../src/images.ts';
+import { cleanNewsImages, imageProblem, knownImage } from '../src/images.ts';
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const NOW = new Date('2026-11-25T12:00:00Z');
@@ -44,7 +44,6 @@ function fetchers(): Fetchers {
       }
       throw new Error('HTTP 403');
     },
-    image: async (query) => (query === 'Microsoft Phi' ? 'https://upload.wikimedia.org/phi.jpg' : null),
   };
 }
 
@@ -85,7 +84,7 @@ function fakeEditor(options: { irrelevant?: (user: string) => boolean; fatalAfte
           ],
           topics: ['dil modelleri', 'Dil Modelleri', 'Açık kaynak', 'Phi-5', 'Fazla etiket'],
           importance: 9,
-          imageQuery: 'Microsoft Phi',
+          promotional: false,
         };
       } else if (request.schema === DEEP_SCHEMA) {
         // Yalnızca kısa açıklaması olan kayıtta teknik boyut yok sayılır.
@@ -105,7 +104,10 @@ function fakeEditor(options: { irrelevant?: (user: string) => boolean; fatalAfte
             { area: 'ai', badge: '1 Yeni küçük model.', detail: 'Microsoft Phi-5 modelini yayımladı.' },
             { area: 'gamedev', badge: 'listede olmayan alan', detail: 'Atılmalı.' },
           ],
-          topics: [{ name: 'Modeller', summary: 'Küçük modeller ve yerel çalıştırma.' }],
+          topics: [
+            { area: 'ai', name: 'Modeller', summary: 'Küçük modeller ve yerel çalıştırma.' },
+            { area: 'security', name: 'Modeller', summary: 'Alanında olmayan alt başlık atılmalı.' },
+          ],
         };
       }
       return { data: data as T, usage: { inputTokens: 1000, outputTokens: 300 } };
@@ -227,7 +229,6 @@ describe('editör çıktısının temizliği', () => {
       terms: [],
       topics: [],
       importance: 3,
-      imageQuery: '',
     });
     assert.equal(ok, false);
     assert.equal(item.writer, null);
@@ -274,23 +275,40 @@ describe('görseller', () => {
     assert.equal(knownImage('https://example.com/a'), null);
   });
 
-  it('Wikipedia sayfa görselini seçer, simge ve şeritleri atar', async () => {
-    let asked = '';
-    const fake = (async (url: string) => {
-      asked = url;
-      return {
-        query: {
-          pages: [
-            { title: 'İkinci', index: 2, thumbnail: { source: 'https://upload.wikimedia.org/b.jpg', width: 960, height: 640 } },
-            { title: 'Simge', index: 1, thumbnail: { source: 'https://upload.wikimedia.org/icon.png', width: 120, height: 120 } },
-            { title: 'Üçüncü', index: 3, thumbnail: { source: 'https://upload.wikimedia.org/c.jpg', width: 960, height: 600 } },
-          ],
-        },
-      };
-    }) as never;
-    assert.equal(await wikipediaImage('Godot (game engine)', fake), 'https://upload.wikimedia.org/b.jpg');
-    assert.match(asked, /pilicense=free/);
-    assert.match(asked, /gsrsearch=Godot\+%28game\+engine%29/);
+  it('yalnızca haberin kendi görselini kabul eder', () => {
+    const at = '2026-12-04T10:00:00Z';
+    // Eski sürümlerin Wikipedia aramasıyla bulduğu görseller haberin görseli değildir.
+    assert.equal(imageProblem('https://upload.wikimedia.org/wikipedia/commons/d/dc/Arnie.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled', at), 'wikipedia');
+    assert.equal(imageProblem('https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tux.svg/960px-Tux.svg.png?utm_source=en.wikipedia.org&utm_campaign=api', at), 'wikipedia');
+    // Site geneli görseller: logo klasörü, profil fotoğrafı, sponsor logosu, varsayılan paylaşım görseli, bülten kapağı.
+    assert.equal(imageProblem('https://pbs.twimg.com/profile_images/1/abc_400x400.jpg', at), 'profil ya da izleme görseli');
+    assert.equal(imageProblem('https://avatars.githubusercontent.com/u/1?v=4', at), 'profil ya da izleme görseli');
+    assert.equal(imageProblem('https://isc.sans.edu/images/logos/isc/large.png', at), 'site görseli');
+    assert.equal(imageProblem('https://media.datacenterdynamics.com/media/images/Profile-Photo.5fbcb16a.fill-750x500.png', at), 'site görseli');
+    assert.equal(imageProblem('https://androidweekly.net/system/images/6b/square_BitDrift_LogoMark_2in.png', at), 'site görseli');
+    assert.equal(imageProblem('https://media2.dev.to/dynamic/image/width=1200/https%3A%2F%2Faplusgamesstudio.com%2Fog-share.png', at), 'site görseli');
+    assert.equal(imageProblem('https://securityaffairs.com/wp-content/uploads/2026/09/Security-Affairs-NewsLetter-AI-Cyber.jpg', at), 'site görseli');
+    // Haberden yıllar önce yüklenmiş stok görsel.
+    assert.equal(imageProblem('https://hackaday.com/wp-content/uploads/2014/11/had-links-banner.jpg', at), 'stok görsel');
+    assert.equal(imageProblem('https://www.securityweek.com/wp-content/uploads/2023/01/Cybersecurity_News-SecurityWeek.jpg', at), 'stok görsel');
+    // Haberin kendi görselleri.
+    assert.equal(imageProblem('https://breakingdefense.com/wp-content/uploads/sites/13/2026/02/Caudle-scaled-1024x577.jpg', at), null);
+    assert.equal(imageProblem('https://9to5google.com/wp-content/uploads/sites/4/2026/12/pixel-11-pro.jpg?quality=82', at), null);
+    assert.equal(imageProblem('https://techcrunch.com/wp-content/uploads/2026/12/yo-logo-phone.jpg?resize=1200,800', at), null);
+    assert.equal(imageProblem('https://cdn-images-1.medium.com/max/1344/1*B0SP2bYmldA6NIwYrOnghw.png', at), null);
+    assert.equal(imageProblem('https://upload.wikimedia.org/wikipedia/commons/a/a1/Photo.jpg', at), null, 'yayıncının kendi kullandığı Wikimedia görseli');
+  });
+
+  it('aynı kaynağın farklı haberlerinde tekrar eden görseli ve bülten görsellerini kaldırır', () => {
+    const base = { publishedAt: '2026-12-04T10:00:00Z' } as NewsItem;
+    const items = [
+      { ...base, id: 'a', sourceId: 'securityweek', titleOriginal: 'Breach A', imageUrl: 'https://cdn.example.com/generic.jpg' },
+      { ...base, id: 'b', sourceId: 'securityweek', titleOriginal: 'Breach B', imageUrl: 'https://cdn.example.com/generic.jpg' },
+      { ...base, id: 'c', sourceId: 'bleepingcomputer', titleOriginal: 'Breach C', imageUrl: 'https://cdn.example.com/c.jpg' },
+      { ...base, id: 'd', sourceId: 'android-weekly', titleOriginal: 'Android Weekly #757', imageUrl: 'https://androidweekly.net/sponsor.png' },
+    ] as NewsItem[];
+    assert.equal(cleanNewsImages(items), 3);
+    assert.deepEqual(items.map((n) => n.imageUrl), [null, null, 'https://cdn.example.com/c.jpg', null]);
   });
 });
 
@@ -331,8 +349,8 @@ describe('yapay zekâ editörü', () => {
     assert.equal(phi.importance, 5);
     assert.equal(phi.readingMinutes, 1);
 
-    // Sayfası okunamayan haber kısa yazılır, teknik anlatım içermez; görseli yoksa uygulama alanın kapağını gösterir
-    // (konu adıyla Wikipedia'da görsel aranmaz).
+    // Sayfası okunamayan haber kısa yazılır, teknik anlatım içermez; kendi görseli yoksa görselsiz kalır (uygulama
+    // alanın kapağını gösterir; konu adıyla Wikipedia'da görsel aranmaz).
     const hn = news.items.find((n) => n.sourceId === 'hacker-news' && !n.url.includes('github.com'))!;
     assert.equal(hn.content!.basis, 'excerpt');
     assert.equal(hn.content!.technical, null);
@@ -342,7 +360,9 @@ describe('yapay zekâ editörü', () => {
     const phiRequest = requests.find((r) => r.schema === NEWS_SCHEMA && r.user.includes('Introducing Phi-5'))!;
     assert.match(phiRequest.user, /seven billion parameter/);
     assert.match(phiRequest.system, /Kavram işaretleme/);
-    assert.match(phiRequest.system, /Mağaza \(App Store ve Google Play/);
+    assert.match(phiRequest.system, /Mağaza Kuralları \(App Store ve Google Play kuralları/);
+    assert.match(phiRequest.system, /promotional: Reklam ve tanıtım denetimi/);
+    assert.doesNotMatch(phiRequest.system, /imageQuery|Wikipedia/);
     const hnRequest = requests.find((r) => r.schema === NEWS_SCHEMA && r.user.includes('Hacker News:'))!;
     assert.match(hnRequest.user, /Haber metnine ulaşılamadı/);
     const deepRequest = requests.find((r) => r.schema === DEEP_SCHEMA && r.user.includes('seven billion'))!;
@@ -371,7 +391,7 @@ describe('yapay zekâ editörü', () => {
     assert.equal(weekly.writer, 'ai');
     assert.deepEqual(weekly.areas.ai, { badge: '1 yeni küçük model', detail: 'Microsoft Phi-5 modelini yayımladı.' });
     assert.equal(weekly.areas.gamedev, undefined);
-    assert.deepEqual(weekly.topics, { Modeller: 'Küçük modeller ve yerel çalıştırma' });
+    assert.deepEqual(weekly.topics, { 'ai/Modeller': 'Küçük modeller ve yerel çalıştırma' });
 
     // Üçüncü çalışmada (özet yeni) hiç istek yapılmaz.
     const third = fakeEditor();
@@ -508,7 +528,7 @@ describe('yapay zekâ editörü', () => {
     assert.equal(old.hidden, false);
     const converted = news.items.find((n) => n.id === 'def')!;
     assert.equal(converted.area, 'cloud');
-    assert.equal(converted.subtopic, 'Docker & K8s');
+    assert.equal(converted.subtopic, 'Kubernetes');
     assert.equal(converted.category, 'cloud');
     assert.equal(converted.article, null);
     assert.equal(converted.content!.simple.sections[0].paragraphs[0], 'Kubernetes ve [[kubelet|kubelet]] değişti.');

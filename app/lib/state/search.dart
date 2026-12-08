@@ -1,8 +1,8 @@
 import '../core/format.dart';
 import '../data/models.dart';
 
-/// Keşfet araması: haberler, yazılar ve alan sayfalarındaki bütün veriler (modeller, makaleler, açıklar, sürümler,
-/// veri setleri, oyunlar, kesintiler, OWASP) aynı kurallarla aranır.
+/// Keşfet araması: haberler, yazılar, alanlar ve konular (alan sekmeleri) ve OWASP Top 10 riskleri aynı kurallarla
+/// aranır.
 ///
 /// - Büyük/küçük harf ve Türkçe karakter farkı gözetilmez ("guvenlik" → "Güvenlik").
 /// - Sorgudaki her kelime kayıtta geçmelidir (kelime sırası önemsizdir).

@@ -1,13 +1,14 @@
 import type { Area, Category } from './types.ts';
 
 /**
- * TechPulse'un sekiz alanı ve her alanın dört alt başlığı. Adlar ve açıklamalar uygulamadaki Keşfet
- * ekranıyla aynıdır (alan sayfasındaki sekmeler). Yapay zekâ editörü her haberi bir alana ve o alanın
- * bir alt başlığına yerleştirir; editör çalışmadığında anahtar kelimelerle tahmin edilir.
+ * TechPulse'un sekiz alanı ve her alanın alt başlıkları. Adlar uygulamadaki Keşfet ekranıyla aynıdır (alan
+ * sayfasındaki sekmeler; bkz. app/lib/core/areas.dart). Yapay zekâ editörü her haberi bir alana ve o alanın bir alt
+ * başlığına yerleştirir; editör çalışmadığında anahtar kelimelerle tahmin edilir. Aynı ad iki alanda bulunabilir
+ * (ör. "Paketler" hem Web & Yazılım'da hem Mobil Geliştirme'de): alt başlık her zaman alanıyla birlikte değerlendirilir.
  */
 export interface Subtopic {
   name: string;
-  /** Alt başlığın kapsamı (uygulamadaki bilgi kutusu ve editör talimatı). */
+  /** Alt başlığın kapsamı (editör talimatı; uygulamadaki kısa bilgi kartı metni ayrıdır). */
   desc: string;
   /** Yapay zekâ kullanılamadığında başvurulan anahtar kelimeler (tam kelime, büyük/küçük harf duyarsız). */
   keywords: string[];
@@ -35,33 +36,28 @@ export const AREA_INFO: readonly AreaInfo[] = [
     subtopics: [
       {
         name: 'Modeller',
-        desc: 'Yeni modeller; benchmark, bağlam penceresi, fiyat; açık ağırlıklı modeller ve yerelde çalıştırma (Ollama, vLLM).',
-        keywords: ['model', 'models', 'open weights', 'open-weight', 'benchmark', 'context window', 'Ollama', 'vLLM', 'llama.cpp', 'GGUF', 'parameters', 'checkpoint', 'GPT-5', 'Gemini', 'Claude', 'Llama', 'Qwen', 'Mistral', 'DeepSeek'],
+        desc: 'Yeni ya da güncellenen yapay zekâ modellerinin duyurusu ve tanıtımı: model sürümleri, açık ağırlıklı modeller, boyut, bağlam penceresi, fiyat ve erişim. Modeli kullanan ürünler, şirket yatırımları ve yalnızca ölçüm sonucu anlatan haberler buraya girmez.',
+        keywords: ['open weights', 'open-weight', 'open-source model', 'new model', 'model release', 'releases model', 'launches model', 'checkpoint', 'context window', 'GPT-5', 'GPT-6', 'Gemini 3', 'Claude Opus', 'Claude Sonnet', 'Claude Haiku', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'Kimi', 'GLM', 'Gemma', 'Phi-4', 'MiniMax', 'Grok'],
       },
       {
-        name: 'Kod Asistanları',
-        desc: 'Cursor, GitHub Copilot, Claude Code gibi kodlama ajanları ve IDE entegrasyonları.',
-        keywords: ['Copilot', 'Cursor', 'Claude Code', 'Codex', 'coding agent', 'coding assistant', 'code assistant', 'Windsurf', 'vibe coding', 'code review', 'IDE'],
+        name: "Benchmark'lar",
+        desc: 'Modellerin ölçüldüğü benchmark’lar, değerlendirme (eval) yöntemleri ve liderlik tabloları; bir modelin benchmark sonuçlarını ve karşılaştırmasını ASIL konu edinen haberler.',
+        keywords: ['benchmark', 'benchmarks', 'leaderboard', 'leaderboards', 'eval', 'evals', 'evaluation', 'SWE-bench', 'MMLU', 'ARC-AGI', 'GPQA', 'LMArena', 'Chatbot Arena', 'HumanEval', 'state-of-the-art', 'SOTA'],
       },
       {
-        name: 'Ajanlar',
-        desc: 'Ajan framework’leri, MCP, bilgisayar ve tarayıcı kullanan ajanlar, çoklu ajan sistemleri.',
-        keywords: ['agent', 'agents', 'agentic', 'MCP', 'Model Context Protocol', 'multi-agent', 'computer use', 'browser agent', 'tool use', 'LangChain', 'LangGraph', 'AutoGen'],
+        name: 'Veri Setleri',
+        desc: 'Yapay zekâ eğitimi ve değerlendirmesi için yayımlanan veri setleri, eğitim verisi, sentetik veri ve veri setlerinin lisansı; veri setinin kendisi ASIL konu olmalı.',
+        keywords: ['dataset', 'datasets', 'training data', 'synthetic data', 'corpus', 'data set', 'pretraining data', 'Common Crawl', 'annotation', 'labeled data'],
       },
       {
-        name: 'Araştırma',
-        desc: 'Alanın yönünü değiştiren makaleler, laboratuvar duyuruları, eğitimi ve çıkarımı hızlandıran teknikler.',
-        keywords: ['research', 'paper', 'arXiv', 'study', 'researchers', 'training', 'attention', 'reinforcement learning', 'theorem', 'interpretability', 'alignment', 'DeepMind'],
+        name: 'Araçlar',
+        desc: 'Yapay zekâ ile çalışan ve yapay zekâ geliştirmeye yarayan araçlar: kod asistanları (Copilot, Cursor, Claude Code), ajanlar ve ajan çatıları, MCP, SDK ve API’ler, yerelde model çalıştırma araçları (Ollama, vLLM), yapay zekâ uygulamaları ve eklentileri.',
+        keywords: ['Copilot', 'Cursor', 'Claude Code', 'Codex', 'Gemini CLI', 'coding agent', 'coding assistant', 'code assistant', 'Windsurf', 'Ollama', 'vLLM', 'llama.cpp', 'LM Studio', 'ComfyUI', 'LangChain', 'LangGraph', 'MCP', 'Model Context Protocol', 'agent', 'agents', 'agentic', 'SDK', 'plugin', 'extension'],
       },
       {
-        name: 'Üretken Medya',
-        desc: 'Görsel, video, ses ve müzik üreten modeller ve araçlar (Sora, Veo, Midjourney, FLUX, ElevenLabs).',
-        keywords: ['image generation', 'video generation', 'text-to-image', 'text-to-video', 'text-to-speech', 'TTS', 'speech synthesis', 'voice cloning', 'Sora', 'Veo', 'Midjourney', 'Stable Diffusion', 'FLUX', 'Runway', 'ElevenLabs', 'music generation', 'deepfake', 'deepfakes'],
-      },
-      {
-        name: 'Sektör & Politika',
-        desc: 'Yapay zekâ şirketlerinin yatırımları ve iş birlikleri, düzenlemeler (AB Yapay Zekâ Yasası), telif davaları ve etik tartışmalar.',
-        keywords: ['funding', 'raises', 'valuation', 'acquisition', 'acquires', 'regulation', 'regulators', 'AI Act', 'lawsuit', 'copyright', 'policy', 'ethics', 'AI safety', 'executive order', 'investment', 'partnership'],
+        name: 'Araştırmalar',
+        desc: 'Araştırma makaleleri ve laboratuvar çalışmaları: yeni yöntemler, eğitim ve çıkarım teknikleri, yorumlanabilirlik ve hizalama (alignment) araştırmaları, akademik bulgular.',
+        keywords: ['research', 'researchers', 'paper', 'arXiv', 'study', 'interpretability', 'alignment', 'reinforcement learning', 'NeurIPS', 'ICML', 'ICLR', 'DeepMind', 'scientists', 'technique'],
       },
     ],
   },
@@ -79,34 +75,24 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
-        name: 'CVE & Exploit',
-        desc: 'Yeni güvenlik açıkları (kritik, yüksek ve orta seviye); CVSS puanı, exploit durumu, etkilenen sürüm → güvenli sürüm.',
-        keywords: ['CVE', 'vulnerability', 'vulnerabilities', 'exploit', 'zero-day', '0-day', 'CVSS', 'RCE', 'patch', 'patched', 'flaw', 'bug bounty', 'KEV'],
+        name: 'CVE ve Exploit',
+        desc: 'Belirli güvenlik açıkları (CVE), yamaları ve exploit’leri: etkilenen ürün ve sürümler, CVSS puanı, kavram kanıtı (PoC), sıfır gün açıkları ve güvenlik güncellemeleri.',
+        keywords: ['CVE', 'CVEs', 'vulnerability', 'vulnerabilities', 'exploit', 'exploits', 'zero-day', '0-day', 'CVSS', 'RCE', 'remote code execution', 'patch', 'patched', 'patches', 'flaw', 'flaws', 'PoC', 'proof-of-concept', 'security update', 'Patch Tuesday'],
       },
       {
-        name: 'Aktif Saldırılar',
-        desc: 'Fidye yazılımları, oltalama ve APT kampanyaları, DDoS, zararlı yazılımlar; saldırının teknik kök nedeni.',
-        keywords: ['ransomware', 'phishing', 'breach', 'data breach', 'attack', 'attackers', 'campaign', 'APT', 'DDoS', 'malware', 'botnet', 'stolen', 'extortion', 'hackers'],
+        name: 'Aktif Tehditler',
+        desc: 'Şu anda süren saldırılar ve tehdit aktörleri: fidye yazılımı ve APT kampanyaları, oltalama, zararlı yazılımlar, botnet’ler, veri ihlalleri, dolandırıcılık ve aktif olarak istismar edilen açıklar.',
+        keywords: ['ransomware', 'phishing', 'campaign', 'APT', 'threat actor', 'threat actors', 'malware', 'botnet', 'cyberattack', 'cyberattacks', 'breach', 'data breach', 'hackers', 'hacked', 'extortion', 'infostealer', 'spyware', 'DDoS', 'actively exploited', 'in the wild', 'scam', 'scams', 'attack', 'attacks'],
       },
       {
-        name: 'Tedarik Zinciri',
-        desc: 'npm, PyPI, Maven, Docker Hub ve IDE eklentilerindeki zararlı paketler; CI/CD saldırıları.',
-        keywords: ['supply chain', 'npm', 'PyPI', 'Maven', 'Docker Hub', 'malicious package', 'malicious packages', 'typosquatting', 'GitHub Actions', 'extension', 'extensions', 'dependency'],
+        name: 'Tespit Kuralları',
+        desc: 'Saldırıları tespit etmeye yarayan kurallar ve teknikler: Sigma, YARA, Snort/Suricata kuralları, saldırı göstergeleri (IOC), tehdit avcılığı (threat hunting), SIEM ve EDR sorguları, MITRE ATT&CK eşlemeleri.',
+        keywords: ['detection', 'detection rule', 'detection rules', 'detection engineering', 'Sigma', 'YARA', 'Snort', 'Suricata', 'IOC', 'IOCs', 'indicators of compromise', 'threat hunting', 'KQL', 'SIEM', 'EDR', 'MITRE ATT&CK', 'ATT&CK', 'IDS signatures', 'Splunk', 'Wazuh', 'Zeek'],
       },
       {
-        name: 'Savunma',
-        desc: 'Tespit ve müdahale, yeni savunma çözümleri, açıklara karşı hızlı önlemler, Zero Trust, passkey.',
-        keywords: ['defense', 'detection', 'Zero Trust', 'passkey', 'passkeys', 'FIDO2', 'EDR', 'SIEM', 'post-quantum', 'encryption', 'cryptography', 'hardening', 'advisory', 'NSA', 'CISA'],
-      },
-      {
-        name: 'Kriptografi',
-        desc: 'Şifreleme algoritmaları ve protokolleri, kuantum sonrası kriptografi (ML-KEM, ML-DSA), TLS, sertifikalar ve anahtar yönetimi.',
-        keywords: ['cryptography', 'cryptographic', 'encryption', 'post-quantum', 'PQC', 'ML-KEM', 'ML-DSA', 'SLH-DSA', 'Kyber', 'Dilithium', 'TLS', 'certificate', 'certificates', 'PKI', 'quantum-safe', 'key exchange', 'AES', 'RSA', 'end-to-end encryption', 'E2EE', 'signature scheme'],
-      },
-      {
-        name: 'OT & Kritik Altyapı',
-        desc: 'Endüstriyel kontrol sistemleri (ICS/SCADA), enerji, su, sağlık ve ulaşım altyapılarına yönelik açıklar ve saldırılar.',
-        keywords: ['ICS', 'SCADA', 'OT', 'PLC', 'PLCs', 'industrial', 'critical infrastructure', 'power grid', 'utility', 'utilities', 'water utility', 'hospital', 'hospitals', 'Siemens', 'Schneider Electric', 'Rockwell', 'CODESYS', 'Modbus'],
+        name: 'Güvenlik Araçları',
+        desc: 'Güvenlik araçlarının çıkışları, sürümleri ve yetenekleri: tarayıcılar, sızma testi ve analiz araçları, SAST/DAST, şifre yöneticileri, VPN ve güvenlik duvarları, açık kaynak güvenlik projeleri.',
+        keywords: ['security tool', 'security tools', 'open-source tool', 'scanner', 'scanners', 'Burp Suite', 'Metasploit', 'Nmap', 'Wireshark', 'Kali Linux', 'ParrotOS', 'Trivy', 'Semgrep', 'Nuclei', 'Ghidra', 'CrowdSec', 'Falco', 'password manager', 'VPN', 'firewall', 'WAF', 'fuzzer', 'fuzzing', 'SAST', 'DAST'],
       },
     ],
   },
@@ -122,34 +108,29 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
-        name: 'Frontend',
-        desc: 'React, Next.js, Vue, Angular; yeni CSS özellikleri, tarayıcılar, WebAssembly, WebGPU.',
-        keywords: ['React', 'Next.js', 'Vue', 'Angular', 'Svelte', 'CSS', 'HTML', 'browser', 'Chrome', 'Firefox', 'Safari', 'WebAssembly', 'WebGPU', 'frontend', 'front-end'],
+        name: "Framework'ler",
+        desc: 'Web ve uygulama çatıları (framework): React, Next.js, Vue, Angular, Svelte, Astro, Django, FastAPI, Rails, Laravel, Spring ve ASP.NET gibi çatıların sürümleri, yenilikleri ve karşılaştırmaları.',
+        keywords: ['framework', 'frameworks', 'React', 'Next.js', 'Vue', 'Nuxt', 'Angular', 'Svelte', 'SvelteKit', 'Astro', 'Remix', 'SolidJS', 'Django', 'FastAPI', 'Flask', 'Rails', 'Ruby on Rails', 'Laravel', 'Spring Boot', 'ASP.NET', 'NestJS', 'Express', 'Tailwind'],
       },
       {
-        name: 'Backend & DB',
-        desc: 'Node.js, Spring, .NET, Django, Laravel; PostgreSQL, Redis ve diğer veritabanları.',
-        keywords: ['Node.js', 'Spring', '.NET', 'Django', 'Laravel', 'Rails', 'PostgreSQL', 'Postgres', 'MySQL', 'Redis', 'SQLite', 'MongoDB', 'database', 'backend', 'back-end', 'API'],
-      },
-      {
-        name: 'Diller',
-        desc: 'Python, TypeScript, Java, C#, Go ve Rust’ın yeni sürümleri; bu dillerin araçları (uv, pnpm, Cargo).',
-        keywords: ['Python', 'TypeScript', 'JavaScript', 'Java', 'C#', 'Go', 'Golang', 'Rust', 'Zig', 'C++', 'Kotlin', 'Swift', 'compiler', 'uv', 'pnpm', 'Cargo', 'language'],
-      },
-      {
-        name: 'Mimari',
-        desc: 'Sistem tasarımı, ölçekleme hikâyeleri, mikroservis-monolit tartışmaları, mühendislik blogları.',
-        keywords: ['architecture', 'system design', 'microservices', 'monolith', 'scaling', 'scalability', 'distributed', 'engineering', 'design patterns', 'technical debt'],
-      },
-      {
-        name: 'İşletim Sistemleri',
-        desc: 'Linux çekirdeği ve dağıtımları, Windows ve macOS güncellemeleri, sistem programlama ve sürücüler.',
-        keywords: ['Linux', 'Linux kernel', 'kernel', 'Windows', 'Windows 11', 'macOS', 'Ubuntu', 'Debian', 'Fedora', 'Arch Linux', 'distro', 'systemd', 'FreeBSD', 'Wayland', 'operating system'],
+        name: 'Paketler',
+        desc: 'Paket ekosistemleri ve kütüphaneler: npm, PyPI, crates.io, Maven ve NuGet gibi depolar, paket yöneticileri (npm, pnpm, Yarn, uv, pip, Cargo), popüler kütüphanelerin sürümleri ve bağımlılık yönetimi.',
+        keywords: ['npm', 'PyPI', 'pip', 'crates.io', 'Cargo', 'package', 'packages', 'package manager', 'library', 'libraries', 'dependency', 'dependencies', 'pnpm', 'Yarn', 'uv', 'Maven', 'NuGet', 'Composer', 'RubyGems', 'JSR'],
       },
       {
         name: 'Geliştirici Araçları',
-        desc: 'IDE’ler ve editörler, Git ve kod barındırma platformları, derleme, test ve hata ayıklama araçları.',
-        keywords: ['IDE', 'VS Code', 'Visual Studio Code', 'Visual Studio', 'JetBrains', 'IntelliJ', 'Git', 'GitHub', 'GitLab', 'debugger', 'linter', 'testing', 'test framework', 'build tool', 'terminal', 'Neovim', 'Vim', 'Zed', 'devtools', 'developer tools'],
+        desc: 'Geliştirici araçları: IDE ve editörler, derleyiciler ve dil araç zincirleri, Git ve kod barındırma platformları, derleme, test ve hata ayıklama araçları, terminal ve komut satırı araçları.',
+        keywords: ['IDE', 'VS Code', 'Visual Studio', 'JetBrains', 'IntelliJ', 'Neovim', 'Vim', 'Zed', 'Git', 'GitHub', 'GitLab', 'compiler', 'debugger', 'debugging', 'linter', 'formatter', 'build tool', 'Vite', 'webpack', 'esbuild', 'terminal emulator', 'CLI', 'test runner', 'Playwright', 'Vitest'],
+      },
+      {
+        name: 'Breaking Changes',
+        desc: 'Geriye dönük uyumsuz değişiklikler: kaldırılan ya da kullanımdan kalkan (deprecated) API’ler, destek sonu (EOL) tarihleri, büyük sürüm geçişleri, göç (migration) rehberleri ve kapanan geliştirici hizmetleri.',
+        keywords: ['breaking change', 'breaking changes', 'deprecation', 'deprecated', 'deprecates', 'end of life', 'end-of-life', 'EOL', 'end of support', 'ends support', 'migration', 'migrate', 'sunset', 'shuts down', 'shutting down', 'discontinued', 'backward compatibility', 'incompatible', 'removal'],
+      },
+      {
+        name: 'Web Standartları',
+        desc: 'Web platformu standartları: W3C, WHATWG, TC39 (ECMAScript) ve IETF; yeni HTML, CSS ve JavaScript özellikleri, tarayıcı API’leri ve desteği (Baseline), WebAssembly, WebGPU ve erişilebilirlik standartları.',
+        keywords: ['W3C', 'WHATWG', 'TC39', 'ECMAScript', 'HTML spec', 'HTML element', 'CSS', 'Baseline', 'web standard', 'web standards', 'web platform', 'Web API', 'WebAssembly', 'WebGPU', 'HTTP/3', 'QUIC', 'IETF', 'RFC', 'WCAG', 'Interop', 'browser support', 'Web Components'],
       },
     ],
   },
@@ -163,34 +144,29 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
-        name: 'Android',
-        desc: 'Yeni Android sürümleri ve API değişiklikleri, Kotlin, Jetpack Compose, Android Studio.',
-        keywords: ['Android', 'Kotlin', 'Jetpack Compose', 'Compose', 'Android Studio', 'Gradle', 'Pixel', 'Wear OS'],
+        name: "SDK'lar",
+        desc: 'Mobil platform SDK’ları ve çatıları: Android SDK ve API seviyeleri, Android Studio, iOS SDK ve Xcode, Jetpack (Compose), SwiftUI, Kotlin ve Swift, Flutter, React Native ve Kotlin Multiplatform sürümleri ve yenilikleri.',
+        keywords: ['SDK', 'SDKs', 'Android SDK', 'NDK', 'iOS SDK', 'Xcode', 'Android Studio', 'Jetpack', 'Jetpack Compose', 'SwiftUI', 'Swift', 'Kotlin', 'Flutter', 'React Native', 'Kotlin Multiplatform', 'Compose Multiplatform', '.NET MAUI', 'Expo', 'API level', 'beta'],
       },
       {
-        name: 'iOS',
-        desc: 'Yeni iOS ve Xcode sürümleri, Swift, SwiftUI, cihaz içi yapay zekâ (Core ML).',
-        keywords: ['iOS', 'iPadOS', 'iPhone', 'iPad', 'Xcode', 'Swift', 'SwiftUI', 'Core ML', 'visionOS', 'watchOS'],
+        name: 'Paketler',
+        desc: 'Mobil paket ekosistemleri ve kütüphaneler: pub.dev, CocoaPods, Swift Package Manager, Gradle ve Maven bağımlılıkları; popüler mobil kütüphanelerin ve eklentilerin sürümleri.',
+        keywords: ['pub.dev', 'package', 'packages', 'library', 'libraries', 'CocoaPods', 'Swift Package Manager', 'SPM', 'Gradle', 'Maven', 'dependency', 'dependencies', 'plugin', 'plugins'],
       },
       {
-        name: 'Cross-Platform',
-        desc: 'Flutter, React Native, Kotlin Multiplatform, .NET MAUI; native uygulamalarla performans kıyasları.',
-        keywords: ['Flutter', 'Dart', 'React Native', 'Kotlin Multiplatform', 'KMP', 'MAUI', 'cross-platform', 'Expo', 'Capacitor'],
+        name: 'Mağaza Kuralları',
+        desc: 'App Store ve Google Play kuralları: inceleme yönergeleri, politika değişiklikleri, komisyonlar, hedef API seviyesi zorunlulukları, geliştirici doğrulaması, alternatif mağazalar ve düzenlemeler (DMA).',
+        keywords: ['App Store', 'Google Play', 'Play Store', 'app review', 'review guidelines', 'guidelines', 'policy', 'policies', 'commission', 'sideloading', 'Digital Markets Act', 'DMA', 'alternative app store', 'rejected', 'rejection', 'target API level', 'developer verification', 'Play Console', 'App Store Connect', 'TestFlight'],
       },
       {
-        name: 'Mağaza',
-        desc: 'App Store ve Google Play politikaları, ret sebepleri, komisyonlar, zorunlu SDK geçiş tarihleri.',
-        keywords: ['App Store', 'Google Play', 'Play Store', 'commission', 'policy', 'review', 'sideloading', 'DMA', 'in-app purchase'],
+        name: 'Performans',
+        desc: 'Mobil uygulama performansı: açılış süresi, bellek, pil tüketimi, kare hızı (jank), uygulama boyutu, çökme oranları; profil çıkarma ve optimizasyon teknikleri (Baseline Profiles, R8, Impeller).',
+        keywords: ['performance', 'startup time', 'app size', 'memory', 'battery', 'battery life', 'jank', 'frame rate', 'FPS', 'profiling', 'profiler', 'Baseline Profiles', 'optimization', 'optimize', 'ANR', 'crash rate', 'Impeller', 'R8', 'Hermes'],
       },
       {
-        name: 'Cihazlar & Giyilebilir',
-        desc: 'Yeni telefonlar, tabletler, akıllı saatler ve giyilebilir cihazlar; geliştiricileri ilgilendiren donanım özellikleri.',
-        keywords: ['iPhone', 'Pixel', 'Galaxy', 'Samsung', 'smartphone', 'smartphones', 'tablet', 'iPad', 'smartwatch', 'Apple Watch', 'Wear OS', 'wearable', 'wearables', 'foldable', 'Snapdragon', 'Tensor', 'Dimensity'],
-      },
-      {
-        name: 'Tasarım & UX',
-        desc: 'Mobil arayüz tasarımı, Material Design ve Apple’ın tasarım yönergeleri, erişilebilirlik ve kullanıcı deneyimi.',
-        keywords: ['Material Design', 'Material 3', 'Material You', 'Liquid Glass', 'Human Interface Guidelines', 'design system', 'UX', 'UI design', 'accessibility', 'animation', 'animations', 'typography'],
+        name: 'Breaking Changes',
+        desc: 'Mobil platformlarda geriye dönük uyumsuz değişiklikler: yeni Android ve iOS sürümlerindeki davranış değişiklikleri, kaldırılan ya da kullanımdan kalkan API’ler, zorunlu geçişler ve göç (migration) rehberleri.',
+        keywords: ['breaking change', 'breaking changes', 'behavior changes', 'behaviour changes', 'deprecation', 'deprecated', 'deprecates', 'end of life', 'end of support', 'migration', 'migrate', 'removed', 'removal', 'mandatory', 'required by', 'deadline', 'sunset'],
       },
     ],
   },
@@ -206,39 +182,29 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
-        name: 'Çipler',
-        desc: 'İşlemci mimarileri, GPU/NPU hızlandırıcılar, FPGA, bellek, RISC-V; çip tedariki.',
-        keywords: ['chip', 'chips', 'CPU', 'GPU', 'NPU', 'TPU', 'processor', 'RISC-V', 'Arm', 'x86', 'FPGA', 'HBM', 'DRAM', 'memory', 'semiconductor', 'TSMC', 'Nvidia', 'AMD', 'Intel'],
+        name: 'Mikrodenetleyiciler',
+        desc: 'Mikrodenetleyiciler ve geliştirme kartları: ESP32, STM32, RP2040/RP2350 (Raspberry Pi Pico), Arduino, nRF, PIC ve AVR; yeni çipler, kartlar, SDK’lar ve bunları programlama.',
+        keywords: ['microcontroller', 'microcontrollers', 'MCU', 'MCUs', 'ESP32', 'ESP8266', 'STM32', 'RP2040', 'RP2350', 'Raspberry Pi Pico', 'Arduino', 'nRF52', 'nRF54', 'PIC', 'AVR', 'ATmega', 'Cortex-M', 'MicroPython', 'CircuitPython', 'Teensy'],
       },
       {
-        name: 'MCU & Kartlar',
-        desc: 'ESP32, STM32, Raspberry Pi, Arduino, Deneyap Kart; yeni kart sürümleri ve modüller.',
-        keywords: ['ESP32', 'STM32', 'Raspberry Pi', 'Arduino', 'microcontroller', 'MCU', 'board', 'dev board', 'Pico', 'Deneyap', 'module'],
+        name: 'RTOS ve Firmware',
+        desc: 'Gerçek zamanlı işletim sistemleri (Zephyr, FreeRTOS, NuttX, ThreadX), firmware ve önyükleyiciler (UEFI, BIOS, U-Boot), gömülü Linux (Yocto, Buildroot), aygıt sürücüleri ve OTA güncellemeleri.',
+        keywords: ['RTOS', 'FreeRTOS', 'Zephyr', 'NuttX', 'RIOT', 'ThreadX', 'firmware', 'bootloader', 'UEFI', 'BIOS', 'U-Boot', 'embedded Linux', 'Yocto', 'Buildroot', 'OTA', 'device driver', 'drivers', 'ESPHome', 'Tasmota'],
       },
       {
-        name: 'Firmware',
-        desc: 'RTOS’lar (Zephyr, FreeRTOS), gömülü Linux, sürücüler, Rust’a geçiş, güvenli OTA güncelleme.',
-        keywords: ['firmware', 'RTOS', 'Zephyr', 'FreeRTOS', 'embedded Linux', 'driver', 'drivers', 'bootloader', 'OTA', 'BIOS', 'UEFI', 'kernel'],
+        name: 'Protokoller',
+        desc: 'Donanım ve bağlantı protokolleri: Matter, Thread, Zigbee, Z-Wave, Bluetooth/BLE, Wi-Fi, LoRaWAN, MQTT, CAN, Modbus, I2C, SPI, UART, USB, PCIe, Ethernet ve bu standartların yeni sürümleri.',
+        keywords: ['protocol', 'protocols', 'Matter', 'Thread', 'Zigbee', 'Z-Wave', 'Bluetooth', 'BLE', 'Wi-Fi', 'Wi-Fi 7', 'Wi-Fi 8', 'LoRa', 'LoRaWAN', 'MQTT', 'CAN bus', 'Modbus', 'I2C', 'SPI', 'UART', 'USB4', 'Thunderbolt', 'PCIe', 'Ethernet', 'NFC', 'UWB'],
       },
       {
-        name: 'IoT',
-        desc: 'MQTT, BLE, Zigbee, Matter, LoRa; düşük güç teknikleri ve uç bilişim (edge).',
-        keywords: ['IoT', 'MQTT', 'BLE', 'Bluetooth', 'Zigbee', 'Matter', 'Thread', 'LoRa', 'LoRaWAN', 'smart home', 'edge', 'sensor', 'sensors'],
+        name: 'Donanım Araçları',
+        desc: 'Donanım geliştirme araçları: osiloskop, mantık analizörü, multimetre, hata ayıklayıcılar (JTAG/SWD), PCB tasarım yazılımları (KiCad, Altium), geliştirme kitleri, 3D yazıcı, CNC ve test ekipmanları.',
+        keywords: ['oscilloscope', 'logic analyzer', 'multimeter', 'KiCad', 'Altium', 'EDA', 'PCB', 'PCBs', 'soldering', 'JTAG', 'SWD', 'OpenOCD', 'PlatformIO', 'Arduino IDE', 'dev board', 'development board', 'dev kit', 'evaluation board', '3D printer', '3D printing', 'CNC', 'test equipment', 'Flipper Zero'],
       },
       {
-        name: 'Bilgisayar Donanımı',
-        desc: 'Ekran kartları (GPU), işlemciler (CPU), RAM, SSD ve anakartlar; yeni ürünler, performans testleri ve fiyatlar.',
-        keywords: ['GPU', 'GPUs', 'graphics card', 'graphics cards', 'GeForce', 'Radeon', 'RTX', 'CPU', 'CPUs', 'Ryzen', 'Core Ultra', 'RAM', 'DDR5', 'DDR6', 'LPDDR5X', 'SSD', 'SSDs', 'NVMe', 'motherboard', 'PCIe', 'benchmark', 'benchmarks'],
-      },
-      {
-        name: 'Savunma & Havacılık',
-        desc: 'Savunma sanayii, havacılık ve uzay sistemlerindeki elektronik ve gömülü yazılım: insansız hava araçları, radar, uydu ve aviyonik.',
-        keywords: ['defense', 'defence', 'military', 'drone', 'drones', 'UAV', 'UAVs', 'radar', 'avionics', 'satellite', 'satellites', 'aerospace', 'missile', 'Baykar', 'ASELSAN', 'TUSAŞ', 'Lockheed Martin', 'Raytheon', 'DARPA', 'electronic warfare'],
-      },
-      {
-        name: 'Otomotiv & Robotik',
-        desc: 'Araç elektroniği ve yazılım tanımlı araçlar, otonom sürüş, robotlar ve endüstriyel otomasyon.',
-        keywords: ['automotive', 'vehicle', 'vehicles', 'software-defined vehicle', 'autonomous driving', 'self-driving', 'ADAS', 'AUTOSAR', 'robot', 'robots', 'robotics', 'humanoid', 'ROS', 'industrial automation', 'lidar'],
+        name: 'Errata ve Güvenlik',
+        desc: 'Donanım hataları ve donanım güvenliği: silikon hataları (errata), mikrokod güncellemeleri, yan kanal saldırıları, firmware açıkları, güvenli önyükleme ve TPM; kusur nedeniyle geri çağrılan ya da sevkiyatı durdurulan donanımlar.',
+        keywords: ['errata', 'erratum', 'silicon bug', 'hardware bug', 'hardware vulnerability', 'side-channel', 'side channel', 'Spectre', 'Meltdown', 'Rowhammer', 'fault injection', 'glitching', 'secure boot', 'TrustZone', 'TPM', 'microcode', 'product recall', 'recalled', 'defect', 'defective', 'faulty'],
       },
     ],
   },
@@ -253,34 +219,29 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
+        name: 'Kubernetes',
+        desc: 'Kubernetes ve konteyner ekosistemi: Kubernetes sürümleri, Docker ve containerd, Helm, service mesh (Istio, Cilium), yönetilen Kubernetes servisleri (EKS, AKS, GKE) ve CNCF projeleri.',
+        keywords: ['Kubernetes', 'K8s', 'kubectl', 'Helm', 'container', 'containers', 'Docker', 'containerd', 'pods', 'EKS', 'AKS', 'GKE', 'OpenShift', 'Istio', 'Cilium', 'service mesh', 'K3s', 'CNCF', 'Kubernetes operator'],
+      },
+      {
+        name: 'IaC ve Otomasyon',
+        desc: 'Kod olarak altyapı ve otomasyon: Terraform, OpenTofu, Pulumi, Ansible, CloudFormation, Bicep, Crossplane; yapılandırma yönetimi ve GitOps ile altyapı otomasyonu.',
+        keywords: ['Terraform', 'OpenTofu', 'Pulumi', 'Ansible', 'Chef', 'Puppet', 'CloudFormation', 'Bicep', 'AWS CDK', 'Crossplane', 'infrastructure as code', 'IaC', 'infrastructure automation', 'GitOps', 'configuration management', 'Packer'],
+      },
+      {
+        name: 'CI/CD Araçları',
+        desc: 'Sürekli entegrasyon ve teslim araçları: GitHub Actions, GitLab CI, Jenkins, CircleCI, Tekton, Argo CD ve Flux; derleme ve dağıtım hatları (pipeline), sürüm ve dağıtım yönetimi.',
+        keywords: ['CI/CD', 'continuous integration', 'continuous delivery', 'continuous deployment', 'GitHub Actions', 'GitLab CI', 'Jenkins', 'CircleCI', 'Buildkite', 'Argo CD', 'Flux', 'Tekton', 'build pipeline', 'deployment pipeline', 'release pipeline', 'feature flags', 'canary', 'blue-green'],
+      },
+      {
         name: 'Bulut Servisleri',
-        desc: 'AWS, Azure, Google Cloud ve Cloudflare yeni servisleri; kapanacak servisler, fiyatlar, FinOps.',
-        keywords: ['AWS', 'Azure', 'Google Cloud', 'GCP', 'Cloudflare', 'serverless', 'Lambda', 'pricing', 'FinOps', 'data center', 'datacenter', 'datacenters', 'region'],
+        desc: 'Bulut sağlayıcılarının servisleri: AWS, Azure, Google Cloud, Cloudflare, Oracle Cloud ve diğerlerinin yeni hizmetleri, fiyat değişiklikleri, yeni bölgeler, kapanan hizmetler ve büyük bulut etkinliklerindeki duyurular; veri merkezi yatırımları.',
+        keywords: ['AWS', 'Amazon Web Services', 'Azure', 'Google Cloud', 'GCP', 'Cloudflare', 'Oracle Cloud', 'DigitalOcean', 'Hetzner', 'Lambda', 'S3', 'EC2', 'serverless', 're:Invent', 'Ignite', 'Cloud Next', 'data center', 'data centers', 'cloud region'],
       },
       {
-        name: 'Docker & K8s',
-        desc: 'Kubernetes sürüm geçişleri, Docker, Helm, service mesh, eBPF tabanlı araçlar.',
-        keywords: ['Kubernetes', 'K8s', 'Docker', 'container', 'containers', 'Helm', 'service mesh', 'Istio', 'eBPF', 'Podman'],
-      },
-      {
-        name: 'CI/CD & Altyapı',
-        desc: 'GitHub Actions, GitLab CI, Argo CD; Terraform/OpenTofu ve Ansible ile altyapıyı kodla yönetme.',
-        keywords: ['CI/CD', 'CI', 'GitHub Actions', 'GitLab', 'Argo CD', 'Jenkins', 'TeamCity', 'Terraform', 'OpenTofu', 'Ansible', 'Pulumi', 'infrastructure as code', 'build', 'pipeline'],
-      },
-      {
-        name: 'Kesinti & İzleme',
-        desc: 'Büyük kesintilerin olay sonrası raporları (postmortem); OpenTelemetry, Prometheus, Grafana.',
-        keywords: ['outage', 'postmortem', 'incident', 'downtime', 'OpenTelemetry', 'Prometheus', 'Grafana', 'observability', 'monitoring', 'tracing', 'SRE'],
-      },
-      {
-        name: 'Ağ & Veri Merkezi',
-        desc: 'Veri merkezi yatırımları ve enerji kullanımı, ağ altyapısı, CDN, DNS ve yeni bulut bölgeleri.',
-        keywords: ['data center', 'data centers', 'datacenter', 'datacenters', 'network', 'networking', 'CDN', 'DNS', 'BGP', 'load balancer', 'fiber', 'subsea cable', 'hyperscaler', 'hyperscalers', 'cooling'],
-      },
-      {
-        name: 'Serverless & Platformlar',
-        desc: 'Serverless ve edge çalıştırma ortamları, Vercel, Netlify ve Fly.io gibi geliştirici platformları, platform mühendisliği.',
-        keywords: ['serverless', 'Lambda', 'Cloud Functions', 'Cloudflare Workers', 'edge functions', 'PaaS', 'Vercel', 'Netlify', 'Fly.io', 'Render', 'Heroku', 'Railway', 'platform engineering', 'internal developer platform'],
+        name: 'Kesintiler ve Güvenlik',
+        desc: 'Bulut kesintileri ve bulut güvenliği: platform kesintileri ve kök neden analizleri (postmortem), güvenilirlik ve izleme (SRE, gözlemlenebilirlik), yanlış yapılandırma, kimlik ve erişim yönetimi (IAM), sızan anahtarlar ve bulut ortamlarındaki ihlaller.',
+        keywords: ['outage', 'outages', 'downtime', 'incident', 'disruption', 'postmortem', 'post-mortem', 'root cause', 'status page', 'SRE', 'reliability', 'observability', 'monitoring', 'Prometheus', 'Grafana', 'OpenTelemetry', 'cloud security', 'misconfiguration', 'IAM', 'leaked keys', 'exposed'],
       },
     ],
   },
@@ -295,34 +256,29 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
-        name: 'ML',
-        desc: 'Klasik makine öğrenmesi, zaman serisi, öneri sistemleri, MLOps (model kayması, dağıtım).',
-        keywords: ['machine learning', 'MLOps', 'time series', 'forecasting', 'recommendation', 'recommender', 'classification', 'regression', 'drift', 'XGBoost', 'model'],
+        name: 'Veri Kaynakları',
+        desc: 'Açık veri ve veri kaynakları: yeni yayımlanan veri setleri, açık veri portalları, resmî istatistikler, veri API’leri ve web kazıma (scraping) ile veri toplama.',
+        keywords: ['dataset', 'datasets', 'open data', 'data source', 'data sources', 'public data', 'data portal', 'census', 'Kaggle', 'scraping', 'web scraping', 'data API', 'CSV', 'statistics office'],
       },
       {
-        name: 'Veri Setleri',
-        desc: 'Yeni açık veri setleri: Hugging Face, Kaggle, kamu ve bilimsel veri portalları.',
-        keywords: ['dataset', 'datasets', 'Kaggle', 'open data', 'corpus', 'benchmark dataset', 'Hugging Face'],
+        name: 'Veri Mühendisliği',
+        desc: 'Veri mühendisliği: ETL/ELT ve veri hatları, Spark, Kafka, Flink, Airflow, dbt; veri ambarları ve lakehouse (Snowflake, Databricks, BigQuery, Iceberg, Delta Lake), veri modelleme ve veri kalitesi.',
+        keywords: ['ETL', 'ELT', 'data pipeline', 'data pipelines', 'Spark', 'Kafka', 'Flink', 'Airflow', 'dbt', 'Dagster', 'Iceberg', 'Delta Lake', 'Hudi', 'lakehouse', 'data warehouse', 'Snowflake', 'Databricks', 'BigQuery', 'Redshift', 'streaming', 'CDC', 'data engineering', 'Parquet', 'data modeling'],
       },
       {
         name: 'Kütüphaneler',
-        desc: 'pandas, Polars, DuckDB, scikit-learn, XGBoost ve görselleştirme araçlarındaki yenilikler.',
-        keywords: ['pandas', 'Polars', 'DuckDB', 'scikit-learn', 'NumPy', 'Jupyter', 'Datasette', 'visualization', 'Matplotlib', 'Plotly', 'Arrow', 'library'],
+        desc: 'Veri bilimi kütüphaneleri: pandas, Polars, NumPy, SciPy, scikit-learn, PyTorch, TensorFlow, XGBoost, DuckDB ve Arrow; yeni sürümler, özellikler ve karşılaştırmalar.',
+        keywords: ['pandas', 'Polars', 'NumPy', 'SciPy', 'scikit-learn', 'sklearn', 'PyTorch', 'TensorFlow', 'JAX', 'XGBoost', 'LightGBM', 'DuckDB', 'Arrow', 'PyArrow', 'Dask', 'Python library', 'library', 'libraries'],
       },
       {
-        name: 'ETL',
-        desc: 'Spark, Kafka, Airflow, dbt; veri ambarları, Iceberg ve lakehouse.',
-        keywords: ['ETL', 'Spark', 'Kafka', 'Airflow', 'dbt', 'Iceberg', 'lakehouse', 'data warehouse', 'Snowflake', 'BigQuery', 'Databricks', 'pipeline', 'streaming'],
+        name: 'İstatistik ve Deney',
+        desc: 'İstatistik ve deney tasarımı: A/B testleri, hipotez testi, nedensel çıkarım, Bayesçi yöntemler, tahmin (forecasting) ve zaman serisi, örnekleme ve yanlılık; deney takibi ve model değerlendirme.',
+        keywords: ['statistics', 'statistical', 'A/B test', 'A/B testing', 'experiment', 'experiments', 'experimentation', 'hypothesis', 'p-value', 'Bayesian', 'causal inference', 'regression', 'forecasting', 'time series', 'sampling', 'confidence interval', 'MLflow', 'Optuna', 'statsmodels', 'PCA', 'probability'],
       },
       {
-        name: 'Analitik & BI',
-        desc: 'Veri analizi, iş zekâsı ve görselleştirme araçları (Power BI, Tableau, Looker), raporlama ve ürün analitiği.',
-        keywords: ['analytics', 'BI', 'business intelligence', 'Power BI', 'Tableau', 'Looker', 'dashboard', 'dashboards', 'data visualization', 'Metabase', 'Superset', 'reporting', 'A/B testing'],
-      },
-      {
-        name: 'Veri Platformları',
-        desc: 'Snowflake, Databricks ve BigQuery gibi veri platformları, lakehouse mimarisi, veri kataloğu ve yönetişimi.',
-        keywords: ['Snowflake', 'Databricks', 'BigQuery', 'Redshift', 'data platform', 'data lake', 'lakehouse', 'Delta Lake', 'Unity Catalog', 'data catalog', 'data governance', 'Microsoft Fabric'],
+        name: 'Görselleştirme',
+        desc: 'Veri görselleştirme ve panolar: grafik kütüphaneleri (Matplotlib, Plotly, Seaborn, D3), iş zekâsı araçları (Power BI, Tableau, Looker, Superset), pano tasarımı ve veriyle hikâye anlatımı.',
+        keywords: ['visualization', 'visualisation', 'data visualization', 'chart', 'charts', 'dashboard', 'dashboards', 'Matplotlib', 'Plotly', 'Seaborn', 'D3', 'D3.js', 'Tableau', 'Power BI', 'Looker', 'Superset', 'infographic', 'plot', 'plots'],
       },
     ],
   },
@@ -337,34 +293,29 @@ export const AREA_INFO: readonly AreaInfo[] = [
     ],
     subtopics: [
       {
-        name: 'Motorlar',
-        desc: 'Unity, Unreal ve Godot sürümleri; lisans ve gelir paylaşımı değişiklikleri.',
-        keywords: ['Unity', 'Unreal', 'Unreal Engine', 'Godot', 'GameMaker', 'game engine', 'engine', 'Bevy', 'Defold'],
+        name: 'Oyun Motorları',
+        desc: 'Oyun motorları: Unity, Unreal Engine, Godot, Bevy, GameMaker ve diğer motorların sürümleri, özellikleri, lisans ve fiyat değişiklikleri; motorlarla oyun geliştirme.',
+        keywords: ['game engine', 'game engines', 'Unity', 'Unreal', 'Unreal Engine', 'Godot', 'Bevy', 'GameMaker', 'Defold', 'O3DE', 'Stride', 'CryEngine', 'Source 2', 'MonoGame', 'Phaser'],
       },
       {
-        name: 'Rendering',
-        desc: 'Shader programlama, gerçek zamanlı ışın izleme, DLSS/FSR, Vulkan/DirectX/Metal.',
-        keywords: ['shader', 'shaders', 'rendering', 'ray tracing', 'path tracing', 'DLSS', 'FSR', 'Vulkan', 'DirectX', 'Metal', 'graphics', 'GPU'],
+        name: 'Grafik ve Shader',
+        desc: 'Oyun grafikleri: shader programlama, render teknikleri, ışın ve yol izleme, DLSS/FSR/XeSS gibi ölçekleme ve kare üretimi, Vulkan, DirectX ve Metal gibi grafik API’leri.',
+        keywords: ['shader', 'shaders', 'rendering', 'renderer', 'ray tracing', 'path tracing', 'DLSS', 'FSR', 'XeSS', 'Vulkan', 'DirectX', 'Metal', 'OpenGL', 'graphics API', 'neural rendering', 'frame generation', 'upscaling', 'Nanite', 'Lumen'],
       },
       {
-        name: 'PC & Konsol',
-        desc: 'Steam, Epic, PlayStation, Xbox ve Nintendo geliştirici programları ve mağaza kuralları.',
-        keywords: ['Steam', 'Valve', 'Epic', 'PlayStation', 'Xbox', 'Nintendo', 'Switch', 'Steam Deck', 'console', 'PC'],
+        name: 'Fizik ve AI',
+        desc: 'Oyunlarda fizik ve yapay zekâ: fizik motorları (Havok, PhysX, Jolt, Box2D), çarpışma ve simülasyon, NPC davranışları, yol bulma (pathfinding), prosedürel üretim ve oyunlarda üretken yapay zekâ kullanımı.',
+        keywords: ['physics', 'physics engine', 'Havok', 'PhysX', 'Jolt', 'Box2D', 'Rapier', 'collision', 'ragdoll', 'NPC', 'NPCs', 'game AI', 'pathfinding', 'navmesh', 'behavior tree', 'procedural generation', 'procedural', 'AI voices', 'AI-generated'],
       },
       {
-        name: 'Mobil Oyun',
-        desc: 'Hibrit gelir modelleri, LiveOps, oyuncu kazanımı (UA); Türkiye’deki mobil oyun stüdyoları.',
-        keywords: ['mobile game', 'mobile games', 'mobile gaming', 'LiveOps', 'user acquisition', 'hybrid-casual', 'hypercasual', 'in-app purchases', 'Peak Games', 'Dream Games'],
+        name: 'Asset ve Araçlar',
+        desc: 'Oyun geliştirme araçları ve varlıklar (asset): Blender, Houdini, Substance, ZBrush, Aseprite gibi içerik üretim araçları, asset mağazaları ve paketleri, animasyon, ses (FMOD, Wwise), seviye düzenleyicileri ve modlama araçları.',
+        keywords: ['asset', 'assets', 'Blender', 'Maya', 'Houdini', 'Substance', 'ZBrush', 'Aseprite', 'Tiled', 'LDtk', 'Asset Store', 'asset pack', 'sprite', 'sprites', 'animation', 'sound design', 'FMOD', 'Wwise', 'level editor', 'modding', 'mod tools'],
       },
       {
-        name: 'Popüler Oyunlar',
-        desc: 'Yeni çıkan ve çok satan oyunlar, oyuncu sayıları ve satış başarıları; bu oyunların arkasındaki teknik ve tasarım kararları.',
-        keywords: ['best-selling', 'bestseller', 'top seller', 'sales', 'sold', 'copies', 'concurrent players', 'player count', 'Game of the Year', 'GOTY', 'The Game Awards', 'launch', 'early access', 'Steam charts', 'most played'],
-      },
-      {
-        name: 'Oyun Tasarımı',
-        desc: 'Oyun ve seviye tasarımı, anlatı, bağımsız (indie) oyun geliştirme, stüdyoların geliştirme hikâyeleri ve postmortem yazıları.',
-        keywords: ['game design', 'level design', 'narrative', 'indie', 'indie game', 'postmortem', 'prototype', 'gameplay', 'game mechanics', 'GDC', 'game jam'],
+        name: 'Mağaza',
+        desc: 'Oyun mağazaları ve platformların iş modeli: Steam, Epic Games Store, PlayStation Store, Xbox, Nintendo eShop ve mobil oyun mağazaları; satış ve çok satanlar listeleri, fiyatlandırma, mağaza kuralları, gelir payı ve yeni çıkan oyunların satış performansı.',
+        keywords: ['Steam', 'Epic Games Store', 'PlayStation Store', 'Xbox Store', 'Nintendo eShop', 'eShop', 'Game Pass', 'storefront', 'store', 'sales', 'sold', 'copies', 'revenue', 'wishlist', 'wishlists', 'Steam Next Fest', 'pricing', 'best-selling', 'top sellers', 'refund'],
       },
     ],
   },
@@ -372,7 +323,8 @@ export const AREA_INFO: readonly AreaInfo[] = [
 
 export const AREA_IDS: readonly Area[] = AREA_INFO.map((a) => a.id);
 
-export const SUBTOPIC_NAMES: readonly string[] = AREA_INFO.flatMap((a) => a.subtopics.map((s) => s.name));
+/** Bütün alt başlık adları (tekrarsız; aynı ad birden çok alanda olabilir). */
+export const SUBTOPIC_NAMES: readonly string[] = [...new Set(AREA_INFO.flatMap((a) => a.subtopics.map((s) => s.name)))];
 
 export function areaInfo(id: Area): AreaInfo {
   return AREA_INFO.find((a) => a.id === id)!;
@@ -382,9 +334,10 @@ export function areaLabel(id: Area): string {
   return areaInfo(id).label;
 }
 
-/** Alt başlığın bağlı olduğu alan (alt başlık adları alanlar arasında benzersizdir). */
-export function areaOfSubtopic(name: string): Area | null {
-  return AREA_INFO.find((a) => a.subtopics.some((s) => s.name === name))?.id ?? null;
+/** Ad, verilen alanın alt başlıklarından biri mi? (Aynı ad başka bir alanda da olabilir.) */
+export function isSubtopicOf(area: Area | null | undefined, name: string | null | undefined): boolean {
+  if (!area || !name) return false;
+  return AREA_INFO.find((a) => a.id === area)?.subtopics.some((s) => s.name === name) ?? false;
 }
 
 /** Eski konu kimliklerinden alana (editörün yazmadığı kayıtlar ve yedek tahmin için). */
@@ -439,7 +392,8 @@ const compile = (words: string[]) =>
   words.map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(word)}(?![\\p{L}\\p{N}])`, 'iu'));
 
 const AREA_RULES = new Map(AREA_INFO.map((a) => [a.id, compile(a.keywords)]));
-const SUBTOPIC_RULES = new Map(AREA_INFO.flatMap((a) => a.subtopics.map((s) => [s.name, compile(s.keywords)] as const)));
+const subtopicKey = (area: Area, name: string) => `${area}/${name}`;
+const SUBTOPIC_RULES = new Map(AREA_INFO.flatMap((a) => a.subtopics.map((s) => [subtopicKey(a.id, s.name), compile(s.keywords)] as const)));
 
 function score(patterns: RegExp[], title: string, excerpt: string): number {
   let total = 0;
@@ -476,7 +430,7 @@ export function classifySubtopic(area: Area, title: string, excerpt: string): st
   let best: string | null = null;
   let bestScore = 0;
   for (const sub of areaInfo(area).subtopics) {
-    const s = subtopicScore(sub.name, title, excerpt);
+    const s = subtopicScore(area, sub.name, title, excerpt);
     if (s > bestScore) {
       best = sub.name;
       bestScore = s;
@@ -485,9 +439,9 @@ export function classifySubtopic(area: Area, title: string, excerpt: string): st
   return bestScore >= 3 ? best : null;
 }
 
-/** Alt başlığın anahtar kelimelerinin başlık (3 puan) ve açıklamadaki (1 puan) eşleşme puanı. */
-export function subtopicScore(name: string, title: string, excerpt: string): number {
-  return score(SUBTOPIC_RULES.get(name) ?? [], title, excerpt);
+/** Alanın alt başlığına ait anahtar kelimelerin başlık (3 puan) ve açıklamadaki (1 puan) eşleşme puanı. */
+export function subtopicScore(area: Area, name: string, title: string, excerpt: string): number {
+  return score(SUBTOPIC_RULES.get(subtopicKey(area, name)) ?? [], title, excerpt);
 }
 
 /**

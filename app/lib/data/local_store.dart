@@ -40,6 +40,9 @@ abstract interface class LocalStore {
   Future<void> writeCache(String key, String body);
   Future<void> clearCache();
 
+  /// Artık kullanılmayan uç noktaların önbelleğini siler; yalnızca [keep] içindeki anahtarlar kalır.
+  Future<void> pruneCache(Set<String> keep);
+
   /// Önbellekteki uç noktaların toplam boyutu (bayt).
   Future<int> cacheBytes();
   Future<List<BookmarkRecord>> records(UserList list);
@@ -82,6 +85,9 @@ class MemoryStore implements LocalStore {
   Future<void> clearCache() async {
     _cache.clear();
   }
+
+  @override
+  Future<void> pruneCache(Set<String> keep) async => _cache.removeWhere((key, _) => !keep.contains(key));
 
   @override
   Future<int> cacheBytes() async => _cache.values.fold<int>(0, (sum, c) => sum + c.body.length);

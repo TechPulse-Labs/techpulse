@@ -12,6 +12,7 @@ import 'app.dart';
 import 'background/notifier.dart';
 import 'core/config.dart';
 import 'data/local_store.dart';
+import 'data/repository.dart';
 import 'state/providers.dart';
 
 Future<void> main() async {
@@ -34,6 +35,8 @@ Future<void> main() async {
 
   final prefs = await SharedPreferences.getInstance();
   final store = await openLocalStore();
+  // Kaldırılan veri bölümlerinin (modeller, sürümler, açıklar vb.) telefonda kalan eski önbelleği silinir.
+  unawaited(store.pruneCache({for (final e in Endpoint.values) e.name}).catchError((Object _) {}));
   await AppConfig.loadVersion();
 
   runApp(

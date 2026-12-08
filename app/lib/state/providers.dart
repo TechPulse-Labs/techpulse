@@ -9,7 +9,6 @@ import '../core/areas.dart';
 import '../core/config.dart';
 import '../core/theme.dart';
 import '../data/data_source.dart';
-import '../data/hub_models.dart';
 import '../data/local_store.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -55,53 +54,6 @@ final articlesProvider = Provider<List<NewsItem>>((ref) {
 });
 
 final weeklyDataProvider = Provider<Weekly>((ref) => ref.watch(weeklyProvider).value?.data ?? Weekly.empty);
-
-// Alan sayfalarının veri sekmeleri; yalnızca ilgili sekme açılınca yüklenir.
-final modelsProvider = StreamProvider<Snapshot<List<ModelInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.models, ModelInfo.parse),
-);
-final papersProvider = StreamProvider<Snapshot<List<PaperInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.papers, PaperInfo.parse),
-);
-final kevProvider = StreamProvider<Snapshot<List<KevInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.security, KevInfo.parse),
-);
-final cvesProvider = StreamProvider<Snapshot<List<CveInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.cves, CveInfo.parse),
-);
-final releasesProvider = StreamProvider<Snapshot<List<ReleaseInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.releases, ReleaseInfo.parse),
-);
-final datasetsProvider = StreamProvider<Snapshot<List<DatasetInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.datasets, DatasetInfo.parse),
-);
-final incidentsProvider = StreamProvider<Snapshot<List<IncidentInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.incidents, IncidentInfo.parse),
-);
-final gamesProvider = StreamProvider<Snapshot<List<GameInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.games, GameInfo.parse),
-);
-
-/// Güvenlik açıkları listesinde gösterilecek en düşük CVSS puanı (telefonda saklanır); null: tümü.
-class CvssMinController extends Notifier<int?> {
-  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
-
-  /// Seçilebilen eşikler.
-  static const options = [9, 8, 7, 6, 5, 4];
-
-  @override
-  int? build() {
-    final value = _prefs.getInt(PrefKeys.cvssMin);
-    return options.contains(value) ? value : null;
-  }
-
-  void set(int? min) {
-    state = options.contains(min) ? min : null;
-    unawaited(state == null ? _prefs.remove(PrefKeys.cvssMin) : _prefs.setInt(PrefKeys.cvssMin, state!));
-  }
-}
-
-final cvssMinProvider = NotifierProvider<CvssMinController, int?>(CvssMinController.new);
 
 /// Alt menüde zaten açık olan "Akış"a dokunulunca akış en üste kayar (logoya dokunmak gibi). Her dokunuşta
 /// sayaç artar; [HomeTopRequest.refresh] true ise akış ayrıca yenilenir.
@@ -154,7 +106,6 @@ abstract final class PrefKeys {
   static const notifications = 'techpulse_notifications';
   static const notifiedIds = 'techpulse_notified_ids';
   static const notificationOrder = 'techpulse_notification_order';
-  static const cvssMin = 'techpulse_cvss_min';
   static const notificationPermissionAsked = 'techpulse_notification_permission_asked';
 }
 

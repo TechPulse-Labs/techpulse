@@ -6,13 +6,14 @@ import { fetchTrendingRepos } from './sources/github.ts';
 import { fetchHackerNews } from './sources/hackernews.ts';
 import { enrichModel, fetchDailyPapers, fetchTrendingModels } from './sources/huggingface.ts';
 import { fetchKev } from './sources/kev.ts';
-import { fetchFeed, normalizeImageUrl } from './sources/rss.ts';
+import { fetchFeed } from './sources/rss.ts';
 import type { TranslateFn } from './mt.ts';
-import { isPromotion, isRelevant } from './classify.ts';
+import { isRelevant } from './classify.ts';
 import { fetchArticle, type ArticlePage } from './article.ts';
 import type { LlmClient } from './llm.ts';
 import { applyCategories, polishState, translatePending, type TranslateSummary } from './translate.ts';
-import { knownImage, wikipediaImage } from './images.ts';
+import { cleanNewsImages, isOwnImage, knownImage } from './images.ts';
+import { promoReason } from './promo.ts';
 import { buildWeekly, type Weekly } from './weekly.ts';
 import { runEditor, type EditorSummary } from './writer.ts';
 import type { AiModel, Envelope, FeedSource, Meta, Paper, RawNews, Repo, SourceStatus, State, Vulnerability } from './types.ts';
@@ -32,8 +33,6 @@ export interface Fetchers {
   kev: () => Promise<Vulnerability[]>;
   /** Haber sayfası (kapak görseli ve metin). */
   page: (url: string) => Promise<ArticlePage>;
-  /** Görseli olmayan haber için konu adıyla görsel arar (Wikipedia). */
-  image: (query: string) => Promise<string | null>;
 }
 
 export interface PipelineOptions {
@@ -52,9 +51,9 @@ export interface PipelineOptions {
   aiConcurrency?: number;
   aiDeadlineMs?: number;
   fetchers?: Partial<Fetchers>;
-  /** Veri sekmeleri (sürümler, CVE, veri setleri, kesintiler); testlerde sahteleri verilir. */
+  /** Veri dosyaları (sürümler, CVE, veri setleri, kesintiler, oyunlar); testlerde sahteleri verilir. */
   hubFetchers?: Partial<HubFetchers>;
-  /** Veri sekmelerinin kısa Türkçe metinleri için bir çalışmada en fazla istek. */
+  /** Haberlerin alt başlık ve reklam denetimi için bir çalışmada en fazla istek. */
   extrasMaxRequests?: number;
   /** Paylaşım sayfalarının kök adresi ve Android kurulum dosyası. */
   siteUrl?: string;
@@ -123,7 +122,6 @@ function defaultFetchers(token: string | undefined): Fetchers {
     repos: () => fetchTrendingRepos(token),
     kev: () => fetchKev(),
     page: (url) => fetchArticle(url),
-    image: (query) => wikipediaImage(query),
   };
 }
 
@@ -194,8 +192,9 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     security: kev ? mergeKev(previous.security, kev) : previous.security,
   };
 
-  // Alan sayfalarının veri sekmeleri: son sürümler, kritik CVE'ler, trend veri setleri, kesintiler.
-  // Kaynak toplayıcıları dışarıdan verilen (test) çalışmalarda veri sekmeleri de ağa çıkmaz.
+  // Veri dosyaları (son sürümler, kritik CVE'ler, trend veri setleri, kesintiler, oyunlar): uygulama artık göstermez;
+  // eski sürümler bozulmasın diye yayımlanmaya devam eder.
+  // Kaynak toplayıcıları dışarıdan verilen (test) çalışmalarda veri dosyaları da ağa çıkmaz.
   const offlineHub: HubFetchers = {
     release: async () => null,
     cves: async () => [],
@@ -209,13 +208,13 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   };
   const hub = await collectHub(hubFetchers, previousHub, state, now, statuses);
 
-  // İndirim yazıları her durumda ayıklanır. Yapay zekâ editörü yoksa teknolojiyle ilgisiz genel haberler
-  // anahtar kelimelerle ayıklanır; editör varsa ilgisizliği o belirler (hidden).
+  // Reklam ve tanıtım içerikleri her durumda, önceden yazılmış olsalar da yayından çıkarılır. Yapay zekâ editörü
+  // yoksa teknolojiyle ilgisiz genel haberler de anahtar kelimelerle ayıklanır; editör varsa ilgisizliği (ve kuralların
+  // yakalayamadığı tanıtımları) o belirler (hidden).
   const before = state.news.length;
-  state.news = state.news.filter((n) =>
-    options.llm ? !isPromotion(n.titleOriginal) : isRelevant(n.titleOriginal, n.excerptOriginal, findSource(n.sourceId)),
-  );
-  if (state.news.length !== before) log.info(`İlgisiz bulunan ${before - state.news.length} haber ayıklandı.`);
+  removePromotions(state);
+  if (!options.llm) state.news = state.news.filter((n) => isRelevant(n.titleOriginal, n.excerptOriginal, findSource(n.sourceId)));
+  if (state.news.length !== before) log.info(`Reklam, tanıtım ya da ilgisiz bulunan ${before - state.news.length} haber ayıklandı.`);
 
   // 3) Yeni modellerin kartını oku (parametre sayısı, lisans, kısa açıklama).
   const toEnrich = state.models.filter((m) => m.writer !== 'ai' && m.cardExcerpt === '').slice(0, 15);
@@ -234,14 +233,13 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // 4) Türkçe metinler. Yapay zekâ editörü varsa kaynakları okuyup özgün metin yazar; yoksa (veya editör
   //    durursa) açık kaynak OPUS-MT ile başlık ve kısa açıklama çevrilir.
   applyCategories(state);
-  dropUnrelatedImages(state);
   // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
   const weekly = await buildWeekly(state.news, previousWeekly, options.llm, now);
   let editor: EditorSummary | null = null;
   let extras: ExtrasSummary | null = null;
   if (options.llm) {
-    // Veri sekmelerinin kısa Türkçe metinleri editörden önce yazılır (az sayıda toplu istek).
-    extras = await writeExtras(state, hub, options.llm, { maxRequests: options.extrasMaxRequests ?? 12, now });
+    // Haberlerin alt başlık ve reklam denetimi editörden önce yapılır (az sayıda toplu istek).
+    extras = await writeExtras(state, options.llm, { maxRequests: options.extrasMaxRequests ?? 12 });
     const feedContent = new Map(freshNews.filter((n) => n.content).map((n) => [n.id, n.content!]));
     editor = await runEditor(state, options.llm, {
       maxItems: options.aiMaxItems,
@@ -261,6 +259,11 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   polishState(state);
   // Özeti yazılmış modellerin kart metnini yayımlamaya gerek yok.
   for (const model of state.models) if (model.translated) model.cardExcerpt = '';
+  // Editörün Türkçe başlıklarıyla reklam denetimi bir kez daha; ardından görseller: yalnızca haberin kendi görseli
+  // kalır (Wikipedia'dan bulunmuş, site geneli ya da stok görseller kaldırılır; uygulama alanın kapağını gösterir).
+  removePromotions(state);
+  const removedImages = cleanNewsImages(state.news);
+  if (removedImages > 0) log.info(`Haberin kendi görseli olmayan ${removedImages} görsel kaldırıldı (alan kapağı gösterilecek).`);
 
   // 5) Doğrula ve yaz.
   const warn = (msg: string) => log.warn(`Yayın öncesi doğrulama: ${msg}`);
@@ -320,28 +323,28 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   return { state: output, meta, weekly };
 }
 
-/**
- * Haberle ilgisi olmayan görselleri kaldırır: eski sürümlerin konu adıyla Wikipedia'dan bulduğu görseller ve profil
- * fotoğrafları. Görseli olmayan haberde uygulama alanın kapak görselini gösterir.
- */
-function dropUnrelatedImages(state: State): void {
-  for (const item of state.news) {
-    const url = item.imageUrl;
-    if (url && (url.startsWith('https://upload.wikimedia.org/') || !normalizeImageUrl(url))) item.imageUrl = null;
-  }
+/** Reklam ve tanıtım içeriklerini (bkz. promo.ts) yayından çıkarır. */
+function removePromotions(state: State): void {
+  const removed: string[] = [];
+  state.news = state.news.filter((n) => {
+    const reason = promoReason(n);
+    if (reason) removed.push(`${reason}: ${n.titleOriginal.slice(0, 80)}`);
+    return reason === null;
+  });
+  if (removed.length > 0) log.info(`Reklam/tanıtım olarak ayıklanan ${removed.length} haber:\n  ${removed.slice(0, 40).join('\n  ')}`);
 }
 
 /** Editör yokken: bu çalışmada ilk kez görülen ve görseli olmayan haberlerin sayfasından kapak görselini okur. */
 async function fetchNewImages(state: State, fetchers: Fetchers, now: Date): Promise<void> {
   const nowIso = now.toISOString();
   for (const item of state.news) item.imageUrl ??= knownImage(item.url);
-  const targets = state.news.filter((n) => !n.imageUrl && n.firstSeenAt === nowIso).slice(0, 80);
+  const targets = state.news.filter((n) => !isOwnImage(n.imageUrl, n.publishedAt) && n.firstSeenAt === nowIso).slice(0, 80);
   if (targets.length === 0) return;
   let found = 0;
   await mapLimit(targets, 6, async (item) => {
     try {
       const page = await fetchers.page(item.url);
-      if (page.imageUrl) {
+      if (isOwnImage(page.imageUrl, item.publishedAt)) {
         item.imageUrl = page.imageUrl;
         found++;
       }

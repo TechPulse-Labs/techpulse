@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import type { NewsItem } from './types.ts';
 import { SCHEMA_VERSION } from './types.ts';
 import { areaLabel } from './areas.ts';
+import { isOwnImage } from './images.ts';
+import { isPromo } from './promo.ts';
 import { fetchJson, log, mapLimit } from './util.ts';
 
 /**
@@ -74,7 +76,9 @@ export function updateArchive(previous: Map<string, NewsItem>, current: NewsItem
   }
   const minTime = now.getTime() - ARCHIVE_DAYS * 86_400_000;
   return [...merged.values()]
-    .filter((n) => readable(n) && Date.parse(n.publishedAt) >= minTime)
+    // Reklam ve tanıtım içerikleri arşivden de çıkarılır; haberin kendi görseli olmayan görseller kaldırılır.
+    .filter((n) => readable(n) && !isPromo(n) && Date.parse(n.publishedAt) >= minTime)
+    .map((n) => (n.imageUrl && !isOwnImage(n.imageUrl, n.publishedAt) ? { ...n, imageUrl: null } : n))
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
@@ -131,7 +135,7 @@ export function shareUrl(siteUrl: string, id: string): string {
   return `${siteUrl.replace(/\/+$/, '')}/h/${id}`;
 }
 
-const MARK = `<svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><defs><radialGradient id="h" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#F2E1D7" stop-opacity=".95"/><stop offset="45%" stop-color="#8C766B" stop-opacity=".65"/><stop offset="75%" stop-color="#4A68B8" stop-opacity=".28"/><stop offset="100%" stop-color="#4A68B8" stop-opacity="0"/></radialGradient></defs><rect width="36" height="36" rx="9" fill="#0D1326"/><circle cx="26.5" cy="23.8" r="7.2" fill="url(#h)"/><circle cx="26.5" cy="23.8" r="2.2" fill="#F2E1D7"/><path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" stroke="#F8F3F0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.2 24.5L22 17H30.5" stroke="#F8F3F0" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const MARK = `<svg viewBox="-5.11 -4.01 47.10 47.10" width="34" height="34" fill="none" aria-hidden="true"><rect x="-5.11" y="-4.01" width="47.10" height="47.10" rx="10.38" fill="#000000"/><rect x="-4.900" y="-3.800" width="46.680" height="46.680" rx="10.170" fill="none" stroke="#252733" stroke-width="0.42"/><rect x="-4.605" y="-3.505" width="46.090" height="46.090" rx="9.875" fill="none" stroke="#3B3E49" stroke-width="0.17"/><defs><radialGradient id="tpg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFCEB4" stop-opacity="0.51"/><stop offset="0.27" stop-color="#FFCFB7" stop-opacity="0.459"/><stop offset="0.324" stop-color="#FFD8CB" stop-opacity="0.384"/><stop offset="0.378" stop-color="#FFDFDB" stop-opacity="0.31"/><stop offset="0.432" stop-color="#FFE7F7" stop-opacity="0.247"/><stop offset="0.486" stop-color="#ECDEFF" stop-opacity="0.212"/><stop offset="0.54" stop-color="#BDBDFF" stop-opacity="0.196"/><stop offset="0.595" stop-color="#96A6FF" stop-opacity="0.18"/><stop offset="0.649" stop-color="#769BFF" stop-opacity="0.161"/><stop offset="0.703" stop-color="#7C99FF" stop-opacity="0.137"/><stop offset="0.757" stop-color="#7B95FF" stop-opacity="0.114"/><stop offset="0.811" stop-color="#7497FF" stop-opacity="0.086"/><stop offset="0.865" stop-color="#809FFF" stop-opacity="0.063"/><stop offset="0.919" stop-color="#8BA2FF" stop-opacity="0.043"/><stop offset="0.973" stop-color="#6060FF" stop-opacity="0.031"/><stop offset="1" stop-color="#2A3552" stop-opacity="0"/></radialGradient><radialGradient id="tpd" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#F3E2D6" stop-opacity="1"/><stop offset="0.8" stop-color="#F1DED0" stop-opacity="1"/><stop offset="1" stop-color="#D9BFA9" stop-opacity="1"/></radialGradient></defs><circle cx="26.5" cy="23.8" r="9.4" fill="url(#tpg)"/><circle cx="26.5" cy="23.8" r="2.3" fill="url(#tpd)"/><path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.2 24.5L22 17H30.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** Paylaşılan haberin sayfası: başlık, görsel, Türkçe özet ve uygulamaya yönlendiren düğmeler. */
 export function sharePage(item: NewsItem, options: ShareOptions): string {

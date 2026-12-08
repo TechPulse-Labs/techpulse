@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AREA_INFO, areaOfSubtopic, classifySubtopic, SUBTOPIC_NAMES } from '../src/areas.ts';
+import { AREA_INFO, classifySubtopic, isSubtopicOf, SUBTOPIC_NAMES, subtopicScore } from '../src/areas.ts';
 import { cleanTerm } from '../src/content.ts';
-import { emptyHub, writeExtras } from '../src/hub.ts';
+import { writeExtras } from '../src/hub.ts';
 import type { LlmClient, LlmRequest } from '../src/llm.ts';
 import { FEEDS } from '../src/sources/feeds.ts';
 import { parseSteamDate } from '../src/sources/games.ts';
@@ -62,28 +62,63 @@ function fakeLlm(reply: (request: LlmRequest) => unknown): { client: LlmClient; 
   };
 }
 
+/** Alan sekmeleri: kullanıcının istediği sıra ve adlar ("Tümü" ve Siber Güvenlik'teki "OWASP" uygulamada eklenir). */
+export const EXPECTED_SUBTOPICS: Record<string, string[]> = {
+  ai: ['Modeller', "Benchmark'lar", 'Veri Setleri', 'Araçlar', 'Araştırmalar'],
+  security: ['CVE ve Exploit', 'Aktif Tehditler', 'Tespit Kuralları', 'Güvenlik Araçları'],
+  software: ["Framework'ler", 'Paketler', 'Geliştirici Araçları', 'Breaking Changes', 'Web Standartları'],
+  mobile: ["SDK'lar", 'Paketler', 'Mağaza Kuralları', 'Performans', 'Breaking Changes'],
+  embedded: ['Mikrodenetleyiciler', 'RTOS ve Firmware', 'Protokoller', 'Donanım Araçları', 'Errata ve Güvenlik'],
+  cloud: ['Kubernetes', 'IaC ve Otomasyon', 'CI/CD Araçları', 'Bulut Servisleri', 'Kesintiler ve Güvenlik'],
+  data: ['Veri Kaynakları', 'Veri Mühendisliği', 'Kütüphaneler', 'İstatistik ve Deney', 'Görselleştirme'],
+  gamedev: ['Oyun Motorları', 'Grafik ve Shader', 'Fizik ve AI', 'Asset ve Araçlar', 'Mağaza'],
+};
+
 describe('alanlar ve alt başlıklar', () => {
-  it('alt başlık adları benzersiz; her alan herkesi kapsayacak kadar geniş', () => {
-    assert.equal(new Set(SUBTOPIC_NAMES).size, SUBTOPIC_NAMES.length);
-    for (const area of AREA_INFO) assert.ok(area.subtopics.length >= 5, area.id);
-    assert.equal(areaOfSubtopic('Bilgisayar Donanımı'), 'embedded');
-    assert.equal(areaOfSubtopic('Savunma & Havacılık'), 'embedded');
-    assert.equal(areaOfSubtopic('Popüler Oyunlar'), 'gamedev');
-    assert.equal(areaOfSubtopic('Kriptografi'), 'security');
+  it('sekmeler istenen ad ve sırada; aynı ad iki alanda olabilir ve alanıyla birlikte değerlendirilir', () => {
+    assert.deepEqual(Object.fromEntries(AREA_INFO.map((a) => [a.id, a.subtopics.map((s) => s.name)])), EXPECTED_SUBTOPICS);
+    for (const area of AREA_INFO) {
+      for (const sub of area.subtopics) {
+        assert.ok(sub.desc.length > 60, `${area.id}/${sub.name} açıklaması`);
+        assert.ok(sub.keywords.length >= 10, `${area.id}/${sub.name} anahtar kelimeleri`);
+      }
+    }
+    assert.equal(new Set(SUBTOPIC_NAMES).size, SUBTOPIC_NAMES.length, 'ad listesi tekrarsız');
+    assert.ok(isSubtopicOf('software', 'Paketler'));
+    assert.ok(isSubtopicOf('mobile', 'Paketler'));
+    assert.ok(isSubtopicOf('mobile', 'Breaking Changes'));
+    assert.ok(!isSubtopicOf('ai', 'Paketler'));
+    assert.ok(!isSubtopicOf('security', 'CVE & Exploit'), 'eski ad artık yok');
+    assert.ok(!isSubtopicOf(null, 'Modeller'));
   });
 
-  it('anahtar kelimeyle alt başlık yalnızca güçlü eşleşmede verilir', () => {
+  it('anahtar kelimeyle alt başlık yalnızca güçlü eşleşmede ve haberin alanında verilir', () => {
     assert.equal(classifySubtopic('ai', 'Amazon removes unsafe AI toys', 'The models of the toys were...'), null);
     assert.equal(classifySubtopic('ai', 'Qwen 4 arrives with a one million token context window', ''), 'Modeller');
-    assert.equal(classifySubtopic('embedded', 'Nvidia GeForce RTX 6090 benchmark leaks', ''), 'Bilgisayar Donanımı');
-    assert.equal(classifySubtopic('embedded', 'Baykar unveils new UAV avionics suite', ''), 'Savunma & Havacılık');
+    assert.equal(classifySubtopic('ai', 'New leaderboard ranks coding models on SWE-bench', ''), "Benchmark'lar");
+    assert.equal(classifySubtopic('security', 'New YARA and Sigma detection rules for the ClickFix campaign', ''), 'Tespit Kuralları');
+    assert.equal(classifySubtopic('software', 'CSS anchor positioning reaches Baseline in every browser', ''), 'Web Standartları');
+    assert.equal(classifySubtopic('mobile', 'Google Play tightens review guidelines for AI apps', ''), 'Mağaza Kuralları');
+    assert.equal(classifySubtopic('mobile', 'Android 18 behavior changes and deprecated APIs', ''), 'Breaking Changes');
+    assert.equal(classifySubtopic('software', 'Python 2 removal: Ubuntu marks it deprecated', ''), 'Breaking Changes');
+    assert.equal(classifySubtopic('embedded', 'Espressif announces ESP32-C7 microcontroller', ''), 'Mikrodenetleyiciler');
+    assert.equal(classifySubtopic('cloud', 'Terraform 2.0 changes how infrastructure as code is planned', ''), 'IaC ve Otomasyon');
+    assert.equal(classifySubtopic('gamedev', 'GTA 6 sold 30 million copies on Steam in its first week', ''), 'Mağaza');
+    assert.equal(subtopicScore('mobile', 'Paketler', 'New pub.dev package for maps', ''), 3 + 3);
+    assert.equal(subtopicScore('ai', 'Paketler', 'New pub.dev package for maps', ''), 0, 'alanında olmayan alt başlık puan almaz');
   });
 
-  it('denetlenmemiş zayıf alt başlık kaldırılır; denetlenmiş olan korunur; biçim kaynaktan gelir', () => {
-    const weak = validate.news([upgrade.news(raw())])[0]!;
-    assert.equal(weak.subtopic, null);
-    assert.equal(weak.subtopicVersion, 0);
+  it('eski sekme adları denetlenmemiş haberlerde yenilerine çevrilir; denetlenmiş olan korunur; biçim kaynaktan gelir', () => {
+    const weak = validate.news([upgrade.news(raw({ subtopicVersion: 2 }))])[0]!;
+    assert.equal(weak.subtopic, null, 'zayıf eşleşen ad kaldırılır');
+    assert.equal(weak.subtopicVersion, 2);
     assert.equal(weak.format, 'news');
+    const renamed = validate.news([
+      upgrade.news(raw({ id: 'n5', area: 'security', category: 'security', subtopic: 'CVE & Exploit', subtopicVersion: 2, titleOriginal: 'Critical Fortinet vulnerability gets a patch', titleTr: 'Fortinet açığı yamalandı' })),
+    ])[0]!;
+    assert.equal(renamed.subtopic, 'CVE ve Exploit', 'eski "CVE & Exploit" yeni sekmeye taşınır');
+    const gone = validate.news([upgrade.news(raw({ id: 'n6', subtopic: 'Üretken Medya', subtopicVersion: 2 }))])[0]!;
+    assert.equal(gone.subtopic, null, 'artık olmayan sekme kaldırılır');
     const reviewed = validate.news([upgrade.news(raw({ subtopicVersion: SUBTOPIC_VERSION }))])[0]!;
     assert.equal(reviewed.subtopic, 'Modeller');
     const strong = validate.news([upgrade.news(raw({ titleOriginal: 'Qwen 4 open-weight model released', id: 'n2' }))])[0]!;
@@ -93,11 +128,14 @@ describe('alanlar ve alt başlıklar', () => {
     assert.equal(validate.news([{ ...raw(), subtopicVersion: 0, format: 'blog' }]).length, 0, 'geçersiz biçim yayımlanmaz');
   });
 
-  it('editör alt başlık seçmezse haber yalnızca Tümü’de; yazı biçimi editörden gelir', () => {
+  it('editör alt başlık seçmezse haber yalnızca Tümü’de; reklamı gizler; yazı biçimi editörden gelir', () => {
     assert.ok((NEWS_SCHEMA.properties.subtopic.enum as readonly string[]).includes(''));
+    assert.ok((NEWS_SCHEMA.required as readonly string[]).includes('promotional'));
+    assert.ok(!('imageQuery' in NEWS_SCHEMA.properties), 'Wikipedia görsel araması yok');
     const item = validate.news([upgrade.news(raw())])[0]! as NewsItem;
     const out: NewsOut = {
       relevant: true,
+      promotional: false,
       area: 'ai',
       subtopic: '',
       format: 'article',
@@ -109,36 +147,53 @@ describe('alanlar ve alt başlıklar', () => {
       terms: [],
       topics: ['Yapay zekâ'],
       importance: 3,
-      imageQuery: 'Amazon',
     };
     assert.equal(applyNews(item, out), true);
     assert.equal(item.subtopic, null);
     assert.equal(item.subtopicVersion, SUBTOPIC_VERSION);
     assert.equal(item.format, 'article');
+    assert.equal(item.hidden, false);
     const other = validate.news([upgrade.news(raw({ id: 'n4' }))])[0]! as NewsItem;
-    assert.equal(applyNews(other, { ...out, subtopic: 'Kriptografi', format: 'news' }), true);
+    assert.equal(applyNews(other, { ...out, subtopic: 'Tespit Kuralları', format: 'news' }), true);
     assert.equal(other.subtopic, null, 'başka alanın alt başlığı kabul edilmez');
     assert.equal(other.format, 'news');
+    const mobile = validate.news([upgrade.news(raw({ id: 'n7', area: 'mobile', category: 'mobile' }))])[0]! as NewsItem;
+    assert.equal(applyNews(mobile, { ...out, area: 'mobile', subtopic: 'Paketler' }), true);
+    assert.equal(mobile.subtopic, 'Paketler', 'iki alanda bulunan ad haberin alanında geçerli');
+    const ad = validate.news([upgrade.news(raw({ id: 'n8', content: null, writer: null, writerVersion: 0 }))])[0]! as NewsItem;
+    assert.equal(applyNews(ad, { ...out, promotional: true }), true);
+    assert.equal(ad.hidden, true, 'reklam ya da tanıtım gizlenir');
+    assert.equal(ad.content, null);
   });
 
-  it('toplu alt başlık denetimi haberi yalnızca anlattığı konuya yerleştirir', async () => {
+  it('toplu alt başlık denetimi haberi yalnızca anlattığı konuya yerleştirir ve reklamı gizler', async () => {
     const state: State = { news: [], models: [], papers: [], repos: [], security: [] };
     state.news = validate.news([
       upgrade.news(raw({ id: 'a', subtopicVersion: 0 })),
       upgrade.news(raw({ id: 'b', titleOriginal: 'Qwen 4 open-weight model released', titleTr: 'Qwen 4 açık ağırlıklı model olarak yayımlandı' })),
-      upgrade.news(raw({ id: 'c', area: 'security', category: 'security', titleOriginal: 'Critical flaw exploited', titleTr: 'Kritik açık istismar ediliyor', subtopicVersion: SUBTOPIC_VERSION, subtopic: 'CVE & Exploit' })),
+      upgrade.news(raw({ id: 'c', area: 'security', category: 'security', titleOriginal: 'Critical flaw exploited', titleTr: 'Kritik açık istismar ediliyor', subtopicVersion: SUBTOPIC_VERSION, subtopic: 'CVE ve Exploit' })),
+      upgrade.news(raw({ id: 'd', titleOriginal: 'Try our new AI writing assistant today', titleTr: 'Yeni yapay zekâ yazma asistanımızı deneyin' })),
     ]);
     const { client, requests } = fakeLlm((request) => {
       assert.match(request.user, /Alt başlıklar:/);
-      return { items: [{ id: 'a', title: '', summary: '' }, { id: 'b', title: 'Modeller', summary: '' }] };
+      assert.match(request.user, /REKLAM/);
+      return {
+        items: [
+          { id: 'a', title: '', summary: '' },
+          { id: 'b', title: 'Modeller', summary: '' },
+          { id: 'd', title: 'Araçlar', summary: 'REKLAM' },
+        ],
+      };
     });
-    await writeExtras(state, emptyHub(), client, { maxRequests: 3, now: NOW });
+    await writeExtras(state, client, { maxRequests: 3 });
     assert.equal(requests.length, 1, 'yalnızca denetlenmemiş haberi olan alan istenir');
-    const [a, b, c] = state.news;
+    const [a, b, c, d] = state.news;
     assert.equal(a!.subtopic, null);
     assert.equal(a!.subtopicVersion, SUBTOPIC_VERSION);
     assert.equal(b!.subtopic, 'Modeller');
-    assert.equal(c!.subtopic, 'CVE & Exploit');
+    assert.equal(c!.subtopic, 'CVE ve Exploit');
+    assert.equal(d!.hidden, true, 'denetimde reklam bulunan haber gizlenir');
+    assert.equal(b!.hidden, false);
   });
 });
 

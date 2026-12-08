@@ -24,7 +24,7 @@ Teknolojideki önemli gelişmelerin çoğu İngilizce yayımlanıyor ve onlarca 
 
 - **Kişisel akış:** Sekiz alan arasından ilgilendiklerinizi seçin. "Sizin İçin" yalnızca bunları, "Tümü" her şeyi gösterir.
 - **İki derinlikte okuma:** Her haber kısa bir özetle açılır. Temel ve Teknik mod arasında tek dokunuşla geçilir, metindeki kavramlara dokununca açıklaması gelir.
-- **Keşfet:** Uygulamanın tamamında arama, haftalık özet ve her alan için güncel veriler: yeni yapay zekâ modelleri, güvenlik açıkları, OWASP Top 10, son yazılım sürümleri.
+- **Keşfet:** Uygulamanın tamamında arama, haftalık özet ve her alan için konu sekmeleri: her sekmede yalnızca o konuyu anlatan haberler; siber güvenlikte OWASP Top 10.
 - **Kaydet ve not al:** Kaydedilen haberler internetsiz de açılır. Haberlere not ekleyebilir, notlarınızı PDF ya da yedek dosyası olarak dışa aktarabilirsiniz.
 - **Bildirim ve paylaşım:** Seçtiğiniz alanlardaki yeni haberler bildirim olarak gelir. Paylaşılan bağlantı, uygulaması olan kişide haberi doğrudan açar.
 - **Hesap yok, takip yok:** Tercihleriniz, kaydettikleriniz ve notlarınız yalnızca telefonunuzda saklanır. Açık ve koyu tema desteklenir.

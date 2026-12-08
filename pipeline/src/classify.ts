@@ -1,4 +1,5 @@
 import { CATEGORY_INFO } from './categories.ts';
+import { promoReason } from './promo.ts';
 import type { Category, FeedSource } from './types.ts';
 
 /**
@@ -52,20 +53,13 @@ export function techScore(title: string, excerpt: string): number {
   return score;
 }
 
-const PROMOTION =
-  /(\bdeals?\b|\bsave \$|\$\d[\d,.]*\s*off\b|\b\d+% off\b|black friday|cyber monday|prime day|gift guide|holiday gifts?|\bcoupons?\b|promo code|\bon sale\b|\bbest .+ to buy\b)/i;
-
 /**
- * Geliştirici kitlesi için ilgisiz içerikleri ayıklar: indirim/alışveriş yazıları her kaynaktan,
- * genel haber sitelerinin (The Verge, TechCrunch, Ars Technica) teknolojiyle ilgisi olmayan
+ * Geliştirici kitlesi için ilgisiz içerikleri ayıklar (yapay zekâ editörü yokken): reklam ve tanıtımlar her kaynaktan
+ * (bkz. promo.ts), genel haber sitelerinin (The Verge, TechCrunch, Ars Technica) teknolojiyle ilgisi olmayan
  * yazıları (dizi, film, oyun incelemesi vb.) ise teknoloji kelimesi içermiyorsa elenir.
  */
-export function isPromotion(title: string): boolean {
-  return PROMOTION.test(title);
-}
-
 export function isRelevant(title: string, excerpt: string, source: FeedSource | undefined): boolean {
-  if (PROMOTION.test(title)) return false;
+  if (promoReason({ titleOriginal: title, excerptOriginal: excerpt, sourceKind: source?.kind ?? null })) return false;
   if (source && source.kind === 'news' && source.defaultCategory === 'industry') {
     return techScore(title, excerpt) > 0;
   }
