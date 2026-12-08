@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../core/theme.dart';
+import '../../state/article_opener.dart';
 import '../../state/feed_logic.dart';
 import '../../state/providers.dart';
 import '../widgets/common.dart';
@@ -84,8 +85,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     final filter = ref.watch(homeFilterProvider);
     final news = ref.watch(newsProvider);
     final now = ref.watch(clockProvider)();
+    // "1 ay" ve "1 yıl" filtrelerinde akıştan düşmüş haberler de (arşiv kartları) listelenir.
+    final longRange = filter.time == TimeFilter.month || filter.time == TimeFilter.year;
     final items = homeFeed(
-      ref.watch(articlesProvider),
+      ref.watch(longRange ? extendedArticlesProvider : articlesProvider),
       tab: tab,
       interests: settings.interests,
       time: filter.time,
@@ -279,8 +282,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
                   : SliverList.separated(
                       itemCount: items.length,
                       separatorBuilder: (_, _) => SizedBox(height: t.rem(1)),
-                      itemBuilder: (context, i) =>
-                          NewsCard(item: items[i], onTap: () => ref.read(navProvider.notifier).openDetail(items[i])),
+                      itemBuilder: (context, i) => NewsCard(item: items[i], onTap: () => openNewsCard(ref, items[i])),
                     ),
             ),
             const SliverToBoxAdapter(child: BottomSpacer()),

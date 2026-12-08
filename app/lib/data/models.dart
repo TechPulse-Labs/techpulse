@@ -227,6 +227,9 @@ class NewsItem {
   /// Haber değil yazı mı (blog yazısı, rehber, inceleme)? Alan sayfasının "Yazılar" sekmesinde listelenir.
   bool get isArticle => raw['format'] == 'article';
 
+  /// Arşiv kartı mı? (Metni yok; açılınca o günün arşiv dosyasından okunur. Bkz. [archiveCardsProvider].)
+  bool get isArchivedCard => raw['archived'] == true;
+
   Map<String, dynamic> toJson() => raw;
 
   /// Yedekten geri yüklenen, metni olmayan kayıt için en az bilgiyle bir haber.

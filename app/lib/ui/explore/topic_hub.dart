@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/areas.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../state/article_opener.dart';
 import '../../state/feed_logic.dart';
 import '../../state/providers.dart';
 import '../home/filter_sheet.dart';
@@ -32,7 +33,8 @@ class TopicHub extends ConsumerWidget {
     final items = tab.owasp
         ? const <NewsItem>[]
         : hubItems(
-            ref.watch(articlesProvider),
+            // Alan sayfasında son bir ayın haberleri: akış ve arşiv kartları.
+            ref.watch(extendedArticlesProvider),
             area: area,
             subtopic: tab.subtopic,
             time: filter.time,
@@ -206,8 +208,7 @@ class TopicHub extends ConsumerWidget {
               sliver: SliverList.separated(
                 itemCount: items.length,
                 separatorBuilder: (_, _) => SizedBox(height: t.rem(1)),
-                itemBuilder: (context, i) =>
-                    NewsCard(item: items[i], onTap: () => ref.read(navProvider.notifier).openDetail(items[i])),
+                itemBuilder: (context, i) => NewsCard(item: items[i], onTap: () => openNewsCard(ref, items[i])),
               ),
             ),
           const SliverToBoxAdapter(child: BottomSpacer()),

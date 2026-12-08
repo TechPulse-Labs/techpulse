@@ -227,5 +227,16 @@ describe('paylaşım sayfaları ve arşiv', () => {
     const shard = JSON.parse(await readFile(join(out, 'v1', 'archive', '2026-12-03.json'), 'utf8'));
     assert.equal(shard.items[0].id, 'abc');
     assert.match(await readFile(join(out, 'h', 'abc.html'), 'utf8'), /TechPulse/);
+
+    // Akışta olmayan arşiv haberlerinin kartları metinsiz yayımlanır.
+    const cardsOut = await mkdtemp(join(tmpdir(), 'tp-cards-'));
+    await writeArchive(cardsOut, [news('abc'), news('def', { subtopic: 'CVE ve Exploit' })], NOW.toISOString(), { ...options, inFeed: new Set(['abc']) });
+    const cards = JSON.parse(await readFile(join(cardsOut, 'v1', 'archive', 'cards.json'), 'utf8'));
+    assert.deepEqual(cards.items.map((c: { id: string }) => c.id), ['def'], 'akıştaki haber kartlara girmez');
+    assert.equal(cards.items[0].content, null);
+    assert.equal(cards.items[0].archived, true);
+    assert.equal(cards.items[0].subtopic, 'CVE ve Exploit');
+    assert.equal(cards.items[0].titleTr, 'Example Server’da kritik güvenlik açığı');
+    assert.equal(cards.items[0].excerptOriginal, undefined);
   });
 });
