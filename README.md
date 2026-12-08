@@ -1,194 +1,194 @@
 <div align="center">
 
-<img src="docs/icon.png" width="96" alt="TechPulse app icon">
+<img src="docs/icon.png" width="96" alt="TechPulse uygulama ikonu">
 
 # TechPulse
 
-**Technology news from global sources, explained in Turkish.**
+**Teknoloji gündemi, küresel kaynaklardan Türkçe.**
 
-An Android app that follows AI, cybersecurity, software, mobile, hardware, cloud, data and game development news, and turns each story into a short Turkish summary with a deeper technical read underneath.
+Yapay zekâ, siber güvenlik, yazılım, mobil, donanım, bulut, veri ve oyun geliştirme dünyasındaki gelişmeleri takip eden, her haberi kısa bir Türkçe özet ve altında daha derin bir teknik anlatımla sunan Android uygulaması.
 
-[**Download the APK**](https://github.com/TechPulse-Labs/techpulse/releases/latest) · [Kurulum rehberi (Türkçe)](docs/KURULUM.md) · [How it works](#how-it-works) · [Build from source](#building-from-source)
+[**APK'yı indir**](https://github.com/TechPulse-Labs/techpulse/releases/latest) · [Kurulum rehberi](docs/KURULUM.md) · [Nasıl çalışır?](#nasıl-çalışır) · [Kaynaktan derleme](#kaynaktan-derleme)
 
-[![App build](https://github.com/TechPulse-Labs/techpulse/actions/workflows/app.yml/badge.svg)](https://github.com/TechPulse-Labs/techpulse/actions/workflows/app.yml)
-[![Data pipeline](https://github.com/TechPulse-Labs/techpulse/actions/workflows/data.yml/badge.svg)](https://github.com/TechPulse-Labs/techpulse/actions/workflows/data.yml)
+[![Uygulama](https://github.com/TechPulse-Labs/techpulse/actions/workflows/app.yml/badge.svg)](https://github.com/TechPulse-Labs/techpulse/actions/workflows/app.yml)
+[![Veri hattı](https://github.com/TechPulse-Labs/techpulse/actions/workflows/data.yml/badge.svg)](https://github.com/TechPulse-Labs/techpulse/actions/workflows/data.yml)
 
 <br>
 
-<img src="docs/screenshots/hero.webp" width="860" alt="TechPulse feed, article and Explore screens">
+<img src="docs/screenshots/hero.webp" width="860" alt="TechPulse akış, haber ve Keşfet ekranları">
 
 </div>
 
-## Why TechPulse
+## Neden TechPulse?
 
-Most of what matters in technology is published in English, spread across company blogs, security advisories, research feeds and news sites. Keeping up means checking dozens of places and reading long articles in a second language.
+Teknolojide önemli olan gelişmelerin çoğu İngilizce yayımlanıyor ve şirket blogları, güvenlik bültenleri, araştırma akışları ve haber siteleri arasında dağılmış durumda. Gündemi takip etmek, onlarca yere bakmayı ve uzun metinleri ikinci bir dilde okumayı gerektiriyor.
 
-TechPulse does that reading for you. Every hour it collects new stories from more than 180 publisher feeds and from sources such as Hacker News, Hugging Face, GitHub, NVD and CISA, writes an original Turkish summary of each one, and delivers it to your phone. Every story links back to its publisher, so you can always go to the original.
+TechPulse bu okumayı sizin yerinize yapar. Saatte bir, 180'den fazla yayıncı akışından ve Hacker News, Hugging Face, GitHub, NVD ve CISA gibi kaynaklardan yeni haberleri toplar, her biri için özgün bir Türkçe özet yazar ve telefonunuza getirir. Her haber yayıncısına bağlantı verir; asıl metne her zaman ulaşabilirsiniz.
 
-The app is built for software developers, engineering students and anyone curious about technology who prefers to read in Turkish. **The app's interface and content are in Turkish.**
+Uygulama yazılımcılar, mühendislik öğrencileri ve teknolojiyi Türkçe takip etmek isteyen herkes için geliştirildi.
 
-## Download and install
+## İndirme ve kurulum
 
-TechPulse is distributed as an APK through GitHub Releases. It is not on Google Play.
+TechPulse, GitHub Releases üzerinden APK olarak dağıtılır; Google Play'de yer almaz.
 
-1. On your Android phone, open the [latest release](https://github.com/TechPulse-Labs/techpulse/releases/latest).
-2. Under **Assets**, download **`TechPulse.apk`** (about 22 MB).
-3. Open the downloaded file. If Android asks for permission to install apps from this source, allow it for your browser or file manager.
-4. Tap **Install**. Google Play Protect may warn you because the app does not come from the Play Store; choose **Install anyway**.
-5. Open TechPulse, pick the topics you want to follow, and you are ready.
+1. Android telefonunuzda [son sürüm sayfasını](https://github.com/TechPulse-Labs/techpulse/releases/latest) açın.
+2. **Assets** bölümünden **`TechPulse.apk`** dosyasını indirin (yaklaşık 22 MB).
+3. İnen dosyayı açın. Android bu kaynaktan uygulama yükleme izni isterse tarayıcınıza ya da dosya yöneticinize izin verin.
+4. **Yükle**'ye dokunun. Uygulama Play Store'dan gelmediği için Google Play Protect uyarı gösterebilir; **Yine de yükle**'yi seçin.
+5. TechPulse'u açın, takip etmek istediğiniz alanları seçin ve okumaya başlayın.
 
-New versions install over the old one, and your saved articles and notes are kept. On older 32‑bit phones, use **`TechPulse-32bit.apk`** from the same page.
+Yeni sürümler eskisinin üzerine kurulur; kaydettiğiniz haberler ve notlarınız silinmez. Eski 32 bit telefonlarda aynı sayfadaki **`TechPulse-32bit.apk`** dosyasını kullanın.
 
-A step-by-step guide in Turkish, including troubleshooting, is in [docs/KURULUM.md](docs/KURULUM.md).
+Sorun giderme dahil adım adım rehber: [docs/KURULUM.md](docs/KURULUM.md)
 
-## Features
+## Özellikler
 
-### A feed shaped by your interests
+### İlgi alanlarınıza göre şekillenen akış
 
-- Choose from eight areas on first launch: AI, Cybersecurity, Web & Software, Mobile Development, Embedded & Hardware, Cloud & DevOps, Data Science, and Game Development.
-- **Sizin İçin** (For You) shows only your areas; **Tümü** (All) shows everything as it is published.
-- Filter by time (last hour to last year) and sort by recommended, newest or oldest. The recommended order weighs importance, community interest and recency.
-- Pull to refresh, or tap the logo to jump back to the top.
+- İlk açılışta sekiz alan arasından seçim yapın: Yapay Zekâ, Siber Güvenlik, Web & Yazılım, Mobil Geliştirme, Gömülü & Donanım, Bulut & DevOps, Veri Bilimi ve Oyun Geliştirme.
+- **Sizin İçin** yalnızca seçtiğiniz alanları, **Tümü** ise yayımlanan her şeyi en yeniden eskiye gösterir.
+- Zamana göre (son 1 saatten son 1 yıla kadar) filtreleyin; önerilen, yeniden eskiye ya da eskiden yeniye sıralayın. Önerilen sıralama haberin önemini, topluluk ilgisini ve yeniliğini birlikte değerlendirir.
+- Aşağı çekerek yenileyin ya da logoya dokunarak sayfanın başına dönün.
 
-### Articles you can read at two depths
+### İki derinlikte okunabilen haberler
 
-- Each story opens with a framed **summary** and a short **background** section explaining why it happened.
-- Switch between **Temel** (plain-language) and **Teknik** (engineering detail) reading modes with one tap.
-- Technical terms in the text are tappable. A **glossary card** explains the term, gives its Turkish equivalent and describes what it is used for in practice. A built-in dictionary covers common terms such as TLS, API and ML‑KEM even when the story itself does not mark them.
-- A reading progress bar, related stories at the end, and an option to show the original English headline.
+- Her haber çerçeveli bir **Özet** ve olayın nedenini anlatan **Olayın Arka Planı** bölümüyle açılır.
+- Tek dokunuşla **Temel** (sade anlatım) ve **Teknik** (mühendislik ayrıntısı) okuma modları arasında geçiş yapın.
+- Metindeki teknik kavramlara dokunulabilir. **Kavram Rehberi** kartı kavramı açıklar, Türkçe karşılığını verir ve pratikte ne işe yaradığını anlatır. Yerleşik sözlük, haberde işaretlenmemiş olsa bile TLS, API, ML‑KEM gibi yaygın kavramları tanır.
+- Okuma ilerleme çubuğu, sonda benzer haberler ve isterseniz kaynağın İngilizce başlığı.
 
-### Explore and area pages
+### Keşfet ve alan sayfaları
 
-- **Search** across everything in the app: news, articles, models, papers, vulnerabilities, software releases, datasets, games, cloud outages and OWASP risks.
-- **Bu Hafta Ne Değişti?** (What changed this week?) summarizes the past seven days for your areas.
-- Popular stories and trending topics.
-- Each area has its own page with six subtopics and live data panels, for example:
-  - **AI:** trending Hugging Face models and the day's most discussed research papers
-  - **Cybersecurity:** new CVEs from NVD with an adjustable CVSS threshold, CISA's Known Exploited Vulnerabilities list, and every edition of the OWASP Top 10 from 2003 to 2025
-  - **Cloud & DevOps:** recent incidents from the status pages of major cloud providers
-  - **Game Development:** Steam's top sellers and most played games
-  - Latest stable versions of the languages, frameworks and tools each subtopic follows
+- Uygulamanın tamamında **arama**: haberler, yazılar, modeller, makaleler, güvenlik açıkları, yazılım sürümleri, veri setleri, oyunlar, bulut kesintileri ve OWASP riskleri.
+- **Bu Hafta Ne Değişti?** kartı, seçtiğiniz alanlarda son yedi günü özetler.
+- Şu an popüler haberler ve gündemdeki konular.
+- Her alanın altı alt başlıklı kendi sayfası ve güncel veri bölümleri vardır, örneğin:
+  - **Yapay Zekâ:** Hugging Face'te öne çıkan modeller ve günün en çok konuşulan araştırma makaleleri
+  - **Siber Güvenlik:** CVSS eşiği ayarlanabilen yeni NVD açıkları, CISA'nın aktif olarak sömürülen açıklar listesi ve 2003'ten 2025'e OWASP Top 10'un bütün sürümleri
+  - **Bulut & DevOps:** büyük bulut sağlayıcılarının durum sayfalarından son kesintiler
+  - **Oyun Geliştirme:** Steam'in çok satanları ve en çok oynanan oyunları
+  - Her alt başlığın takip ettiği dil, çatı ve araçların son kararlı sürümleri
 
-### Saved articles and study notes
+### Kaydedilenler ve çalışma notları
 
-- Save any story; saved stories stay readable offline.
-- Add a personal note of up to 100 words to a story, or attach notes to individual paragraphs while you read.
-- Search saved stories by title and note text, filter them, and swipe to remove.
-- Export your saved stories as a JSON backup (to move to a new phone) or as a readable PDF of your notes, and restore from a backup file.
+- İstediğiniz haberi kaydedin; kaydedilen haberler internetsiz de açılır.
+- Habere en fazla 100 kelimelik kişisel not ekleyin ya da okurken paragrafların yanına satır arası notlar bırakın.
+- Kaydedilenlerde başlık ve not metninde arayın, filtreleyin, sola kaydırarak silin.
+- Kaydedilenleri JSON yedeği (yeni telefona aktarmak için) ya da okunabilir bir PDF not arşivi olarak dışa aktarın, yedek dosyasından geri yükleyin.
 
-### Notifications and sharing
+### Bildirimler ve paylaşım
 
-- New stories in your areas arrive as phone notifications. The app checks for updates in the background about every 30 minutes, and you can turn this off in Android settings.
-- Share a story directly to WhatsApp, Instagram, SMS or Telegram. The shared link opens the story in TechPulse if the recipient has the app, and otherwise shows a web page with the summary and a download button.
+- Seçtiğiniz alanlardaki yeni haberler telefonunuza bildirim olarak gelir. Uygulama arka planda yaklaşık yarım saatte bir yeni haber olup olmadığına bakar; bildirimleri Android ayarlarından kapatabilirsiniz.
+- Haberi doğrudan WhatsApp, Instagram, SMS ya da Telegram ile paylaşın. Paylaşılan bağlantı, uygulaması olan kişide haberi TechPulse'ta açar; olmayan kişide haberin özetini ve indirme düğmesini gösteren bir web sayfası açılır.
 
-### Personalization and privacy
+### Kişiselleştirme ve gizlilik
 
-- Light, dark or system theme, three text sizes, and an optional display name for the greeting.
-- **No account and no tracking.** Your interests, saved stories, notes and reading history are stored only on your phone. The app contains no API keys and sends nothing about you to a server.
-- You can see how much storage the app uses and delete all local data from Settings.
+- Açık, koyu ya da sistem teması, üç yazı boyutu ve selamlamada kullanılan isteğe bağlı bir isim.
+- **Hesap yok, takip yok.** İlgi alanlarınız, kaydettikleriniz, notlarınız ve okuma geçmişiniz yalnızca telefonunuzda saklanır. Uygulamada hiçbir API anahtarı bulunmaz ve sizinle ilgili hiçbir bilgi sunucuya gönderilmez.
+- Uygulamanın ne kadar yer kapladığını Ayarlar'dan görebilir, telefondaki bütün verileri silebilirsiniz.
 
-## Screenshots
+## Ekran görüntüleri
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/onboarding.webp" width="200" alt="Welcome screen"><br><sub>Welcome</sub></td>
-    <td align="center"><img src="docs/screenshots/feed.webp" width="200" alt="Feed"><br><sub>Feed</sub></td>
-    <td align="center"><img src="docs/screenshots/article.webp" width="200" alt="Article with summary"><br><sub>Article</sub></td>
-    <td align="center"><img src="docs/screenshots/glossary.webp" width="200" alt="Glossary card"><br><sub>Glossary card</sub></td>
+    <td align="center"><img src="docs/screenshots/onboarding.webp" width="200" alt="Tanıtım ekranı"><br><sub>Tanıtım</sub></td>
+    <td align="center"><img src="docs/screenshots/feed.webp" width="200" alt="Akış"><br><sub>Akış</sub></td>
+    <td align="center"><img src="docs/screenshots/article.webp" width="200" alt="Özetiyle haber sayfası"><br><sub>Haber</sub></td>
+    <td align="center"><img src="docs/screenshots/glossary.webp" width="200" alt="Kavram Rehberi kartı"><br><sub>Kavram Rehberi</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/explore.webp" width="200" alt="Explore"><br><sub>Explore and weekly summary</sub></td>
-    <td align="center"><img src="docs/screenshots/search.webp" width="200" alt="Search results"><br><sub>Search</sub></td>
-    <td align="center"><img src="docs/screenshots/models.webp" width="200" alt="Trending AI models"><br><sub>AI models</sub></td>
-    <td align="center"><img src="docs/screenshots/security.webp" width="200" alt="New vulnerabilities with CVSS filter"><br><sub>Vulnerabilities</sub></td>
+    <td align="center"><img src="docs/screenshots/explore.webp" width="200" alt="Keşfet"><br><sub>Keşfet ve haftalık özet</sub></td>
+    <td align="center"><img src="docs/screenshots/search.webp" width="200" alt="Arama sonuçları"><br><sub>Arama</sub></td>
+    <td align="center"><img src="docs/screenshots/models.webp" width="200" alt="Öne çıkan yapay zekâ modelleri"><br><sub>Yapay zekâ modelleri</sub></td>
+    <td align="center"><img src="docs/screenshots/security.webp" width="200" alt="CVSS filtreli yeni güvenlik açıkları"><br><sub>Güvenlik açıkları</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/owasp.webp" width="200" alt="OWASP Top 10"><br><sub>OWASP Top 10</sub></td>
-    <td align="center"><img src="docs/screenshots/saved-note.webp" width="200" alt="Adding a study note"><br><sub>Study notes</sub></td>
-    <td align="center"><img src="docs/screenshots/share.webp" width="200" alt="Share sheet"><br><sub>Sharing</sub></td>
-    <td align="center"><img src="docs/screenshots/backup.webp" width="200" alt="Storage and backup"><br><sub>Backup</sub></td>
+    <td align="center"><img src="docs/screenshots/saved-note.webp" width="200" alt="Çalışma notu ekleme"><br><sub>Çalışma notu</sub></td>
+    <td align="center"><img src="docs/screenshots/share.webp" width="200" alt="Paylaşım penceresi"><br><sub>Paylaşım</sub></td>
+    <td align="center"><img src="docs/screenshots/backup.webp" width="200" alt="Tutulan veri ve yedekleme"><br><sub>Yedekleme</sub></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/dark-feed.webp" width="200" alt="Feed in dark theme"><br><sub>Dark theme</sub></td>
-    <td align="center"><img src="docs/screenshots/dark-article.webp" width="200" alt="Article in dark theme"><br><sub>Summary and background</sub></td>
-    <td align="center"><img src="docs/screenshots/dark-security.webp" width="200" alt="Cybersecurity page in dark theme"><br><sub>Cybersecurity</sub></td>
-    <td align="center"><img src="docs/screenshots/dark-settings.webp" width="200" alt="Settings in dark theme"><br><sub>Settings</sub></td>
+    <td align="center"><img src="docs/screenshots/dark-feed.webp" width="200" alt="Koyu temada akış"><br><sub>Koyu tema</sub></td>
+    <td align="center"><img src="docs/screenshots/dark-article.webp" width="200" alt="Koyu temada haber"><br><sub>Özet ve arka plan</sub></td>
+    <td align="center"><img src="docs/screenshots/dark-security.webp" width="200" alt="Koyu temada Siber Güvenlik sayfası"><br><sub>Siber Güvenlik</sub></td>
+    <td align="center"><img src="docs/screenshots/dark-settings.webp" width="200" alt="Koyu temada Ayarlar"><br><sub>Ayarlar</sub></td>
   </tr>
 </table>
 
-<sub>Screenshots are generated by the test suite on every build, so they always match the current version of the app.</sub>
+<sub>Ekran görüntüleri her derlemede testler tarafından üretilir; bu yüzden uygulamanın güncel sürümüyle her zaman aynıdır.</sub>
 
-## How it works
+## Nasıl çalışır?
 
-TechPulse has no backend server. A scheduled pipeline on GitHub Actions prepares the content, publishes it as static JSON on GitHub Pages, and the app reads those files.
+TechPulse'un ayrı bir sunucusu yoktur. GitHub Actions'ta zamanlanmış bir veri hattı içeriği hazırlar ve GitHub Pages'te statik JSON olarak yayımlar; uygulama bu dosyaları okur.
 
 ```
-Publisher feeds (RSS/Atom), Hacker News, Hugging Face, GitHub, NVD, CISA KEV,
-Steam, cloud status pages, endoflife.date
-        │  every hour
+Yayıncı akışları (RSS/Atom), Hacker News, Hugging Face, GitHub, NVD, CISA KEV,
+Steam, bulut durum sayfaları, endoflife.date
+        │  saatte bir
         ▼
-Data pipeline · GitHub Actions · Node.js + TypeScript  (pipeline/)
-  collect → clean → deduplicate → classify into areas → read the source page
-  → AI editor writes the Turkish headline, summary and detailed text
-  → validate against the schema → keep a 21-day archive
+Veri hattı · GitHub Actions · Node.js + TypeScript  (pipeline/)
+  topla → temizle → tekilleştir → alanlara ayır → kaynak sayfayı oku
+  → yapay zekâ editörü Türkçe başlık, özet ve ayrıntılı anlatımı yazar
+  → şemaya göre doğrula → 21 günlük arşivi güncelle
         │
         ▼
-GitHub Pages · static JSON API  (v1/news.json, cves.json, releases.json, weekly.json, …)
-  plus share pages at /h/<id> with Open Graph previews
+GitHub Pages · statik JSON API  (v1/news.json, cves.json, releases.json, weekly.json, …)
+  ve Open Graph önizlemeli paylaşım sayfaları (/h/<kimlik>)
         │  HTTPS
         ▼
-Flutter app  (app/)
-  cache first, then network · works offline · personal data in on-device SQLite
+Flutter uygulaması  (app/)
+  önce önbellek, sonra ağ · internetsiz çalışma · kişisel veriler telefondaki SQLite'ta
 ```
 
-**The AI editor.** For each new story the pipeline reads the publisher's page and asks a language model for a structured response: a Turkish headline, a summary, plain and technical versions of the text, background, and glossary terms. It uses Google Gemini or Anthropic Claude, depending on which API key is configured as a repository secret. If no key is available, it falls back to the open-source OPUS‑MT translation model so the feed keeps working. Each story is written once and reused in later runs, and anything that fails validation never reaches the app.
+**Yapay zekâ editörü.** Veri hattı her yeni haberde yayıncının sayfasını okur ve bir dil modelinden yapılandırılmış bir yanıt ister: Türkçe başlık, özet, metnin sade ve teknik sürümleri, olayın arka planı ve kavram kartları. Depoda hangi API anahtarı tanımlıysa ona göre Google Gemini ya da Anthropic Claude kullanılır. Anahtar yoksa akış durmaz; açık kaynaklı OPUS‑MT çeviri modeline geçilir. Her haber bir kez yazılır ve sonraki çalışmalarda yeniden kullanılır; doğrulamadan geçmeyen hiçbir kayıt uygulamaya ulaşmaz.
 
-**Reliability.** Every source is fetched independently, so one broken feed does not stop the others. If the AI editor cannot write a story, it is published with its short summary and retried in the next hourly run. On the phone, the last downloaded data stays available when there is no connection.
+**Dayanıklılık.** Her kaynak ayrı ayrı okunur; bir akışın bozulması diğerlerini durdurmaz. Editör bir haberi yazamazsa haber kısa özetiyle yayımlanır ve bir sonraki saatlik çalışmada yeniden denenir. Telefonda son indirilen veriler bağlantı yokken de açılır.
 
-**Copyright.** TechPulse does not republish articles. It writes its own summary, always names the publisher, and links to the original story.
+**Telif.** TechPulse haberleri kopyalamaz. Kendi özetini yazar, yayıncıyı her zaman belirtir ve asıl habere bağlantı verir.
 
-**App links.** The companion repository [TechPulse-Labs/techpulse-labs.github.io](https://github.com/TechPulse-Labs/techpulse-labs.github.io) hosts the Android `assetlinks.json` file, which lets shared `techpulse-labs.github.io/techpulse/h/…` links open directly in the app.
+**Uygulama bağlantıları.** [TechPulse-Labs/techpulse-labs.github.io](https://github.com/TechPulse-Labs/techpulse-labs.github.io) deposu Android'in `assetlinks.json` dosyasını barındırır; böylece paylaşılan `techpulse-labs.github.io/techpulse/h/…` bağlantıları doğrudan uygulamada açılır.
 
-## Tech stack
+## Kullanılan teknolojiler
 
-| Layer | Technologies |
+| Katman | Teknolojiler |
 |---|---|
-| Mobile app | Flutter 3.47, Dart, Riverpod 3 (state), dio (networking), sqflite (local database), shared_preferences, cached_network_image |
-| Device features | WorkManager (background checks), flutter_local_notifications, Android App Links, `pdf` and `file_picker` (backup) |
-| Design | Custom design system with light and dark palettes; Inter, Newsreader and JetBrains Mono typefaces; custom line icons |
-| Data pipeline | Node.js 24, TypeScript, Mozilla Readability, fast-xml-parser, linkedom |
-| AI and translation | Google Gemini or Anthropic Claude (structured output), OPUS‑MT fallback (Python, Hugging Face Transformers) |
-| Hosting and CI | GitHub Actions (hourly pipeline, build, tests, emulator smoke test, release), GitHub Pages (JSON API) |
+| Mobil uygulama | Flutter 3.47, Dart, Riverpod 3 (durum yönetimi), dio (ağ), sqflite (yerel veritabanı), shared_preferences, cached_network_image |
+| Cihaz özellikleri | WorkManager (arka plan denetimi), flutter_local_notifications, Android App Links, `pdf` ve `file_picker` (yedekleme) |
+| Tasarım | Açık ve koyu paletleriyle özel tasarım sistemi; Inter, Newsreader ve JetBrains Mono yazı tipleri; özel çizgi simgeler |
+| Veri hattı | Node.js 24, TypeScript, Mozilla Readability, fast-xml-parser, linkedom |
+| Yapay zekâ ve çeviri | Google Gemini veya Anthropic Claude (yapılandırılmış çıktı), yedek olarak OPUS‑MT (Python, Hugging Face Transformers) |
+| Barındırma ve CI | GitHub Actions (saatlik veri hattı, derleme, testler, emülatör denemesi, yayın), GitHub Pages (JSON API) |
 
-## Project structure
+## Proje yapısı
 
 ```
-app/                  Flutter application
+app/                  Flutter uygulaması
   lib/
-    core/             theme, areas, glossary, config, formatting
-    data/             models, repository (cache then network), SQLite store, backup
-    state/            Riverpod providers, feed ranking, search
-    ui/               screens: home, detail, explore, saved, settings, onboarding
-    background/       background update checks and notifications
-  test/               unit and widget tests, screenshot tests
-pipeline/             data pipeline
-  src/sources/        one module per source type (RSS, Hacker News, Hugging Face, GitHub, NVD, …)
-  src/                classification, AI editor, validation, weekly summary, share pages
-  mt/                 OPUS-MT translation fallback (Python)
+    core/             tema, alanlar, kavram sözlüğü, ayarlar, biçimlendirme
+    data/             modeller, depo (önce önbellek, sonra ağ), SQLite, yedekleme
+    state/            Riverpod sağlayıcıları, akış sıralaması, arama
+    ui/               ekranlar: akış, haber, keşfet, kaydedilenler, ayarlar, tanıtım
+    background/       arka plan denetimi ve bildirimler
+  test/               birim ve arayüz testleri, ekran görüntüsü testleri
+pipeline/             veri hattı
+  src/sources/        her kaynak türü için bir modül (RSS, Hacker News, Hugging Face, GitHub, NVD, …)
+  src/                sınıflandırma, yapay zekâ editörü, doğrulama, haftalık özet, paylaşım sayfaları
+  mt/                 OPUS-MT çeviri yedeği (Python)
   test/
-tools/                platform setup, emulator smoke test, CI helpers
-docs/                 installation guide (Turkish) and screenshots
-.github/workflows/    data.yml (hourly data), app.yml (build and release), sources-check.yml
+tools/                platform ayarları, emülatör denemesi, CI betikleri
+docs/                 kurulum rehberi ve ekran görüntüleri
+.github/workflows/    data.yml (saatlik veri), app.yml (derleme ve yayın), sources-check.yml
 ```
 
-## Building from source
+## Kaynaktan derleme
 
-### Requirements
+### Gereksinimler
 
-- Flutter 3.47 (stable) and Android SDK, with Java 17
-- Node.js 22.18 or newer for the pipeline (CI uses Node.js 24)
+- Flutter 3.47 (stable), Android SDK ve Java 17
+- Veri hattı için Node.js 22.18 veya üstü (CI'da Node.js 24 kullanılır)
 
-### Run the app
+### Uygulamayı çalıştırma
 
 ```bash
 cd app
@@ -196,19 +196,19 @@ flutter pub get
 flutter run
 ```
 
-The app reads the public data feed at `https://techpulse-labs.github.io/techpulse/v1/` by default. To point it at your own deployment of the pipeline:
+Uygulama varsayılan olarak `https://techpulse-labs.github.io/techpulse/v1/` adresindeki veriyi okur. Kendi veri hattınızı kullanmak için:
 
 ```bash
-flutter run --dart-define=API_BASE_URL=https://<your-user>.github.io/<repo>/v1/
+flutter run --dart-define=API_BASE_URL=https://<kullanici-adi>.github.io/<depo>/v1/
 ```
 
-Build a release APK split per architecture, as CI does:
+CI'daki gibi işlemci mimarisine göre ayrılmış yayın APK'sı derlemek için:
 
 ```bash
 flutter build apk --release --split-per-abi
 ```
 
-### Run the pipeline locally
+### Veri hattını yerelde çalıştırma
 
 ```bash
 cd pipeline
@@ -217,27 +217,27 @@ npm test
 MT_DISABLED=1 OUT_DIR=dist npm start
 ```
 
-Without an API key the pipeline still collects and publishes data, with original English text. Set `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` to enable the AI editor; the full list of environment variables is documented at the top of [`pipeline/src/index.ts`](pipeline/src/index.ts).
+API anahtarı olmadan da veri hattı veriyi toplar ve yayımlar; metinler bu durumda özgün İngilizce hâliyle kalır. Yapay zekâ editörünü açmak için `GEMINI_API_KEY` ya da `ANTHROPIC_API_KEY` tanımlayın. Bütün ortam değişkenleri [`pipeline/src/index.ts`](pipeline/src/index.ts) dosyasının başında açıklanmıştır.
 
-### Tests
+### Testler
 
 ```bash
 cd app && flutter analyze && flutter test --exclude-tags screenshots
 cd pipeline && npm test && npm run typecheck
 ```
 
-Every push to `main` runs static analysis and the full test suite, renders the screenshots in both themes, builds the APKs, installs the release build on an Android emulator to walk through the main screens and check for crashes, and only then publishes it to [Releases](https://github.com/TechPulse-Labs/techpulse/releases/latest).
+`main` dalına gelen her değişiklikte kod analizi ve bütün testler çalışır, iki temada ekran görüntüleri üretilir, APK'lar derlenir, yayın APK'sı bir Android emülatörüne kurulup ana ekranlar gezilerek çökme olup olmadığı kontrol edilir ve ancak bunlardan sonra [Releases](https://github.com/TechPulse-Labs/techpulse/releases/latest) sayfasına yüklenir.
 
-## Team
+## Ekip
 
-TechPulse was built as the term project for the **Mobile Application Programming** (Mobil Uygulama Programlama) course at **Istanbul Beykent University**.
+TechPulse, **İstanbul Beykent Üniversitesi** **Mobil Uygulama Programlama** dersinin dönem projesi olarak geliştirildi.
 
 - **Esma Nur Yıldızhan** · [@esmanuryildizhan](https://github.com/esmanuryildizhan)
 - **Zeynep Yaren Dalgıç** · [@ZeynepYarend](https://github.com/ZeynepYarend)
 
-Course instructor: Fuat Candan
+Ders sorumlusu: Fuat Candan
 
-## License
+## Lisans
 
-<!-- TODO: choose a license (for example MIT) and add a LICENSE file before making the project public. -->
-License to be announced. News content belongs to its original publishers; TechPulse only links to and summarizes it. Fonts are included under the SIL Open Font License (see `app/assets/fonts/`).
+<!-- TODO: Proje herkese açılmadan önce bir lisans seçilip (örneğin MIT) LICENSE dosyası eklenmeli. -->
+Lisans henüz belirlenmedi. Haber içerikleri yayıncılarına aittir; TechPulse yalnızca özetler ve bağlantı verir. Yazı tipleri SIL Open Font License ile birlikte dağıtılır (bkz. `app/assets/fonts/`).
