@@ -161,7 +161,7 @@ class OnboardingScreen extends ConsumerWidget {
                                       ),
                                       const TextSpan(
                                         text:
-                                            ' gelir. Bunun için açılışta sorulan bildirim iznine “İzin ver” deyin; bildirimleri telefonunuzun ayarlarından da açıp kapatabilirsiniz.',
+                                            ' gelir. Bunun için tercihlerinizi kaydedince sorulan bildirim iznine “İzin ver” deyin; bildirimleri sonradan Ayarlar’daki “Telefon bildirimleri” satırından açıp kapatabilirsiniz.',
                                       ),
                                     ],
                                   ),
