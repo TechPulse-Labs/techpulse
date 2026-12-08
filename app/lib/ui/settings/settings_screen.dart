@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../background/notifier.dart';
 import '../../core/areas.dart';
 import '../../core/config.dart';
 import '../../core/format.dart';
@@ -62,6 +63,9 @@ final storageSizeProvider = FutureProvider<StorageSize>((ref) async {
   );
 });
 
+/// Telefonun bu uygulamanın bildirimlerine izin verip vermediği (bilinemiyorsa null).
+final phoneNotificationsProvider = FutureProvider.autoDispose<bool?>((ref) => PhoneNotifications.enabled());
+
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -73,16 +77,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _name = TextEditingController(text: ref.read(settingsProvider).name);
   final _nameFocus = FocusNode();
   final _scroll = ScrollController();
+  // Telefonun bildirim ayarından dönünce izin durumu yeniden okunur.
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _name.addListener(() => setState(() {}));
     _nameFocus.addListener(() => setState(() {}));
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(phoneNotificationsProvider));
+  }
+
+  /// İzin yoksa önce sistemin izin penceresi; reddedilmişse ya da izin zaten varsa telefonun bu uygulama için
+  /// bildirim ayarları açılır (orada kapatılabilir, kilit ekranında gösterme seçilebilir).
+  Future<void> _phoneNotifications() async {
+    final enabled = await PhoneNotifications.enabled();
+    if (enabled == false && await PhoneNotifications.requestPermission()) {
+      if (!mounted) return;
+      ref.invalidate(phoneNotificationsProvider);
+      ref.read(toastProvider.notifier).show('Telefon bildirimleri açıldı.');
+      return;
+    }
+    final opened = await PhoneNotifications.openSettings();
+    if (!mounted) return;
+    if (!opened) {
+      ref
+          .read(toastProvider.notifier)
+          .show('Bildirim ayarları açılamadı; telefonun Ayarlar → Uygulamalar → TechPulse bölümüne bakın.');
+    }
+    ref.invalidate(phoneNotificationsProvider);
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _name.dispose();
     _nameFocus.dispose();
     _scroll.dispose();
@@ -316,6 +344,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         title: 'Yazı boyutu',
                         trailing: Text(
                           '${settings.font.label} ›',
+                          style: t.mono(t.rem(0.75), color: t.c.accent, height: 1 / 0.75),
+                        ),
+                      ),
+                      _Row(
+                        onTap: _phoneNotifications,
+                        title: 'Telefon bildirimleri',
+                        trailing: Text(
+                          switch (ref.watch(phoneNotificationsProvider).value) {
+                            true => 'Açık ›',
+                            false => 'Kapalı ›',
+                            null => '›',
+                          },
                           style: t.mono(t.rem(0.75), color: t.c.accent, height: 1 / 0.75),
                         ),
                       ),

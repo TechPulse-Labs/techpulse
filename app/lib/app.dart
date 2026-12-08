@@ -142,7 +142,9 @@ class _RootScreenState extends ConsumerState<RootScreen> {
     setState(() => _splash = false);
     _scheduleUnmount();
     _openPending();
-    _askNotificationPermissionOnce();
+    // Tanıtım daha önce bittiyse izin hemen sorulur; ilk açılışta ise tercihler kaydedilince (bkz. _onPreferencesSaved),
+    // tanıtım bildirimleri anlattıktan sonra sorulur.
+    if (ref.read(settingsProvider).onboardingSeen) _askNotificationPermissionOnce();
     unawaited(_checkForUpdate());
   }
 
@@ -153,8 +155,8 @@ class _RootScreenState extends ConsumerState<RootScreen> {
     await showUpdateSheet(context, build);
   }
 
-  /// Uygulama ilk kez açıldığında (açılış ekranından sonra, tanıtım görünürken) bildirim izni bir kez istenir;
-  /// Android 13 ve sonrasında sistemin "Bildirimlere izin verilsin mi?" penceresi çıkar.
+  /// Bildirim izni bir kez istenir (tanıtım ve tercihler bittikten sonra); Android 13 ve sonrasında sistemin
+  /// "Bildirimlere izin verilsin mi?" penceresi çıkar. Sonradan Ayarlar → "Telefon bildirimleri"nden açılabilir.
   void _askNotificationPermissionOnce() {
     final prefs = ref.read(sharedPreferencesProvider);
     if (prefs.getBool(PrefKeys.notificationPermissionAsked) == true) return;
@@ -220,6 +222,7 @@ class _RootScreenState extends ConsumerState<RootScreen> {
   void _onPreferencesSaved() {
     final items = ref.read(newsProvider).value?.data.items;
     if (items != null) ref.read(notificationsProvider.notifier).sync(items, ref.read(clockProvider)());
+    _askNotificationPermissionOnce();
     _openPending();
   }
 
