@@ -780,4 +780,63 @@ void main() {
       expect(news.where((n) => n.isArticle), isNotEmpty);
     });
   });
+
+  group('Bir yıllık arşiv', () {
+    test(
+      '"1 yıl" kartları aylık dosyalardan gelir; değişmeyen ay önbellekten okunur, ağ yoksa önbellek kullanılır',
+      () async {
+        final base = parseNews(fixture('news.json')).items.firstWhere((n) => n.readable);
+        final card = {
+          ...base.raw,
+          'id': 'yil1',
+          'publishedAt': '2026-06-10T09:00:00.000Z',
+          'content': null,
+          'archived': true,
+        };
+        String month(String hash) => jsonEncode({
+          'schemaVersion': 1,
+          'generatedAt': '2026-12-03T13:00:00Z',
+          'hash': hash,
+          'items': [card],
+        });
+        final source = FakeSource({
+          ...allFixtures(),
+          'archive/months/index.json': jsonEncode({
+            'schemaVersion': 1,
+            'generatedAt': '2026-12-03T13:00:00Z',
+            'months': {'2026-06': 'aaa'},
+          }),
+          'archive/months/2026-06.json': month('aaa'),
+        });
+        final store = MemoryStore();
+        ProviderContainer make() {
+          final c = ProviderContainer(
+            overrides: [
+              localStoreProvider.overrideWithValue(store),
+              dataSourceProvider.overrideWithValue(source),
+              clockProvider.overrideWithValue(() => testNow),
+            ],
+          );
+          addTearDown(c.dispose);
+          return c;
+        }
+
+        final first = await make().read(yearCardsProvider.future);
+        expect(first.map((n) => n.id), ['yil1']);
+        expect(first.single.isArchivedCard, isTrue);
+        expect(await store.readCache(monthCacheKey('2026-06')), isNotNull);
+
+        final calls = source.calls;
+        expect((await make().read(yearCardsProvider.future)).map((n) => n.id), ['yil1']);
+        expect(source.calls, calls + 1, reason: 'yalnızca dizin indirilir; ay önbellekten');
+
+        source.offline = true;
+        expect((await make().read(yearCardsProvider.future)).map((n) => n.id), [
+          'yil1',
+        ], reason: 'çevrimdışı: önbellek');
+        expect(monthCacheKeys(testNow), containsAll([monthCacheKey('2026-12'), monthCacheKey('2025-12')]));
+        expect(monthCacheKeys(testNow), isNot(contains(monthCacheKey('2025-11'))));
+      },
+    );
+  });
 }

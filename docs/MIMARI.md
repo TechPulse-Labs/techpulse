@@ -14,7 +14,7 @@ Steam, bulut durum sayfaları, endoflife.date
 Veri hattı · GitHub Actions · Node.js + TypeScript  (pipeline/)
   topla → temizle → tekilleştir → alanlara ayır → kaynak sayfayı oku
   → yapay zekâ editörü Türkçe başlık, özet ve ayrıntılı anlatımı yazar
-  → şemaya göre doğrula → 30 günlük arşivi güncelle
+  → şemaya göre doğrula → 30 günlük arşivi ve bir yıllık kart arşivini (aylık dosyalar) güncelle
         │
         ▼
 GitHub Pages · statik JSON API  (v1/news.json, cves.json, releases.json, weekly.json, …)
