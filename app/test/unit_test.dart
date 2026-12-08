@@ -11,7 +11,6 @@ import 'package:techpulse/core/glossary.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/core/theme.dart';
-import 'package:techpulse/data/hub_models.dart';
 import 'package:techpulse/ui/detail/share_sheet.dart';
 import 'package:techpulse/ui/explore/owasp.dart';
 import 'package:techpulse/data/backup.dart';
@@ -184,9 +183,12 @@ void main() {
         expect(topics[i - 1].count, greaterThanOrEqualTo(topics[i].count));
       }
       for (final topic in topics) {
-        expect(areaOfSubtopic(topic.name), topic.area);
+        expect(isSubtopicOf(topic.area, topic.name), isTrue);
         expect(topic.summary, isNotEmpty);
       }
+      // Haftalık özet "alan/alt başlık" anahtarıyla okunur.
+      final store = topics.firstWhere((t) => t.area == Area.gamedev && t.name == 'Mağaza');
+      expect(store.summary, weekly.topics['gamedev/Mağaza']);
     });
 
     test('alan sayfası yalnızca alanın o alt başlığındaki haberleri gösterir', () {
@@ -458,6 +460,21 @@ void main() {
       await expectLater(repo().watch(Endpoint.weekly, Weekly.parse).toList(), throwsA(isA<AppException>()));
       expect(await store.readCache('weekly'), isNull);
     });
+
+    test('yalnızca haberler ve haftalık özet indirilir; kaldırılan bölümlerin eski önbelleği silinir', () async {
+      expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json']);
+      await store.writeCache('news', fixture('news.json'));
+      await store.writeCache('weekly', fixture('weekly.json'));
+      for (final old in ['models', 'papers', 'security', 'cves', 'releases', 'datasets', 'incidents', 'games']) {
+        await store.writeCache(old, '{"items":[]}');
+      }
+      await store.pruneCache({for (final e in Endpoint.values) e.name});
+      expect(await store.readCache('news'), isNotNull);
+      expect(await store.readCache('weekly'), isNotNull);
+      expect(await store.readCache('models'), isNull);
+      expect(await store.readCache('games'), isNull);
+      expect(await store.cacheBytes(), fixture('news.json').length + fixture('weekly.json').length);
+    });
   });
 
   group('Yeni özellikler', () {
@@ -518,43 +535,6 @@ void main() {
       expect(PlatformBridge.articleId(null), isNull);
     });
 
-    test('veri sekmeleri ayrışır; bozuk kayıtlar atlanır', () {
-      final models = ModelInfo.parse(fixture('models.json'));
-      expect(models, isNotEmpty);
-      expect(models.first.rank, lessThanOrEqualTo(models.last.rank));
-      expect(PaperInfo.parse(fixture('papers.json')).where((p) => p.titleTr != null), isNotEmpty);
-      final kev = KevInfo.parse(fixture('security.json'));
-      expect(kev.first.dateAdded.isBefore(kev.last.dateAdded), isFalse);
-      final cves = CveInfo.parse(fixture('cves.json'));
-      // Kritik, yüksek ve orta seviyeli açıklar birlikte gelir; seviye puandan çıkar.
-      expect(
-        cves.map((c) => c.severity).toSet(),
-        containsAll([CvssSeverity.critical, CvssSeverity.high, CvssSeverity.medium]),
-      );
-      expect(cves.every((c) => c.score >= 4), isTrue);
-      expect(CvssSeverity.of(9), CvssSeverity.critical);
-      expect(CvssSeverity.of(8.9), CvssSeverity.high);
-      expect(CvssSeverity.of(7), CvssSeverity.high);
-      expect(CvssSeverity.of(6.9), CvssSeverity.medium);
-      expect(CvssSeverity.of(3.9), CvssSeverity.low);
-      final games = GameInfo.parse(fixture('games.json'));
-      expect(games.where((g) => g.list == GameList.topSeller), isNotEmpty);
-      expect(games.where((g) => g.list == GameList.mostPlayed && g.peakPlayers != null), isNotEmpty);
-      final releases = ReleaseInfo.parse(fixture('releases.json'));
-      expect(releases.map((r) => r.area).toSet(), hasLength(8));
-      expect(DatasetInfo.parse(fixture('datasets.json')), isNotEmpty);
-      expect(IncidentInfo.parse(fixture('incidents.json')), isNotEmpty);
-      final broken = jsonEncode({
-        'items': [
-          {'id': 'x'},
-          {'id': 'CVE-1', 'publishedAt': '2026-12-01T00:00:00Z', 'score': 9.8, 'descriptionOriginal': 'RCE'},
-          'çöp',
-        ],
-      });
-      expect(CveInfo.parse(broken).map((c) => c.id), ['CVE-1']);
-      expect(() => CveInfo.parse('[]'), throwsFormatException);
-    });
-
     test('OWASP Top 10: 2003-2025 arası sekiz sürüm, her biri on risk', () {
       expect(kOwaspEditions.map((e) => e.year), [2025, 2021, 2017, 2013, 2010, 2007, 2004, 2003]);
       for (final edition in kOwaspEditions) {
@@ -567,21 +547,62 @@ void main() {
       expect(kOwaspEditions[1].risks[9].en, 'Server-Side Request Forgery (SSRF)');
     });
 
-    test('alan sekmeleri: önce Tümü ve Yazılar, Siber Güvenlik’te OWASP; açıklamalar cümle', () {
+    test('alan sekmeleri istenen ad ve sırada: Tümü, alt başlıklar, Siber Güvenlik’te OWASP; bilgi kartları kısa', () {
+      const expected = {
+        Area.security: ['Tümü', 'CVE ve Exploit', 'Aktif Tehditler', 'Tespit Kuralları', 'Güvenlik Araçları', 'OWASP'],
+        Area.software: [
+          'Tümü',
+          "Framework'ler",
+          'Paketler',
+          'Geliştirici Araçları',
+          'Breaking Changes',
+          'Web Standartları',
+        ],
+        Area.ai: ['Tümü', 'Modeller', "Benchmark'lar", 'Veri Setleri', 'Araçlar', 'Araştırmalar'],
+        Area.mobile: ['Tümü', "SDK'lar", 'Paketler', 'Mağaza Kuralları', 'Performans', 'Breaking Changes'],
+        Area.embedded: [
+          'Tümü',
+          'Mikrodenetleyiciler',
+          'RTOS ve Firmware',
+          'Protokoller',
+          'Donanım Araçları',
+          'Errata ve Güvenlik',
+        ],
+        Area.cloud: [
+          'Tümü',
+          'Kubernetes',
+          'IaC ve Otomasyon',
+          'CI/CD Araçları',
+          'Bulut Servisleri',
+          'Kesintiler ve Güvenlik',
+        ],
+        Area.data: [
+          'Tümü',
+          'Veri Kaynakları',
+          'Veri Mühendisliği',
+          'Kütüphaneler',
+          'İstatistik ve Deney',
+          'Görselleştirme',
+        ],
+        Area.gamedev: ['Tümü', 'Oyun Motorları', 'Grafik ve Shader', 'Fizik ve AI', 'Asset ve Araçlar', 'Mağaza'],
+      };
       for (final area in Area.values) {
         final tabs = hubTabs(area);
+        expect(tabs.map((t) => t.name), expected[area], reason: area.label);
         expect(tabs.first.all, isTrue);
-        expect(tabs[1].articles, isTrue);
-        expect(tabs[1].name, 'Yazılar');
-        expect(tabs.skip(2).take(area.subtopics.length).map((t) => t.subtopic), area.subtopics.map((s) => s.name));
-        expect(area.subtopics.length, greaterThanOrEqualTo(5));
+        expect(tabs.where((t) => t.subtopic != null).map((t) => t.subtopic), area.subtopics.map((s) => s.name));
         for (final tab in tabs) {
           expect(tab.desc.trim().endsWith('.'), isTrue, reason: tab.name);
           expect(tab.desc.split(' ').length, greaterThan(8), reason: tab.name);
+          expect(tab.desc.length, lessThan(160), reason: 'bilgi kartı kısa: ${tab.name}');
         }
       }
       expect(hubTabs(Area.security).last.owasp, isTrue);
       expect(hubTabs(Area.ai).any((t) => t.owasp), isFalse);
+      // Aynı ad iki alanda: alanıyla birlikte değerlendirilir.
+      expect(isSubtopicOf(Area.software, 'Paketler') && isSubtopicOf(Area.mobile, 'Paketler'), isTrue);
+      expect(isSubtopicOf(Area.ai, 'Paketler'), isFalse);
+      expect(isSubtopicOf(null, 'Modeller'), isFalse);
     });
 
     test('tema: yazı renkleri belirgin (yeterli kontrast)', () {
@@ -667,19 +688,34 @@ void main() {
       expect(Glossary.trFor('Kubernetes'), isNull);
     });
 
-    test('alan sekmeleri: alt başlıkta yalnızca o konu, Yazılar’da yalnızca yazılar; en güncel üstte', () {
+    test('alan sekmeleri: alt başlıkta yalnızca o alanın o konusu; en güncel üstte', () {
       final news = parseNews(fixture('news.json')).items.where((n) => n.readable).toList();
+      // Başka alanda aynı adı taşıyan haber ("Paketler") karışmaz.
+      final mobilePackage = NewsItem.fromJson({
+        ...news.first.raw,
+        'id': 'paket',
+        'area': 'mobile',
+        'subtopic': 'Paketler',
+      });
+      final webOnly = hubItems(
+        [...news, mobilePackage],
+        area: Area.software,
+        subtopic: 'Paketler',
+        time: TimeFilter.all,
+        sort: SortOrder.recommended,
+        now: testNow,
+      );
+      expect(webOnly.any((n) => n.id == 'paket'), isFalse);
       for (final area in Area.values) {
-        final articles = hubItems(
+        final all = hubItems(
           news,
           area: area,
           subtopic: null,
-          articles: true,
           time: TimeFilter.all,
           sort: SortOrder.recommended,
           now: testNow,
         );
-        expect(articles.every((n) => n.isArticle && n.area == area), isTrue);
+        expect(all.every((n) => n.area == area), isTrue);
         for (final sub in area.subtopics) {
           final list = hubItems(
             news,

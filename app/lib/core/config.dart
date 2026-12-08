@@ -33,7 +33,7 @@ abstract final class AppConfig {
   static Duration splashMinimum = const Duration(milliseconds: 1400);
 
   /// Uygulama sürümü: kurulu paketten okunur (pubspec.yaml → version).
-  static String appVersion = '5.1.0';
+  static String appVersion = '5.2.0';
 
   static Future<void> loadVersion() async {
     try {

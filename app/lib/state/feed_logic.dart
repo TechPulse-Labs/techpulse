@@ -103,19 +103,22 @@ class TrendTopic {
   final int count;
 }
 
-/// "Gündemdeki Konular": son yedi günde en çok gelişme olan alt başlıklar.
+/// "Gündemdeki Konular": son yedi günde en çok gelişme olan alt başlıklar. Alt başlık alanıyla birlikte sayılır:
+/// aynı ad iki alanda bulunabilir (ör. "Paketler").
 List<TrendTopic> trendingTopics(List<NewsItem> items, Weekly weekly, DateTime now) {
-  final byName = <String, List<NewsItem>>{};
+  final byTopic = <(Area, String), List<NewsItem>>{};
   for (final item in items) {
     final name = item.subtopic;
-    if (name == null || item.area == null || areaOfSubtopic(name) != item.area) continue;
+    final area = item.area;
+    if (name == null || area == null || !isSubtopicOf(area, name)) continue;
     if (now.difference(item.publishedAt).inDays >= 7) continue;
-    byName.putIfAbsent(name, () => []).add(item);
+    byTopic.putIfAbsent((area, name), () => []).add(item);
   }
-  final topics = byName.entries.map((e) {
+  final topics = byTopic.entries.map((e) {
+    final (area, name) = e.key;
     final list = e.value..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
-    final summary = weekly.topics[e.key] ?? list.first.title;
-    return TrendTopic(area: list.first.area!, name: e.key, summary: summary, count: list.length);
+    final summary = weekly.topicSummary(area, name) ?? list.first.title;
+    return TrendTopic(area: area, name: name, summary: summary, count: list.length);
   }).toList();
   topics.sort((a, b) {
     final byCount = b.count.compareTo(a.count);
@@ -125,9 +128,9 @@ List<TrendTopic> trendingTopics(List<NewsItem> items, Weekly weekly, DateTime no
   return topics;
 }
 
-/// Alan sayfasının bir sekmesi: [subtopic] null ise ("Tümü") alanın bütün haberleri, değilse yalnızca o alt başlığı
-/// anlatan haberler; [articles] true ise ("Yazılar") alanın blog yazıları ve incelemeleri. Sekmelerde en güncel
-/// olan en üsttedir (filtreden "Eskiden yeniye" seçilebilir).
+/// Alan sayfasının bir sekmesi: [subtopic] null ise ("Tümü") alanın bütün haberleri ve yazıları, değilse yalnızca o
+/// alanda o alt başlığı anlatan haberler. Sekmelerde en güncel olan en üsttedir (filtreden "Eskiden yeniye"
+/// seçilebilir).
 List<NewsItem> hubItems(
   List<NewsItem> items, {
   required Area area,
@@ -135,16 +138,9 @@ List<NewsItem> hubItems(
   required TimeFilter time,
   required SortOrder sort,
   required DateTime now,
-  bool articles = false,
 }) {
   final filtered = items
-      .where(
-        (n) =>
-            n.area == area &&
-            (subtopic == null || n.subtopic == subtopic) &&
-            (!articles || n.isArticle) &&
-            time.accepts(n.publishedAt, now),
-      )
+      .where((n) => n.area == area && (subtopic == null || n.subtopic == subtopic) && time.accepts(n.publishedAt, now))
       .toList();
   return sortItems(filtered, chronological(sort), now);
 }
@@ -177,7 +173,7 @@ List<NewsItem> relatedItems(NewsItem item, List<NewsItem> all, DateTime now, {in
   for (final other in all) {
     if (other.id == item.id || !other.readable) continue;
     var score = 0.0;
-    if (item.subtopic != null && other.subtopic == item.subtopic) score += 4;
+    if (item.subtopic != null && other.subtopic == item.subtopic && other.area == item.area) score += 4;
     if (item.area != null && other.area == item.area) score += 2;
     score += 2.5 * _topics(other).intersection(topics).length;
     score += 1.5 * (other.content?.terms.keys.toSet().intersection(terms).length ?? 0);

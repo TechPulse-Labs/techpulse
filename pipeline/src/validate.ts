@@ -1,4 +1,4 @@
-import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
+import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, isSubtopicOf, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
 import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
@@ -319,12 +319,21 @@ export const upgrade = {
     if (item['subtopic'] === undefined) item['subtopic'] = null;
     if (!Number.isInteger(item['subtopicVersion'])) item['subtopicVersion'] = 0;
     if (item['format'] !== 'news' && item['format'] !== 'article') item['format'] = findSource(String(item['sourceId']))?.format ?? 'news';
-    // Henüz denetlenmemiş alt başlık, anahtar kelimeleri haberde güçlü biçimde geçmiyorsa kaldırılır; toplu alt
-    // başlık denetimi (yapay zekâ) karar verene kadar haber yalnızca alanın "Tümü" sekmesinde görünür.
-    if (typeof item['subtopic'] === 'string' && Number(item['subtopicVersion']) < SUBTOPIC_VERSION) {
+    // Alt başlıklar değiştiğinde (SUBTOPIC_VERSION) henüz denetlenmemiş haberin alt başlığı yeniden tahmin edilir:
+    // alanında artık bulunmayan ad anahtar kelimelerle yenisine çevrilir, bulunan ad ise anahtar kelimeleri haberde
+    // güçlü biçimde geçmiyorsa kaldırılır. Toplu alt başlık denetimi (yapay zekâ) karar verene kadar alt başlığı
+    // olmayan haber yalnızca alanın "Tümü" sekmesinde görünür.
+    if (Number(item['subtopicVersion']) < SUBTOPIC_VERSION) {
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
-      if (subtopicScore(item['subtopic'], title, excerpt) < 3) item['subtopic'] = null;
+      const area = (AREA_IDS as readonly unknown[]).includes(item['area']) ? (item['area'] as Area) : null;
+      const current = typeof item['subtopic'] === 'string' ? item['subtopic'] : null;
+      if (!area) item['subtopic'] = null;
+      else if (current && isSubtopicOf(area, current)) {
+        if (subtopicScore(area, current, title, excerpt) < 3) item['subtopic'] = null;
+      } else item['subtopic'] = classifySubtopic(area, title, excerpt);
+    } else if (typeof item['subtopic'] === 'string' && !isSubtopicOf(item['area'] as Area, item['subtopic'])) {
+      item['subtopic'] = null;
     }
     // Genel kaynakların (Hacker News, The Verge …) henüz yeni editörün yazmadığı haberleri yalnızca anahtar
     // kelimeleri tutarsa bir alana girer; tutmazsa editör karar verene kadar gösterilmez.

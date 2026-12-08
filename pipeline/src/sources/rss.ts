@@ -71,7 +71,9 @@ export function normalizeImageUrl(raw: unknown, base?: string): string | null {
   if (url.protocol === 'http:') url.protocol = 'https:';
   if (url.protocol !== 'https:') return null;
   const href = url.toString();
-  if (/(feedburner|feedsportal|doubleclick|pixel|tracking|gravatar\.com|s\.w\.org\/images\/core\/emoji|\/emoji\/|spacer\.gif|1x1)/i.test(href)) return null;
+  // İzleme pikselleri ve sayaçlar. "pixel" ya da "tracking" tek başına aranmaz: Google Pixel telefonlarının ve takip
+  // cihazı haberlerinin görselleri de bu kelimeleri içerir (ör. pixel-11-pro.jpg, airtag-tracking.jpg).
+  if (/(feedburner|feedsportal|doubleclick|gravatar\.com|s\.w\.org\/images\/core\/emoji|\/emoji\/|spacer\.gif|(?<!\d)1x1(?!\d)|(?:^|[/_.-])(?:track(?:ing)?|pixel|tracking-?pixel|beacon|counter|stats)\.(?:gif|png|php)|\/(?:pixel|tracking|beacon)\/|[?&]pixel=)/i.test(href)) return null;
   if (/\.(svg|ico)(\?|$)/i.test(url.pathname)) return null;
   // Profil fotoğrafları (ör. paylaşılan tweet'in yazarı) haberin görseli değildir; alanın kapak görseli kullanılır.
   if (/pbs\.twimg\.com\/profile_images|avatars\.githubusercontent\.com|\/avatars?\//i.test(href)) return null;

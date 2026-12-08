@@ -1,5 +1,5 @@
 import { fetchArticle, type ArticlePage } from './article.ts';
-import { AREA_IDS, AREA_INFO, areaLabel, areaOfSubtopic, categoryFromArea, classifyArea, enforceCyberArea, SUBTOPIC_NAMES } from './areas.ts';
+import { AREA_IDS, AREA_INFO, areaLabel, categoryFromArea, classifyArea, enforceCyberArea, isSubtopicOf, SUBTOPIC_NAMES } from './areas.ts';
 import {
   lacksTurkishLetters,
   cleanLine,
@@ -13,7 +13,7 @@ import {
   stripMarks,
   wordCount,
 } from './content.ts';
-import { knownImage } from './images.ts';
+import { isOwnImage, knownImage } from './images.ts';
 import { LlmFatalError, type LlmClient, type LlmUsage } from './llm.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
@@ -88,8 +88,9 @@ ${MARKUP_RULES}
 
 ## Alanlar
 - relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay bilimi (gökbilim, keşif görevleri), biyoloji, sağlık, enerji (füzyon, batarya, güneş enerjisi), elektrikli araç pazarı ve satışları; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi ve film eleştirisi, yalnızca puan veren oyun incelemesi; spor; reklam, kurs ya da hizmet tanıtımı, SEO amaçlı ya da özgün bilgi içermeyen yazılar; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
+- promotional: Reklam ve tanıtım denetimi. TechPulse'ta reklam ASLA haber olarak yayımlanmaz. İçeriğin asıl amacı bir ürünü, hizmeti, uygulamayı, aracı, kursu, etkinliği ya da şirketi tanıtmak, satmak veya okuru indirmeye, denemeye, kaydolmaya, satın almaya yönlendirmekse true. Şunların hepsi true: sponsorlu ya da ücretli içerik (Sponsored, Partner content, advertorial); indirim, kampanya, fiyat listesi, fiyat duyurusu ve satın alma rehberleri; yazarın kendi uygulamasını, aracını, şablonunu, oyununu, hizmetini ya da şirketini tanıttığı yazılar ("X'ten bıktım, Y'yi yaptım", "uygulamamın yeni sürümü"), teknik ayrıntı içerse bile; ajans, danışmanlık ve yazılım firması pazarlaması ("doğru geliştirme ortağını seçmek", "uygulama geliştirme maliyeti"); kurs, eğitim programı, webinar, konferans ve etkinlik duyuruları; kumar ve bahis; basın bülteni tadında ürün övgüsü; bir ürünü öven, rakipsiz ve eleştirisiz "en iyi araçlar" listeleri. Bağımsız bir yayıncının sektörü ilgilendiren bir ürün ya da sürüm duyurusunu (ör. yeni bir yapay zekâ modeli, işletim sistemi sürümü, çip, oyun motoru güncellemesi) haber olarak aktarması tanıtım değildir: false. Kaynak bir geliştirici topluluğu (DEV, Medium) ise ve şüphedeysen true. true ise relevant da false olmalı; diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
 - area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zekâ modelinin güvenlik açığı "security", bir oyun motorunun yapay zekâ özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci, ekran kartı ya da RAM "embedded" alanına girer. Savunma sanayii, havacılık, uydu, otomotiv elektroniği, otonom sürüş ve robotik sistemlerindeki donanım ve gömülü yazılım "embedded"; yeni çıkan ya da çok satan bir oyunun çıkışı, satışı ve oyuncu ilgisi "gamedev" alanına girer.
-- subtopic: Seçtiğin alanın alt başlıklarından, haberin ASIL konusu olanı (adı birebir yaz). Alt başlık sekmesinde yalnızca o konunun haberleri görünür: haber alt başlıklardan hiçbirinin konusunu doğrudan anlatmıyorsa (ör. bir yapay zekâ şirketinin yatırım turu "Modeller" değildir, bir yapay zekâ oyuncağı haberi "Araştırma" değildir) boş metin ("") yaz; haber yalnızca alanın "Tümü" sekmesinde görünür. Zorlama yapma.
+- subtopic: Seçtiğin alanın alt başlıklarından, haberin ASIL konusu olanı (adı birebir yaz). Alt başlık sekmesinde yalnızca o konunun haberleri görünür: haber alt başlıklardan hiçbirinin konusunu doğrudan anlatmıyorsa (ör. bir yapay zekâ şirketinin yatırım turu "Modeller" değildir, bir yapay zekâ oyuncağı haberi "Araştırmalar" değildir, bir oyunun hikâye incelemesi "Mağaza" değildir) boş metin ("") yaz; haber yalnızca alanın "Tümü" sekmesinde görünür. Zorlama yapma.
 - format: "article" ya da "news". Kaynak bir olayı, duyuruyu ya da gelişmeyi bildiriyorsa "news". Bir yazarın konuyu anlattığı blog yazısı, rehber (tutorial), inceleme, analiz, görüş ya da mühendislik yazısıysa (ör. "X'i nasıl ölçekledik", "Y'ye giriş", "Z neden önemli") "article".
 - title: En fazla 90 karakterlik Türkçe başlık. Haberin özünü söylesin; doğru ve dikkat çekici olsun ama yanıltıcı olmasın. Soru biçiminde olmasın.
 - summary: Kartta başlığın altında görünen spot; 1-2 cümle, en fazla 200 karakter. Başlığı tekrar etmesin, okuru habere çeksin.
@@ -99,7 +100,6 @@ ${MARKUP_RULES}
 - terms: İşaretlediğin kavramların kartları (kurallar yukarıda).
 - topics: 2-4 kısa konu etiketi (1-3 kelime, ilk harfi büyük; ör. "Büyük dil modelleri", "Fidye yazılımı", "Kubernetes").
 - importance: 1-5 arası önem puanı. 5: sektörü etkileyen büyük gelişme (önemli bir model ya da ürün lansmanı, yaygın kullanılan bir yazılımda aktif istismar edilen kritik açık). 4: geniş kitleyi ilgilendiren önemli haber. 3: ilgi çekici standart haber. 2: dar bir kitleyi ilgilendiren duyuru. 1: çok niş içerik ya da tanıtım.
-- imageQuery: Haberin ana öznesinin İngilizce Wikipedia başlığı (1-4 kelime); haber kartına ilgili bir görsel aranacak (ör. "Kubernetes", "Raspberry Pi", "Foxconn", "Godot (game engine)", "WireGuard"). Belirli bir ürün, kurum ya da teknoloji yoksa konuyu anlatan genel bir İngilizce terim (ör. "Ransomware", "Data center").
 
 ## Alanlar ve alt başlıkları
 ${AREA_LIST}`;
@@ -163,6 +163,7 @@ export const NEWS_SCHEMA = {
   additionalProperties: false,
   properties: {
     relevant: { type: 'boolean' },
+    promotional: { type: 'boolean' },
     area: { type: 'string', enum: [...AREA_IDS] },
     subtopic: { type: 'string', enum: [...SUBTOPIC_NAMES, ''] },
     format: { type: 'string', enum: ['news', 'article'] },
@@ -174,9 +175,8 @@ export const NEWS_SCHEMA = {
     terms: termsSchema,
     topics: stringArray,
     importance: { type: 'integer' },
-    imageQuery: { type: 'string' },
   },
-  required: ['relevant', 'area', 'subtopic', 'format', 'title', 'summary', 'overview', 'sections', 'background', 'terms', 'topics', 'importance', 'imageQuery'],
+  required: ['relevant', 'promotional', 'area', 'subtopic', 'format', 'title', 'summary', 'overview', 'sections', 'background', 'terms', 'topics', 'importance'],
 };
 
 export const DEEP_SCHEMA = {
@@ -202,6 +202,8 @@ export interface TermOut {
 
 export interface NewsOut {
   relevant: boolean;
+  /** Reklam ya da tanıtım içeriği: true ise haber gizlenir. */
+  promotional?: boolean;
   area: string;
   subtopic: string;
   format?: string;
@@ -213,7 +215,6 @@ export interface NewsOut {
   terms: TermOut[];
   topics: string[];
   importance: number;
-  imageQuery: string;
 }
 
 export interface DeepOut {
@@ -279,7 +280,8 @@ export function outWords(out: { overview?: unknown; sections?: unknown } | null 
 
 /** Temel anlatım yanıtını kayda uygular. Yanıt eksikse false döner ve kayıt sonraki çalışmaya kalır. */
 export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['basis'] = 'full'): boolean {
-  if (out.relevant === false) {
+  // İlgisiz ya da reklam/tanıtım olan içerik gizlenir; bir daha yazılmaz.
+  if (out.relevant === false || out.promotional === true) {
     item.hidden = true;
     item.writer = 'ai';
     item.writerVersion = NEWS_WRITER_VERSION;
@@ -305,7 +307,7 @@ export function applyNews(item: NewsItem, out: NewsOut, basis: ArticleContent['b
   area = checked;
   item.area = area;
   // Editör alt başlıklardan hiçbirinin uymadığını söylediyse (boş) haber yalnızca "Tümü" sekmesinde görünür.
-  item.subtopic = area && out.subtopic && areaOfSubtopic(out.subtopic) === area ? out.subtopic : null;
+  item.subtopic = area && out.subtopic && isSubtopicOf(area, out.subtopic) ? out.subtopic : null;
   item.subtopicVersion = SUBTOPIC_VERSION;
   item.format = out.format === 'article' || out.format === 'news' ? out.format : (findSource(item.sourceId)?.format ?? 'news');
   if (area) item.category = categoryFromArea(area);
@@ -469,8 +471,6 @@ export interface EditorOptions {
   /** Akışın verdiği tam metinler (haber kimliği → metin). */
   feedContent?: Map<string, string>;
   fetchPage?: (url: string) => Promise<ArticlePage>;
-  /** Görseli olmayan haber için görsel arar (Wikipedia). */
-  findImage?: (query: string) => Promise<string | null>;
 }
 
 export interface EditorSummary {
@@ -543,7 +543,8 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     } catch (error) {
       log.info(`Haber sayfası okunamadı (${item.sourceName}): ${errorMessage(error)}`);
     }
-    if (page?.imageUrl && !item.imageUrl) item.imageUrl = page.imageUrl;
+    // Yalnızca haberin kendi görseli: akıştaki görsel yoksa ya da haberin görseli sayılamıyorsa sayfanın kapak görseli.
+    if (isOwnImage(page?.imageUrl, item.publishedAt) && !isOwnImage(item.imageUrl, item.publishedAt)) item.imageUrl = page!.imageUrl;
     item.imageUrl ??= knownImage(item.url);
     const feed = options.feedContent?.get(item.id);
     const source = truncate(sourceText(page, feed), NEWS_SOURCE_LIMIT);
@@ -552,27 +553,17 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     let out = await askLong<NewsOut>(
       (user) => ask<NewsOut>(NEWS_SYSTEM, user, NEWS_SCHEMA, 12_000),
       prompt,
-      (o) => (o.relevant === false ? 0 : outWords(o)),
+      (o) => (o.relevant === false || o.promotional === true ? 0 : outWords(o)),
       'Temel anlatım',
       simpleTarget(basis),
     );
-    if (out && out.relevant !== false && asciiOnly(out)) {
+    if (out && out.relevant !== false && out.promotional !== true && asciiOnly(out)) {
       log.warn(`haber ${item.id}: Türkçe harfler olmadan yazıldı; yeniden isteniyor.`);
       const again = await ask<NewsOut>(NEWS_SYSTEM, prompt + TURKISH_NOTE, NEWS_SCHEMA, 12_000);
       out = again && !asciiOnly(again) ? again : null;
     }
     if (!out || !applyNews(item, out, basis)) return false;
     if (item.hidden || !item.content) return true;
-    if (!item.imageUrl && options.findImage) {
-      const query = plain(out.imageQuery, 80);
-      if (query) {
-        try {
-          item.imageUrl = await options.findImage(query);
-        } catch (error) {
-          log.info(`Görsel aranamadı (${query}): ${errorMessage(error)}`);
-        }
-      }
-    }
     // Teknik anlatım ayrı istekte yazılır: uzun yazı tek yanıtta Temel anlatımı kısaltmasın.
     const target = deepTarget(basis, item.importance);
     const deepUser = deepPrompt(item, item.content, source || item.excerptOriginal);

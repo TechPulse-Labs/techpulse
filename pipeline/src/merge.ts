@@ -2,13 +2,18 @@ import { classifyArea, classifySubtopic } from './areas.ts';
 import { findSource } from './sources/feeds.ts';
 import type { AiModel, NewsItem, Paper, RawNews, Repo, Vulnerability } from './types.ts';
 import { MODEL_SUMMARY_VERSION } from './types.ts';
-import { daysAgo, truncate } from './util.ts';
+import { canonicalUrl, daysAgo, truncate } from './util.ts';
 
 export const NEWS_RETENTION_DAYS = 30;
-/** Yazılmış (ya da editörün gizlediği) en fazla haber: uygulamada okunanlar. */
+/** Yazılmış en fazla haber: uygulamada okunanlar. */
 export const NEWS_CAP = 400;
 /** Editörün sırasını bekleyen (henüz yazılmamış) en fazla haber. */
 export const NEWS_PENDING_CAP = 300;
+/**
+ * Editörün gizlediği (ilgisiz, reklam ya da tanıtım) en fazla kayıt. Bunlar yalnızca yeniden yazılmasınlar diye
+ * saklanır; okunan haberlerin sınırını doldurup onları listeden itmezler.
+ */
+export const NEWS_HIDDEN_CAP = 300;
 export const PAPER_RETENTION_DAYS = 21;
 export const PAPER_CAP = 150;
 
@@ -19,10 +24,31 @@ export const PAPER_CAP = 150;
 export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): NewsItem[] {
   const nowIso = now.toISOString();
   const byId = new Map<string, NewsItem>();
-  for (const item of previous) byId.set(item.id, { ...item, tags: [...item.tags], topics: [...item.topics] });
+  // Aynı bağlantı (ör. Medium'un farklı etiket akışlarından gelen aynı yazı) tek haber olarak tutulur; yazılmış olan
+  // kayıt korunur.
+  const byUrl = new Map<string, string>();
+  const urlKey = (url: string) => canonicalUrl(url) ?? url;
+  const better = (a: NewsItem, b: NewsItem) =>
+    Number(b.content !== null && !b.hidden) - Number(a.content !== null && !a.hidden) || a.firstSeenAt.localeCompare(b.firstSeenAt);
+  for (const item of previous) {
+    const copy = { ...item, tags: [...item.tags], topics: [...item.topics] };
+    const key = urlKey(item.url);
+    const otherId = byUrl.get(key);
+    const other = otherId ? byId.get(otherId) : undefined;
+    if (other) {
+      if (better(copy, other) < 0) {
+        byId.delete(other.id);
+        byId.set(copy.id, copy);
+        byUrl.set(key, copy.id);
+      }
+      continue;
+    }
+    byId.set(copy.id, copy);
+    byUrl.set(key, copy.id);
+  }
 
   for (const raw of fresh) {
-    const existing = byId.get(raw.id);
+    const existing = byId.get(raw.id) ?? byId.get(byUrl.get(urlKey(raw.url)) ?? '');
     if (existing) {
       if (raw.points !== undefined) existing.points = raw.points;
       if (raw.comments !== undefined) existing.comments = raw.comments;
@@ -41,6 +67,7 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
     const source = findSource(raw.sourceId);
     if (!source) continue;
     const area = classifyArea(raw.title, raw.excerpt, source.area);
+    byUrl.set(urlKey(raw.url), raw.id);
     byId.set(raw.id, {
       id: raw.id,
       url: raw.url,
@@ -79,12 +106,13 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
   const minTime = daysAgo(NEWS_RETENTION_DAYS, now.getTime());
   const byDate = (a: NewsItem, b: NewsItem) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.id.localeCompare(b.id);
   const recent = [...byId.values()].filter((item) => Date.parse(item.publishedAt) >= minTime).sort(byDate);
-  // Yazılmış haberler ile sırada bekleyenler ayrı sınırlanır: kaynak sayısı arttıkça yeni gelen (henüz yazılmamış)
-  // haberler, uygulamada okunan haberleri listeden itmez. Editörün gizlediği kayıtlar da saklanır ki yeniden
-  // yazılmasınlar.
-  const decided = recent.filter((item) => item.content !== null || item.hidden);
-  const pending = recent.filter((item) => item.content === null && !item.hidden);
-  return [...decided.slice(0, NEWS_CAP), ...pending.slice(0, NEWS_PENDING_CAP)].sort(byDate);
+  // Yazılmış, gizlenmiş ve sırada bekleyen haberler ayrı sınırlanır: kaynak sayısı arttıkça yeni gelen (henüz
+  // yazılmamış) haberler ya da gizlenen reklamlar, uygulamada okunan haberleri listeden itmez. Gizlenen kayıtlar
+  // yeniden yazılmasınlar diye saklanır.
+  const hidden = recent.filter((item) => item.hidden);
+  const written = recent.filter((item) => !item.hidden && item.content !== null);
+  const pending = recent.filter((item) => !item.hidden && item.content === null);
+  return [...written.slice(0, NEWS_CAP), ...hidden.slice(0, NEWS_HIDDEN_CAP), ...pending.slice(0, NEWS_PENDING_CAP)].sort(byDate);
 }
 
 /** Trend sıralaması her çalışmada yenilenir; özet ve model kartı bilgileri korunur. */

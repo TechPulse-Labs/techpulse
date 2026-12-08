@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- TechPulse açılış ekranı (Android 11 ve öncesi): lacivert zemin ve ortada nabız işareti.
+<!-- TechPulse açılış ekranı (Android 11 ve öncesi): siyah zemin ve ortada nabız işareti.
      Uygulamanın kendi açılış ekranı (SplashScreen) aynı renk ve konumla devam eder. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_background" />

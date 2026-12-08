@@ -422,36 +422,80 @@ class MonoLabel extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Logo: "P-nabız" işareti ve TechPulse yazısı
+// Logo: siyah zeminde nabız çizgisi ve hareli pudra nokta (tools/brand/logo.py ile aynı çizim)
 // ---------------------------------------------------------------------------
 
-/// Nabız işaretinin SVG'si (açılış ekranında büyük boyda kullanılır).
-const String kPulseMarkSvg = _logoHero;
+/// Nabız işaretinin SVG'si (açılış ekranında büyük boyda, siyah zeminde kullanılır).
+const String kPulseMarkSvg = _logoMark;
 
-const _logoHero = '''<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 36 36" fill="none">
-<defs><radialGradient id="h" cx="50%" cy="50%" r="50%">
-<stop offset="0%" stop-color="#F2E1D7" stop-opacity="0.95"/><stop offset="45%" stop-color="#8C766B" stop-opacity="0.65"/>
-<stop offset="75%" stop-color="#4A68B8" stop-opacity="0.28"/><stop offset="100%" stop-color="#4A68B8" stop-opacity="0"/>
-</radialGradient></defs>
-<circle cx="26.5" cy="23.8" r="7.2" fill="url(#h)"/><circle cx="26.5" cy="23.8" r="4.3" fill="#8C766B" fill-opacity="0.45"/>
-<circle cx="26.5" cy="23.8" r="2.2" fill="#F2E1D7"/>
-<path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M18.2 24.5L22 17H30.5" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
+/// İşaret, 36 birimlik kutuda (açılış ekranındaki konum ve boyut).
+const _logoMark = '''<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 36 36" fill="none">
+<defs>
+<radialGradient id="hg" cx="50%" cy="50%" r="50%">
+<stop offset="0" stop-color="#FFCEB4" stop-opacity="0.51"/>
+<stop offset="0.27" stop-color="#FFCFB7" stop-opacity="0.459"/>
+<stop offset="0.324" stop-color="#FFD8CB" stop-opacity="0.384"/>
+<stop offset="0.378" stop-color="#FFDFDB" stop-opacity="0.31"/>
+<stop offset="0.432" stop-color="#FFE7F7" stop-opacity="0.247"/>
+<stop offset="0.486" stop-color="#ECDEFF" stop-opacity="0.212"/>
+<stop offset="0.54" stop-color="#BDBDFF" stop-opacity="0.196"/>
+<stop offset="0.595" stop-color="#96A6FF" stop-opacity="0.18"/>
+<stop offset="0.649" stop-color="#769BFF" stop-opacity="0.161"/>
+<stop offset="0.703" stop-color="#7C99FF" stop-opacity="0.137"/>
+<stop offset="0.757" stop-color="#7B95FF" stop-opacity="0.114"/>
+<stop offset="0.811" stop-color="#7497FF" stop-opacity="0.086"/>
+<stop offset="0.865" stop-color="#809FFF" stop-opacity="0.063"/>
+<stop offset="0.919" stop-color="#8BA2FF" stop-opacity="0.043"/>
+<stop offset="0.973" stop-color="#6060FF" stop-opacity="0.031"/>
+<stop offset="1" stop-color="#2A3552" stop-opacity="0"/></radialGradient>
+<radialGradient id="hd" cx="50%" cy="50%" r="50%">
+<stop offset="0" stop-color="#F3E2D6" stop-opacity="1"/>
+<stop offset="0.8" stop-color="#F1DED0" stop-opacity="1"/>
+<stop offset="1" stop-color="#D9BFA9" stop-opacity="1"/></radialGradient></defs>
+<circle cx="26.5" cy="23.8" r="9.4" fill="url(#hg)"/>
+<circle cx="26.5" cy="23.8" r="2.3" fill="url(#hd)"/>
+<path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M18.2 24.5L22 17H30.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
 
-const _logoHeader = '''<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 36 36" fill="none">
-<defs><radialGradient id="g" cx="50%" cy="50%" r="50%">
-<stop offset="0%" stop-color="#F2E1D7" stop-opacity="0.95"/><stop offset="50%" stop-color="#8C766B" stop-opacity="0.6"/>
-<stop offset="100%" stop-color="#4A68B8" stop-opacity="0"/></radialGradient></defs>
-<circle cx="26.5" cy="23.8" r="6.8" fill="url(#g)"/><circle cx="26.5" cy="23.8" r="4" fill="#8C766B" fill-opacity="0.45"/>
-<circle cx="26.5" cy="23.8" r="2.1" fill="#F2E1D7"/>
-<path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M18.2 24.5L22 17H30.5" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
+/// İşaret, logodaki karo oranında: karonun tamamına çizilince tasarımdaki boyut ve konumda durur.
+const _logoTile =
+    '''<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="-5.11 -4.01 47.10 47.10" fill="none">
+<defs>
+<radialGradient id="tg" cx="50%" cy="50%" r="50%">
+<stop offset="0" stop-color="#FFCEB4" stop-opacity="0.51"/>
+<stop offset="0.27" stop-color="#FFCFB7" stop-opacity="0.459"/>
+<stop offset="0.324" stop-color="#FFD8CB" stop-opacity="0.384"/>
+<stop offset="0.378" stop-color="#FFDFDB" stop-opacity="0.31"/>
+<stop offset="0.432" stop-color="#FFE7F7" stop-opacity="0.247"/>
+<stop offset="0.486" stop-color="#ECDEFF" stop-opacity="0.212"/>
+<stop offset="0.54" stop-color="#BDBDFF" stop-opacity="0.196"/>
+<stop offset="0.595" stop-color="#96A6FF" stop-opacity="0.18"/>
+<stop offset="0.649" stop-color="#769BFF" stop-opacity="0.161"/>
+<stop offset="0.703" stop-color="#7C99FF" stop-opacity="0.137"/>
+<stop offset="0.757" stop-color="#7B95FF" stop-opacity="0.114"/>
+<stop offset="0.811" stop-color="#7497FF" stop-opacity="0.086"/>
+<stop offset="0.865" stop-color="#809FFF" stop-opacity="0.063"/>
+<stop offset="0.919" stop-color="#8BA2FF" stop-opacity="0.043"/>
+<stop offset="0.973" stop-color="#6060FF" stop-opacity="0.031"/>
+<stop offset="1" stop-color="#2A3552" stop-opacity="0"/></radialGradient>
+<radialGradient id="td" cx="50%" cy="50%" r="50%">
+<stop offset="0" stop-color="#F3E2D6" stop-opacity="1"/>
+<stop offset="0.8" stop-color="#F1DED0" stop-opacity="1"/>
+<stop offset="1" stop-color="#D9BFA9" stop-opacity="1"/></radialGradient></defs>
+<circle cx="26.5" cy="23.8" r="9.4" fill="url(#tg)"/>
+<circle cx="26.5" cy="23.8" r="2.3" fill="url(#td)"/>
+<path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M18.2 24.5L22 17H30.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>''';
 
-/// Yuvarlatılmış kare içindeki P-nabız işareti. [hero]: tanıtım ekranı (80 px), değilse üst çubuk (32 px).
+/// Logo karosu: siyah zemin, ince çerçeve ve nabız işareti. [hero]: tanıtım ekranı (80 px), değilse üst çubuk (32 px).
 class PulseMark extends StatelessWidget {
   const PulseMark({super.key, this.hero = false});
 
   final bool hero;
+
+  /// Karonun köşe yarıçapı (kenarın %22'si) ve çerçeve rengi logodaki gibidir.
+  static const Color background = Color(0xFF000000);
+  static const Color ring = Color(0xFF2B2D39);
 
   @override
   Widget build(BuildContext context) {
@@ -460,19 +504,15 @@ class PulseMark extends StatelessWidget {
       width: box,
       height: box,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(hero ? 24 : 10),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0D1326), Color(0xFF050811)],
-        ),
-        border: Border.all(color: const Color(0x40F2E1D7)),
+        borderRadius: BorderRadius.circular(box * 0.22),
+        color: background,
+        border: Border.all(color: ring, width: hero ? 1.5 : 1),
         boxShadow: hero
             ? const [BoxShadow(color: Color(0xA6030408), blurRadius: 30, offset: Offset(0, 12))]
             : const [BoxShadow(color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1))],
       ),
       alignment: Alignment.center,
-      child: SvgPicture.string(hero ? _logoHero : _logoHeader, width: hero ? 54 : 24, height: hero ? 54 : 24),
+      child: SvgPicture.string(_logoTile, width: box, height: box),
     );
   }
 }
@@ -509,7 +549,8 @@ class Wordmark extends StatelessWidget {
 // Haber görseli
 // ---------------------------------------------------------------------------
 
-/// Haber görseli: haberin kendi görseli; görsel yoksa ya da açılamazsa alanın kapak görseli.
+/// Haber görseli: haberin kendi görseli; görsel yoksa ya da açılamazsa alanın kapak görseli (assets/covers).
+/// Yüklenirken koyu zemin görünür.
 class NewsImage extends StatelessWidget {
   const NewsImage({super.key, required this.url, required this.area});
 
@@ -519,18 +560,40 @@ class NewsImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tp;
-    final placeholder = _Placeholder(area: area);
+    final fallback = AreaCover(area: area);
     final u = url;
-    if (u == null) return placeholder;
+    if (u == null) return fallback;
     final override = AppConfig.imageOverride?.call(u);
-    if (override != null) return Image(image: override, fit: BoxFit.cover, errorBuilder: (_, _, _) => placeholder);
-    if (!AppConfig.networkImages) return placeholder;
+    if (override != null) return Image(image: override, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback);
+    if (!AppConfig.networkImages) return fallback;
     return CachedNetworkImage(
       imageUrl: u,
       fit: BoxFit.cover,
       fadeInDuration: const Duration(milliseconds: 180),
       placeholder: (_, _) => Container(color: t.c.neutral900),
-      errorWidget: (_, _, _) => placeholder,
+      errorWidget: (_, _, _) => fallback,
+    );
+  }
+}
+
+/// Alanın kapak görseli: görseli olmayan haberlerde gösterilir. Alan bilinmiyorsa ya da kapak okunamazsa alanın
+/// simgesiyle koyu zemin çizilir.
+class AreaCover extends StatelessWidget {
+  const AreaCover({super.key, required this.area});
+
+  final Area? area;
+
+  static String asset(Area area) => 'assets/covers/${area.name}.webp';
+
+  @override
+  Widget build(BuildContext context) {
+    final a = area;
+    if (a == null) return _Placeholder(area: a);
+    return Image.asset(
+      asset(a),
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => _Placeholder(area: a),
     );
   }
 }
@@ -543,19 +606,7 @@ class _Placeholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tp;
-    final a = area;
-    if (a != null) {
-      // Alanın kapak görseli (assets/covers); okunamazsa aşağıdaki simgeli zemin çizilir.
-      return Image.asset(
-        'assets/covers/${a.name}.webp',
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _gradient(t, a),
-      );
-    }
-    return _gradient(t, null);
-  }
-
-  Widget _gradient(Tp t, Area? area) {
+    final area = this.area;
     final colors = area != null ? t.c.area(area) : null;
     return Container(
       decoration: BoxDecoration(

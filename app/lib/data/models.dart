@@ -307,5 +307,11 @@ class Weekly {
 
   final DateTime? generatedAt;
   final Map<Area, AreaBrief> areas;
+
+  /// "alan/alt başlık" → gündemdeki konuların kısa özeti (ör. "software/Paketler"). Eski yayınlarda anahtar yalnızca
+  /// alt başlığın adıdır.
   final Map<String, String> topics;
+
+  /// Alt başlığın haftalık özeti (yoksa null).
+  String? topicSummary(Area area, String name) => topics['${area.name}/$name'] ?? topics[name];
 }

@@ -170,34 +170,27 @@ describe('veri sekmeleri', () => {
     assert.equal(statuses.find((s) => s.id === 'hf-datasets')?.ok, false);
   });
 
-  it('kısa Türkçe metinleri toplu yazar, Türkçe harfsiz yanıtı almaz ve sınırda durur', async () => {
+  it('yapay zekâ yalnızca haberler için çalışır: veri kayıtlarına metin yazılmaz, istek sınırında durulur', async () => {
     const hub = emptyHub();
     hub.cves = [cve('CVE-2026-1'), cve('CVE-2026-2')];
     hub.incidents = [{ id: 'i1', provider: 'GitHub', title: 'Incident with Actions', titleTr: null, status: 'resolved', startedAt: NOW.toISOString(), url: 'u' }];
-    const { client, requests } = fakeLlm((request) => {
-      assert.equal(request.schema, EXTRAS_SCHEMA);
-      if (request.user.includes('CVE-2026-1')) {
-        return {
-          items: [
-            { id: 'CVE-2026-1', title: 'Example: uzaktan kod çalıştırma', summary: 'Kimlik doğrulaması olmadan sunucuda kod çalıştırılabiliyor.' },
-            { id: 'CVE-2026-2', title: 'Example remote code', summary: 'An attacker can run arbitrary code on the server without authentication.' },
-            { id: 'baska', title: 'x', summary: 'y' },
-          ],
-        };
-      }
-      return { items: [{ id: 'i1', title: 'GitHub Actions’ta kesinti', summary: '' }] };
-    });
-    const summary = await writeExtras(emptyState(), hub, client, { maxRequests: 5, now: NOW });
-    assert.equal(hub.cves[0]!.titleTr, 'Example: uzaktan kod çalıştırma');
-    assert.equal(hub.cves[1]!.summaryTr, null, 'Türkçe harfsiz yanıt alınmaz');
-    assert.equal(hub.incidents[0]!.titleTr, 'GitHub Actions’ta kesinti');
-    assert.equal(summary.written, 2);
-    assert.equal(requests.length, 2);
+    const state = emptyState();
+    state.security = [{ id: 'kev-1', cveId: 'CVE-2026-9', translated: false, nameTr: null, descriptionTr: null } as unknown as State['security'][number]];
+    const quiet = fakeLlm(() => ({ items: [] }));
+    const summary = await writeExtras(state, quiet.client, { maxRequests: 5 });
+    assert.equal(quiet.requests.length, 0, 'denetlenecek haber yoksa istek yapılmaz');
+    assert.equal(summary.pending, 0);
+    assert.equal(hub.cves[0]!.summaryTr, null);
+    assert.equal(hub.incidents[0]!.titleTr, null);
 
-    const limited = fakeLlm(() => ({ items: [] }));
-    const hub2 = emptyHub();
-    hub2.cves = Array.from({ length: 30 }, (_, i) => cve(`CVE-2026-${i}`));
-    await writeExtras(emptyState(), hub2, limited.client, { maxRequests: 2, now: NOW });
+    const limited = fakeLlm((request) => {
+      assert.equal(request.schema, EXTRAS_SCHEMA);
+      assert.doesNotMatch(request.user, /CVE-2026|Incident with Actions/);
+      return { items: [] };
+    });
+    const many = emptyState();
+    many.news = Array.from({ length: 70 }, (_, i) => news(`n${i}`, { subtopicVersion: 0 }));
+    await writeExtras(many, limited.client, { maxRequests: 2 });
     assert.equal(limited.requests.length, 2);
     assert.equal(looksTurkish('Çok kısa'), true);
   });

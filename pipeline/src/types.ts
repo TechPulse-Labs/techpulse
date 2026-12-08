@@ -26,9 +26,10 @@ export const NEWS_WRITER_VERSION = 4;
 /**
  * Alt başlık kararının sürümü. 2: alt başlık yalnızca haber gerçekten o konuyu anlatıyorsa verilir (yapay zekâ
  * editörü ya da toplu alt başlık denetimi karar verir); uymuyorsa boş kalır ve haber yalnızca alanın "Tümü"
- * sekmesinde görünür.
+ * sekmesinde görünür. 3: alan sekmeleri yenilendi (ör. "CVE ve Exploit", "Breaking Changes", "Mağaza"); bütün
+ * haberler yeni sekmelere göre yeniden denetlenir, bu sırada reklam ve tanıtım içerikleri de ayıklanır.
  */
-export const SUBTOPIC_VERSION = 2;
+export const SUBTOPIC_VERSION = 3;
 
 /**
  * 3: haberler ve makaleler uzun biçimde yazılır. Sade anlatım olayın tamamını anlatır (700-1.200 kelime);
@@ -169,8 +170,10 @@ export interface FeedSource {
   area: Area;
   /** Bir çalışmada bu kaynaktan alınacak en fazla haber */
   maxItems: number;
-  /** Kaynak haber değil yazı (blog, inceleme, rehber) yayımlıyorsa "article"; alan sayfasının "Yazılar" sekmesi. */
+  /** Kaynak haber değil yazı (blog, inceleme, rehber) yayımlıyorsa "article" (uygulamada "Yazı" etiketi). */
   format?: NewsFormat;
+  /** Akıştaki görsel haberin değil sponsorun ya da bültenin görseli: bu kaynağın haberlerinde alan kapağı gösterilir. */
+  noImage?: true;
 }
 
 /** Haber mi, yazı mı (blog yazısı, inceleme, rehber, mühendislik yazısı)? */
@@ -372,7 +375,7 @@ export interface Meta {
     note: string | null;
   };
   counts: Record<'news' | 'models' | 'papers' | 'repos' | 'security', number> & Partial<Record<'releases' | 'cves' | 'datasets' | 'incidents' | 'games' | 'archive', number>>;
-  /** Veri sekmelerinin kısa Türkçe metinleri (toplu istekler). */
+  /** Haberlerin alt başlık ve reklam denetimi (toplu istekler). */
   extras?: { requests: number; written: number; pending: number; note: string | null };
   sources: SourceStatus[];
 }

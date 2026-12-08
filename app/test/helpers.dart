@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpulse/app.dart';
+import 'package:techpulse/core/areas.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/format.dart';
 import 'package:techpulse/data/backup.dart';
@@ -18,23 +19,12 @@ import 'package:techpulse/data/data_source.dart';
 import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/state/providers.dart';
 import 'package:techpulse/ui/settings/settings_sheets.dart';
+import 'package:techpulse/ui/widgets/common.dart';
 
 String fixture(String name) => File('test/fixtures/$name').readAsStringSync();
 
 Map<String, String> allFixtures() => {
-  for (final name in [
-    'news',
-    'weekly',
-    'models',
-    'papers',
-    'security',
-    'cves',
-    'releases',
-    'datasets',
-    'incidents',
-    'games',
-  ])
-    '$name.json': fixture('$name.json'),
+  for (final name in ['news', 'weekly']) '$name.json': fixture('$name.json'),
 };
 
 /// Sahte veri kaynağı: ağ yerine test/fixtures klasöründeki dosyaları döndürür.
@@ -89,9 +79,15 @@ ImageProvider? fixtureImage(String url) {
 /// Fixture görsellerini test saatinin dışında çözüp önbelleğe alır; ekran görüntülerinde görseller hazır olur.
 Future<void> preloadFixtureImages(WidgetTester tester) async {
   await tester.runAsync(() async {
-    for (final file in Directory('test/fixtures/images').listSync().whereType<File>()) {
+    // Haber görselleri ve görseli olmayan haberlerde gösterilen alan kapakları önceden çözülür; yoksa ekran görüntüsü
+    // görsel yüklenmeden alınabilir.
+    final providers = <ImageProvider>[
+      for (final file in Directory('test/fixtures/images').listSync().whereType<File>()) FileImage(file),
+      for (final area in Area.values) AssetImage(AreaCover.asset(area)),
+    ];
+    for (final provider in providers) {
       final done = Completer<void>();
-      final stream = FileImage(file).resolve(ImageConfiguration.empty);
+      final stream = provider.resolve(ImageConfiguration.empty);
       late final ImageStreamListener listener;
       listener = ImageStreamListener(
         (_, _) {
@@ -120,7 +116,7 @@ Future<Widget> buildTestApp({
 }) async {
   AppConfig.networkImages = false;
   AppConfig.imageOverride = images ? fixtureImage : null;
-  AppConfig.appVersion = '5.1.0';
+  AppConfig.appVersion = '5.2.0';
   // Açılış ekranı testlerde beklenmez (veri gelir gelmez kapanır); açılış ekranı testi süreyi kendisi verir.
   AppConfig.splashMinimum = Duration.zero;
   Fmt.now = () => testNow;

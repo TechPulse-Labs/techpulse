@@ -1,17 +1,18 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AREA_INFO, areaOfSubtopic } from './areas.ts';
+import { AREA_INFO, isSubtopicOf } from './areas.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/releases.ts';
 import { fetchPopularGames, type Game } from './sources/games.ts';
 import { fetchCves, fetchIncidents, fetchTrendingDatasets, type Cve, type Dataset, type Incident } from './sources/trackers.ts';
-import { MODEL_SUMMARY_VERSION, SCHEMA_VERSION, SUBTOPIC_VERSION, type Envelope, type SourceStatus, type State } from './types.ts';
+import { SCHEMA_VERSION, SUBTOPIC_VERSION, type Envelope, type SourceStatus, type State } from './types.ts';
 import { errorMessage, fetchJson, log, mapLimit } from './util.ts';
 
 /**
- * Alan sayfalarındaki veri sekmeleri: son sürümler (GitHub/endoflife.date), yeni kritik CVE'ler (NVD), trend veri
- * setleri (Hugging Face) ve bulut platformlarının kesinti kayıtları (durum sayfaları). Önceki yayındaki Türkçe
- * metinler korunur; yeni kayıtların Türkçe özetini yapay zekâ editörü toplu isteklerle yazar.
+ * Veri dosyaları: son sürümler (GitHub/endoflife.date), yeni kritik CVE'ler (NVD), trend veri setleri (Hugging Face),
+ * bulut platformlarının kesinti kayıtları (durum sayfaları) ve popüler oyunlar (Steam). Uygulama 5.2'den beri bu
+ * dosyaları göstermez (alan sekmelerinde yalnızca haberler var); dosyalar eski sürümler bozulmasın diye yayımlanmaya
+ * devam eder, yapay zekâ bunlar için çalışmaz. Önceki yayındaki Türkçe metinler korunur.
  */
 export interface HubState {
   releases: Release[];
@@ -51,7 +52,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Önceki yayının veri sekmeleri (biçimi bozuk kayıtlar atlanır). */
+/** Önceki yayının veri dosyaları (biçimi bozuk kayıtlar atlanır). */
 export async function loadPreviousHub(options: { previousBaseUrl?: string; previousDir?: string }): Promise<HubState> {
   const hub = emptyHub();
   await Promise.all(
@@ -79,7 +80,7 @@ export async function loadPreviousHub(options: { previousBaseUrl?: string; previ
 
 const WEEK_MS = 7 * 86_400_000;
 
-/** Veri sekmelerini toplar. Bir kaynak okunamazsa önceki yayındaki kayıtlar korunur. */
+/** Veri dosyalarını toplar. Bir kaynak okunamazsa önceki yayındaki kayıtlar korunur. */
 export async function collectHub(
   fetchers: HubFetchers,
   previous: HubState,
@@ -96,11 +97,16 @@ export async function collectHub(
   const failed: string[] = [];
   const releases = (
     await mapLimit(RELEASE_PROJECTS, 6, async (project) => {
+      // Önceki yayındaki kayıt kullanılırsa sekmesi ve tanımı güncel proje listesinden alınır (sekmeler değişebilir).
+      const previousRelease = (): Release | null => {
+        const old = oldReleases.get(project.id);
+        return old ? { ...old, name: project.name, area: project.area, subtopic: project.subtopic, desc: project.desc } : null;
+      };
       try {
-        return (await fetchers.release(project.id)) ?? oldReleases.get(project.id) ?? null;
+        return (await fetchers.release(project.id)) ?? previousRelease();
       } catch {
         failed.push(project.name);
-        return oldReleases.get(project.id) ?? null;
+        return previousRelease();
       }
     })
   ).filter((r): r is Release => r !== null);
@@ -183,7 +189,7 @@ function hasTurkishLetters(text: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Türkçe kısa metinler (toplu istekler)
+// Haberlerin alt başlık ve reklam denetimi (toplu istekler)
 // ---------------------------------------------------------------------------
 
 export const EXTRAS_SYSTEM = `Sen TechPulse adlı Türkçe teknoloji uygulamasının editörüsün. Sana verilen kayıtların her biri için yalnızca verilen bilgiye dayanarak kısa Türkçe metin yazarsın.
@@ -244,151 +250,35 @@ export interface ExtrasSummary {
 }
 
 /**
- * Yeni kayıtların Türkçe başlık ve özetlerini toplu isteklerle yazar. Öncelik güvenlik kayıtlarındadır; istek sınırı
- * dolunca kalanlar sonraki çalışmaya kalır.
+ * Haberlerin alt başlık ve reklam denetimi (toplu isteklerle). Uygulama yalnızca haberleri gösterdiği için yapay zekâ
+ * yalnızca haberler için çalışır; veri dosyalarındaki kayıtlara (sürümler, açıklar, modeller vb.) Türkçe metin yazılmaz.
+ * İstek sınırı dolunca kalanlar sonraki çalışmaya kalır.
  */
-export async function writeExtras(state: State, hub: HubState, llm: LlmClient, options: { maxRequests?: number; now?: Date } = {}): Promise<ExtrasSummary> {
+export async function writeExtras(state: State, llm: LlmClient, options: { maxRequests?: number } = {}): Promise<ExtrasSummary> {
   const maxRequests = options.maxRequests ?? 12;
-  const now = options.now ?? new Date();
   const jobs: ExtrasJob[] = [
-    {
-      name: 'CISA KEV',
-      instruction:
-        'Her kayıt CISA\'nın aktif olarak sömürüldüğünü doğruladığı bir güvenlik açığı. title: açığın kısa Türkçe adı (en fazla 90 karakter; ürün adı ve açık türü, ör. "Rejetto HFS\'de zayıf rastgele sayı üretimi açığı"). summary: 2 cümle; açığın ne olduğu ve saldırgana ne yaptırdığı.',
-      batch: 10,
-      items: state.security
-        .filter((v) => !v.translated || !v.nameTr || !v.descriptionTr)
-        .map((v) => ({ id: v.id, input: `${v.cveId} — ${v.vendor} ${v.product}\nAd: ${v.nameOriginal}\nAçıklama: ${v.descriptionOriginal}` })),
-      apply: (id, title, summary) => {
-        const v = state.security.find((x) => x.id === id);
-        if (!v || !title || !summary) return false;
-        v.nameTr = title;
-        v.descriptionTr = summary;
-        v.translated = true;
-        v.writer = 'ai';
-        return true;
-      },
-    },
-    // Alt başlık denetimi: henüz denetlenmemiş haberler, alanlarının alt başlıklarından yalnızca gerçekten
-    // anlattıkları konuya yerleştirilir; hiçbirine uymayan haber yalnızca "Tümü" sekmesinde görünür.
+    // Alt başlık ve reklam denetimi: henüz denetlenmemiş haberler, alanlarının alt başlıklarından yalnızca gerçekten
+    // anlattıkları konuya yerleştirilir; hiçbirine uymayan haber yalnızca "Tümü" sekmesinde görünür. Reklam ya da
+    // tanıtım olduğu anlaşılan haber gizlenir.
     ...AREA_INFO.map(
       (area): ExtrasJob => ({
         name: `alt başlık (${area.label})`,
-        instruction: `Her kayıt "${area.label}" alanında bir haber. title: haberin ASIL konusu olan alt başlığın adını aşağıdaki listeden birebir yaz. Haber bu alt başlıklardan hiçbirinin konusunu doğrudan anlatmıyorsa (yalnızca dolaylı ilgiliyse) boş metin ("") yaz; zorlama yapma. summary: "".\nAlt başlıklar:\n${area.subtopics.map((sub) => `- ${sub.name}: ${sub.desc}`).join('\n')}`,
+        instruction: `Her kayıt "${area.label}" alanında bir haber. title: haberin ASIL konusu olan alt başlığın adını aşağıdaki listeden birebir yaz. Haber bu alt başlıklardan hiçbirinin konusunu doğrudan anlatmıyorsa (yalnızca dolaylı ilgiliyse) boş metin ("") yaz; zorlama yapma. summary: kayıt bir reklam ya da tanıtımsa "REKLAM", değilse "". Reklam ve tanıtım: sponsorlu içerik; indirim, fiyat listesi ve satın alma rehberi; yazarın kendi uygulamasını, aracını, oyununu, hizmetini ya da şirketini tanıttığı yazı; ajans ve yazılım firması pazarlaması; kurs, webinar ve etkinlik duyurusu; kumar. Bağımsız bir yayıncının önemli bir ürün ya da sürüm duyurusunu haber olarak aktarması reklam değildir.\nAlt başlıklar:\n${area.subtopics.map((sub) => `- ${sub.name}: ${sub.desc}`).join('\n')}`,
         batch: 30,
         items: state.news
           .filter((n) => n.area === area.id && !n.hidden && n.titleTr && n.subtopicVersion < SUBTOPIC_VERSION)
           .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
-          .map((n) => ({ id: n.id, input: `${n.titleTr}\n${n.summaryTr ?? ''}\n(Özgün başlık: ${n.titleOriginal})` })),
-        apply: (id, title) => {
+          .map((n) => ({ id: n.id, input: `${n.titleTr}\n${n.summaryTr ?? ''}\n(Özgün başlık: ${n.titleOriginal}; kaynak: ${n.sourceName})` })),
+        apply: (id, title, summary) => {
           const n = state.news.find((x) => x.id === id);
           if (!n) return false;
-          n.subtopic = title && areaOfSubtopic(title) === n.area ? title : null;
+          n.subtopic = title && isSubtopicOf(n.area, title) ? title : null;
           n.subtopicVersion = SUBTOPIC_VERSION;
+          if (/^\s*REKLAM\b/i.test(summary)) n.hidden = true;
           return true;
         },
       }),
     ),
-    {
-      name: 'CVE',
-      instruction:
-        'Her kayıt NVD\'de yeni yayımlanmış bir güvenlik açığı (CVSS puanı verildi). title: "Ürün: açık türü" biçiminde kısa Türkçe başlık (en fazla 80 karakter, ör. "Synology MailPlus Server: yetkisiz dosya okuma ve yazma"). summary: 1-2 cümle; etkilenen ürün ve sürümler, açığın türü ve saldırgana etkisi.',
-      batch: 15,
-      items: hub.cves
-        .filter((c) => !c.summaryTr)
-        .sort((a, b) => b.score - a.score)
-        .map((c) => ({ id: c.id, input: `${c.id} (CVSS ${c.score})\n${c.descriptionOriginal}` })),
-      apply: (id, title, summary) => {
-        const c = hub.cves.find((x) => x.id === id);
-        if (!c || !summary) return false;
-        c.titleTr = title || null;
-        c.summaryTr = summary;
-        return true;
-      },
-    },
-    {
-      name: 'model',
-      instruction:
-        'Her kayıt Hugging Face\'te öne çıkan bir yapay zekâ modeli. title: "". summary: 2 cümle; modelin ne yaptığı ve kartta belirtilen öne çıkan özelliği (boyut, bağlam penceresi, lisans, kullanım alanı gibi).',
-      batch: 8,
-      items: state.models
-        .filter((m) => !m.summaryTr)
-        .map((m) => ({
-          id: m.id,
-          input: `${m.id} — görev: ${m.task}${m.parameters ? `, ${(m.parameters / 1e9).toFixed(1)} milyar parametre` : ''}${m.license ? `, lisans: ${m.license}` : ''}\n${m.cardExcerpt || '(model kartı metni yok)'}`,
-        })),
-      apply: (id, _title, summary) => {
-        const m = state.models.find((x) => x.id === id);
-        if (!m || !summary) return false;
-        m.summaryTr = summary;
-        m.summaryVersion = MODEL_SUMMARY_VERSION;
-        m.translated = true;
-        m.writer = 'ai';
-        return true;
-      },
-    },
-    {
-      name: 'makale',
-      instruction:
-        'Her kayıt yeni bir yapay zekâ araştırma makalesi. title: makale başlığının akıcı Türkçe karşılığı (özel adlar korunur). summary: 2-3 cümle; çözülen problem, önerilen yöntem ve ana sonuç.',
-      batch: 6,
-      items: state.papers
-        .filter((p) => !p.titleTr && now.getTime() - Date.parse(p.publishedAt) < 5 * 86_400_000)
-        .sort((a, b) => b.upvotes - a.upvotes)
-        .slice(0, 36)
-        .map((p) => ({ id: p.id, input: `Başlık: ${p.titleOriginal}\nÖzet: ${p.abstractOriginal.slice(0, 1400)}` })),
-      apply: (id, title, summary) => {
-        const p = state.papers.find((x) => x.id === id);
-        if (!p || !title || !summary) return false;
-        p.titleTr = title;
-        p.summaryTr = summary;
-        p.translated = true;
-        return true;
-      },
-    },
-    {
-      name: 'veri seti',
-      instruction: 'Her kayıt Hugging Face\'te öne çıkan bir veri seti. title: "". summary: 1-2 cümle; veri setinin içeriği ve ne için kullanılacağı.',
-      batch: 12,
-      items: hub.datasets
-        .filter((d) => !d.summaryTr)
-        .map((d) => ({
-          id: d.id,
-          input: `${d.id}${d.tasks.length ? ` — görevler: ${d.tasks.join(', ')}` : ''}${d.size ? `, boyut: ${d.size}` : ''}\n${d.descriptionOriginal || '(açıklama yok)'}`,
-        })),
-      apply: (id, _title, summary) => {
-        const d = hub.datasets.find((x) => x.id === id);
-        if (!d || !summary) return false;
-        d.summaryTr = summary;
-        return true;
-      },
-    },
-    {
-      name: 'oyun',
-      instruction: 'Her kayıt Steam\'de popüler bir oyun; açıklama mağaza metnidir. title: "". summary: 1-2 cümle; oyunun türü ve oyuncuya ne vaat ettiği (pazarlama dili ve abartı olmadan).',
-      batch: 10,
-      items: hub.games
-        .filter((g) => !g.summaryTr && g.descriptionOriginal)
-        .map((g) => ({ id: `${g.list}:${g.id}`, input: `${g.name}${g.genres.length ? ` — tür: ${g.genres.join(', ')}` : ''}\n${g.descriptionOriginal}` })),
-      apply: (id, _title, summary) => {
-        const g = hub.games.find((x) => `${x.list}:${x.id}` === id);
-        if (!g || !summary) return false;
-        g.summaryTr = summary;
-        return true;
-      },
-    },
-    {
-      name: 'kesinti',
-      instruction: 'Her kayıt bir bulut platformunun durum sayfasındaki kesinti başlığı. title: başlığın kısa ve doğal Türkçe karşılığı (servis adları korunur). summary: "".',
-      batch: 25,
-      items: hub.incidents.filter((i) => !i.titleTr).map((i) => ({ id: i.id, input: `${i.provider}: ${i.title}` })),
-      apply: (id, title) => {
-        const i = hub.incidents.find((x) => x.id === id);
-        if (!i || !title) return false;
-        i.titleTr = title;
-        return true;
-      },
-    },
   ];
 
   let requests = 0;
