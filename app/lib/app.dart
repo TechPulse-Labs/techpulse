@@ -9,11 +9,13 @@ import 'background/notifier.dart';
 import 'core/config.dart';
 import 'core/platform_bridge.dart';
 import 'core/theme.dart';
+import 'core/update_check.dart';
 import 'state/article_opener.dart';
 import 'state/providers.dart';
 import 'ui/onboarding.dart';
 import 'ui/shell.dart';
 import 'ui/splash.dart';
+import 'ui/update_sheet.dart';
 import 'ui/widgets/sheet.dart';
 
 class TechPulseApp extends ConsumerWidget {
@@ -141,6 +143,14 @@ class _RootScreenState extends ConsumerState<RootScreen> {
     _scheduleUnmount();
     _openPending();
     _askNotificationPermissionOnce();
+    unawaited(_checkForUpdate());
+  }
+
+  /// Yeni sürüm varsa (tanıtım bittiyse ve bir haber açılmıyorsa) "Yeni sürüm var" penceresi gösterilir.
+  Future<void> _checkForUpdate() async {
+    final build = await UpdateCheck.check(ref.read(sharedPreferencesProvider));
+    if (build == null || !mounted || !ref.read(settingsProvider).onboardingSeen || _pendingId != null) return;
+    await showUpdateSheet(context, build);
   }
 
   /// Uygulama ilk kez açıldığında (açılış ekranından sonra, tanıtım görünürken) bildirim izni bir kez istenir;
