@@ -79,6 +79,28 @@ jobs:
           path: app/test/screenshots/goldens
           if-no-files-found: ignore
 
+      # Yayın anahtarı GitHub sırlarında durur (depoda değil). Sır yoksa APK eskisi gibi sabit debug anahtarıyla imzalanır.
+      - name: Yayın imza anahtarı
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 sırrı yok; APK debug anahtarıyla imzalanacak."
+            exit 0
+          fi
+          KS="$RUNNER_TEMP/release.jks"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KS"
+          {
+            echo "TP_RELEASE_STORE_FILE=$KS"
+            echo "TP_RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+            echo "TP_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+            echo "TP_RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Yayın anahtarı hazır."
+
       - name: Yayın APK'sı
         run: |
           API="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/v1/"
