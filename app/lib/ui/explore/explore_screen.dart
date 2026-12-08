@@ -23,6 +23,7 @@ class ExploreScreen extends ConsumerStatefulWidget {
 
 class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   bool _briefOpen = false;
   bool _allPopular = false;
   bool _allTrending = false;
@@ -30,12 +31,14 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final hub = ref.watch(navProvider.select((n) => n.hubArea));
+    listenTabTop(ref, AppTab.explore, _scroll);
     if (hub != null) return TopicHub(area: hub);
     final t = context.tp;
     final q = Fmt.lower(_search.text.trim());
@@ -55,6 +58,7 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
       child: ListView(
+        controller: _scroll,
         padding: EdgeInsets.zero,
         physics: const ClampingScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
