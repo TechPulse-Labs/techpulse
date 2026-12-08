@@ -104,7 +104,10 @@ shot 02b_tercihler_secili 1
 tap_text "Kaydet ve Başla" $((W / 2)) $((H * 2280 / 2400))
 sleep 3
 # Android 13 ve sonrasında bildirim izni sorulur (API 28'de sorulmaz).
-if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml | grep -q 'text="Allow"'; then
+# (Çıktı önce değişkene alınır: "pipefail" açıkken "komut | grep -q" ilk eşleşmede okumayı bırakır, yazan komut
+# SIGPIPE ile biter ve koşul eşleşme olduğu hâlde yanlış sonuç verebilir.)
+if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 \
+  && ui=$(adb shell cat /sdcard/ui.xml) && grep -q 'text="Allow"' <<< "$ui"; then
   tap_text "Allow" $((W / 2)) $((H * 1500 / 2400)) tam
 fi
 shot 03_akis 9
@@ -181,8 +184,12 @@ if ! grep -q "yeni-haberler" "$OUT/bildirimler.txt"; then
   grep -n -A3 "$PKG" "$OUT/bildirimler.txt" | head -20 || true
   exit 1
 fi
-if ! adb shell dumpsys jobscheduler | tr -d '\r' | grep -q "$PKG/androidx.work"; then
+# Kayıtlar önce dosyaya yazılır, sonra aranır: "dumpsys | grep -q" pipefail ile eşleşme olduğu hâlde başarısız
+# sayılabiliyordu (grep ilk eşleşmede çıkınca dumpsys SIGPIPE alır).
+adb shell dumpsys jobscheduler | tr -d '\r' > "$OUT/zamanlanmis-isler.txt"
+if ! grep -q "$PKG/androidx.work" "$OUT/zamanlanmis-isler.txt"; then
   echo "HATA: arka plan bildirim denetimi (WorkManager) kaydedilmedi"
+  grep -n "$PKG" "$OUT/zamanlanmis-isler.txt" | head -20 || true
   exit 1
 fi
 echo "Telefon bildirimleri hazır: kanal ve arka plan denetimi var."
