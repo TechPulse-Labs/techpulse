@@ -96,6 +96,26 @@ class HomeTopController extends Notifier<HomeTopRequest> {
 
 final homeTopProvider = NotifierProvider<HomeTopController, HomeTopRequest>(HomeTopController.new);
 
+/// Alt menüde zaten açık olan Keşfet, Kaydedilen veya Ayarlar sekmesine dokunulunca o sekme en üste kayar. Her
+/// dokunuşta sayaç artar; dinleyen ekran yalnızca kendi sekmesi için kayar.
+class TabTopController extends Notifier<(AppTab, int)> {
+  @override
+  (AppTab, int) build() => (AppTab.home, 0);
+
+  void request(AppTab tab) => state = (tab, state.$2 + 1);
+}
+
+final tabTopProvider = NotifierProvider<TabTopController, (AppTab, int)>(TabTopController.new);
+
+/// [tab] sekmesinin ekranı için: alt menüde bu sekmeye yeniden dokunulunca [scroll] en üste kayar.
+void listenTabTop(WidgetRef ref, AppTab tab, ScrollController scroll) {
+  ref.listen(tabTopProvider, (previous, next) {
+    if (next.$1 == tab && scroll.hasClients) {
+      scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+    }
+  });
+}
+
 /// Akışı ağdan yeniler. Başarısız olursa kullanıcıya gösterilecek hatayı döndürür.
 Future<AppException?> refreshFeeds(WidgetRef ref) async {
   final repo = ref.read(repositoryProvider);
