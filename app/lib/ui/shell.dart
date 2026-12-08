@@ -94,8 +94,15 @@ class BottomNav extends ConsumerWidget {
             // "Akış" zaten açıkken dokunmak, logoya dokunmak gibi akışı en üste kaydırır ve yeniler; başka bir
             // sekmeden "Akış"a dönülürken de akış en üstten başlar.
             final onHome = nav.tab == AppTab.home && nav.details.isEmpty;
+            // Diğer sekmelerde de zaten açık olan sekmeye dokunmak sayfayı en üste kaydırır. Haber ya da alan sayfası
+            // açıksa dokunuş önce o sekmenin ana sayfasına döndürür.
+            final onSame = nav.tab == value && nav.details.isEmpty && nav.hubArea == null;
             ref.read(navProvider.notifier).selectTab(value);
-            if (value == AppTab.home) ref.read(homeTopProvider.notifier).request(refresh: onHome);
+            if (value == AppTab.home) {
+              ref.read(homeTopProvider.notifier).request(refresh: onHome);
+            } else if (onSame) {
+              ref.read(tabTopProvider.notifier).request(value);
+            }
           },
           semanticLabel: label,
           pressedOpacity: 0.85,

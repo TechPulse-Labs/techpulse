@@ -72,6 +72,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final TextEditingController _name = TextEditingController(text: ref.read(settingsProvider).name);
   final _nameFocus = FocusNode();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -84,6 +85,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void dispose() {
     _name.dispose();
     _nameFocus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -101,6 +103,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     final t = context.tp;
     final settings = ref.watch(settingsProvider);
+    listenTabTop(ref, AppTab.settings, _scroll);
     // Kayıtlı isim başka yerden değişince (ilk açılıştaki tercih ekranı, "Tüm verileri sil") kutu da güncellenir;
     // kullanıcı o an kutuya yazıyorsa yazdığına dokunulmaz.
     ref.listen(settingsProvider.select((s) => s.name), (previous, next) {
@@ -130,6 +133,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
       child: CustomScrollView(
+        controller: _scroll,
         physics: const ClampingScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [
