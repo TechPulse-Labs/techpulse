@@ -20,10 +20,12 @@ class SavedScreen extends ConsumerStatefulWidget {
 
 class _SavedScreenState extends ConsumerState<SavedScreen> {
   final _search = TextEditingController();
+  final _scroll = ScrollController();
 
   @override
   void dispose() {
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -57,10 +59,12 @@ class _SavedScreenState extends ConsumerState<SavedScreen> {
     final filter = ref.watch(savedFilterProvider);
     final now = ref.watch(clockProvider)();
     final entries = _filtered(ref.watch(savedListProvider), filter, now);
+    listenTabTop(ref, AppTab.saved, _scroll);
 
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
       child: CustomScrollView(
+        controller: _scroll,
         physics: const ClampingScrollPhysics(),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         slivers: [

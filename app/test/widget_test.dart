@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,9 +16,12 @@ import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/state/providers.dart';
 import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
+import 'package:techpulse/ui/explore/topic_hub.dart';
 import 'package:techpulse/ui/home/home_screen.dart';
 import 'package:techpulse/ui/home/news_card.dart';
 import 'package:techpulse/ui/onboarding.dart';
+import 'package:techpulse/ui/settings/settings_screen.dart';
+import 'package:techpulse/ui/shell.dart';
 import 'package:techpulse/ui/splash.dart';
 import 'package:techpulse/ui/widgets/common.dart';
 
@@ -469,6 +473,53 @@ void main() {
     });
     await tapText(tester, 'Keşfet');
     expect(find.text('ALANLAR'), findsOneWidget);
+  });
+
+  testWidgets('alan sayfasındaki "<- Keşfet" en az 48 dp; açık sekmeye yeniden dokununca sayfa en üste kayar', (
+    tester,
+  ) async {
+    await start(tester);
+    // Kısa ekran: Ayarlar da kaydırılabilir olsun.
+    usePhoneSize(tester, height: 560);
+    await settle(tester);
+    final nav = find.byType(BottomNav);
+    Finder navTab(String label) => find.descendant(of: nav, matching: find.text(label));
+    ScrollPosition position(Finder view) =>
+        tester.state<ScrollableState>(find.descendant(of: view, matching: find.byType(Scrollable)).first).position;
+
+    await tester.tap(navTab('Keşfet'));
+    await settle(tester);
+    await tapText(tester, 'Veri Bilimi');
+    final back = find.ancestor(
+      of: find.descendant(of: find.byType(TopicHub), matching: find.text('Keşfet')),
+      matching: find.byType(Press),
+    );
+    final size = tester.getSize(back.first);
+    expect(size.height, greaterThanOrEqualTo(48));
+    expect(size.width, greaterThanOrEqualTo(48));
+    // Yazının 18 px üstüne dokunmak da geri götürür (eskiden yalnızca 16 px'lik yazı satırı dokunulabilirdi).
+    await tester.tapAt(
+      tester.getCenter(find.descendant(of: back.first, matching: find.text('Keşfet'))) - const Offset(0, 18),
+    );
+    await settle(tester);
+    expect(find.byType(TopicHub), findsNothing);
+    expect(find.text('ALANLAR'), findsOneWidget);
+
+    for (final (label, view) in [
+      ('Keşfet', find.byType(ListView).first),
+      ('Ayarlar', find.descendant(of: find.byType(SettingsScreen), matching: find.byType(CustomScrollView))),
+    ]) {
+      if (label != 'Keşfet') {
+        await tester.tap(navTab(label));
+        await settle(tester);
+      }
+      position(view).jumpTo(min(300, position(view).maxScrollExtent));
+      await settle(tester);
+      expect(position(view).pixels, greaterThan(0), reason: label);
+      await tester.tap(navTab(label));
+      await settle(tester, frames: 30);
+      expect(position(view).pixels, 0, reason: label);
+    }
   });
 
   testWidgets('keşfet araması: haberler, alan sekmeleri ve OWASP başlıkları aranır; popüler kutuda', (tester) async {
