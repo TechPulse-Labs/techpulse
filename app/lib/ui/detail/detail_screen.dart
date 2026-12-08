@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/glossary.dart';
+import '../../core/links.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
 import '../../state/feed_logic.dart';
@@ -108,8 +109,11 @@ class _DetailScreenState extends ConsumerState<DetailScreen> {
 
   Future<void> _openSource() async {
     ref.read(toastProvider.notifier).show('Orijinal kaynak açılıyor (${item.sourceName}).');
-    final uri = Uri.tryParse(item.url);
-    if (uri == null || !uri.hasScheme) return;
+    final uri = webUri(item.url);
+    if (uri == null) {
+      ref.read(toastProvider.notifier).show('Bağlantı açılamadı.');
+      return;
+    }
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {

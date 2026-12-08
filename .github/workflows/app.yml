@@ -38,7 +38,7 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -78,6 +78,28 @@ jobs:
           name: ekran-goruntuleri
           path: app/test/screenshots/goldens
           if-no-files-found: ignore
+
+      # Yayın anahtarı GitHub sırlarında durur (depoda değil). Sır yoksa APK eskisi gibi sabit debug anahtarıyla imzalanır.
+      - name: Yayın imza anahtarı
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::warning::RELEASE_KEYSTORE_BASE64 sırrı yok; APK debug anahtarıyla imzalanacak."
+            exit 0
+          fi
+          KS="$RUNNER_TEMP/release.jks"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KS"
+          {
+            echo "TP_RELEASE_STORE_FILE=$KS"
+            echo "TP_RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
+            echo "TP_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
+            echo "TP_RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Yayın anahtarı hazır."
 
       - name: Yayın APK'sı
         run: |
@@ -151,7 +173,7 @@ jobs:
       # Not: API 34 emülatöründe yazılım tabanlı grafik sürücüsü (SwiftShader), Impeller ile çok sayıda
       # haber görselini çizerken emülatörün kendisini çökertti (uygulamada çökme kaydı yoktu). API 28'de
       # Flutter Skia ile çizer ve emülatör kararlı çalışır.
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 28
           arch: x86_64
@@ -184,6 +206,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Derleme kanıtı (build provenance) için: APK'nın bu depodaki bu iş akışında derlendiği imzalanarak kaydedilir.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v5
 
@@ -191,12 +218,33 @@ jobs:
         with:
           name: TechPulse-apk
 
+      # İndiren herkes dosyanın değişmediğini SHA-256 özetiyle ve `gh attestation verify` ile doğrulayabilir.
+      - name: SHA-256 özetleri
+        run: sha256sum TechPulse.apk TechPulse-32bit.apk | tee SHA256SUMS.txt
+
+      - name: Derleme kanıtı
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            TechPulse.apk
+            TechPulse-32bit.apk
+
       - name: "GitHub Release: latest"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          {
+            echo "Derleme ${{ github.run_number }} · $(date -u '+%Y-%m-%d %H:%M UTC'). Telefona kurmak için **TechPulse.apk** dosyasını indirin. Çok eski (32 bit) bir telefonda kurulmazsa TechPulse-32bit.apk dosyasını deneyin."
+            echo
+            echo "SHA-256:"
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "Dosyanın bu depoda derlendiğini doğrulamak için: \`gh attestation verify TechPulse.apk --repo ${{ github.repository }}\`"
+          } > notes.md
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest TechPulse.apk TechPulse-32bit.apk \
+          gh release create latest TechPulse.apk TechPulse-32bit.apk SHA256SUMS.txt \
             --title "TechPulse (son sürüm)" \
-            --notes "Derleme ${{ github.run_number }} · $(date -u '+%Y-%m-%d %H:%M UTC'). Telefona kurmak için **TechPulse.apk** dosyasını indirin. Çok eski (32 bit) bir telefonda kurulmazsa TechPulse-32bit.apk dosyasını deneyin." \
+            --notes-file notes.md \
             --latest

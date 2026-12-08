@@ -42,6 +42,11 @@ class TopicHub extends ConsumerWidget {
             now: now,
           );
     final small = t.text(t.rem(0.72), color: t.c.textMuted, height: 1.6);
+    // "<- Keşfet" küçük bir yazı; dokunma alanı en az 48 dp olsun diye üst satır 48 dp yüksekliğindedir. Fazladan
+    // yükseklik üst boşluktan ve başlığa olan aralıktan düşülür, böylece görünüm değişmez.
+    const rowHeight = kMinInteractiveDimension;
+    final filterHeight = 14 + t.rem(0.375) * 2 + 2;
+    final slack = (rowHeight - filterHeight) / 2;
 
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
@@ -50,56 +55,68 @@ class TopicHub extends ConsumerWidget {
         slivers: [
           SliverToBoxAdapter(
             child: Container(
-              padding: EdgeInsets.fromLTRB(t.rem(1.25), t.rem(0.75), t.rem(1.25), t.rem(0.625)),
+              padding: EdgeInsets.fromLTRB(
+                t.rem(1.25),
+                (t.rem(0.75) - slack).clamp(0, t.rem(0.75)),
+                t.rem(1.25),
+                t.rem(0.625),
+              ),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: t.c.border)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Press(
-                        onTap: () => ref.read(navProvider.notifier).closeHub(),
-                        semanticLabel: 'Keşfet',
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TpIcon(TpGlyphs.arrowLeft, size: 14, color: t.c.textMuted),
-                            SizedBox(width: t.rem(0.375)),
-                            Text(
-                              'Keşfet',
-                              style: t.text(
-                                t.rem(0.75),
-                                weight: FontWeight.w500,
-                                color: t.c.textMuted,
-                                height: 1 / 0.75,
-                              ),
+                  SizedBox(
+                    height: rowHeight,
+                    child: Row(
+                      children: [
+                        Press(
+                          onTap: () => ref.read(navProvider.notifier).closeHub(),
+                          semanticLabel: 'Keşfet',
+                          child: Container(
+                            constraints: const BoxConstraints(minWidth: rowHeight, minHeight: rowHeight),
+                            padding: EdgeInsets.only(right: t.rem(1)),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TpIcon(TpGlyphs.arrowLeft, size: 14, color: t.c.textMuted),
+                                SizedBox(width: t.rem(0.375)),
+                                Text(
+                                  'Keşfet',
+                                  style: t.text(
+                                    t.rem(0.75),
+                                    weight: FontWeight.w500,
+                                    color: t.c.textMuted,
+                                    height: 1 / 0.75,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      if (!tab.owasp)
-                        IconBoxButton(
-                          glyph: TpGlyphs.sliders,
-                          iconSize: 14,
-                          padding: t.rem(0.375),
-                          radius: t.rem(0.5),
-                          dot: filter.active,
-                          dotInset: t.rem(0.25),
-                          tooltip: 'Sırala ve Filtrele',
-                          onTap: () => showFilterSheet(
-                            context,
-                            title: 'Bölüm Filtresi',
-                            initial: filter,
-                            chronological: true,
-                            onApply: (f) => ref.read(hubFilterProvider.notifier).set(f),
                           ),
                         ),
-                    ],
+                        const Spacer(),
+                        if (!tab.owasp)
+                          IconBoxButton(
+                            glyph: TpGlyphs.sliders,
+                            iconSize: 14,
+                            padding: t.rem(0.375),
+                            radius: t.rem(0.5),
+                            dot: filter.active,
+                            dotInset: t.rem(0.25),
+                            tooltip: 'Sırala ve Filtrele',
+                            onTap: () => showFilterSheet(
+                              context,
+                              title: 'Bölüm Filtresi',
+                              initial: filter,
+                              chronological: true,
+                              onApply: (f) => ref.read(hubFilterProvider.notifier).set(f),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: t.rem(0.625)),
+                  SizedBox(height: (t.rem(0.625) - slack).clamp(0, t.rem(0.625))),
                   Text(
                     area.label,
                     style: t.text(t.rem(1.125), weight: FontWeight.w700, tracking: Tp.tight, height: 1.75 / 1.125),

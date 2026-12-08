@@ -13,6 +13,16 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Gerçek yayın anahtarı yalnızca CI'da, GitHub sırrından (RELEASE_KEYSTORE_BASE64) çözülerek verilir; depoda
+        // durmaz. Tanımlı değilse (yerel derleme, sır eklenmeden önce) eski davranış sürer: sabit debug anahtarı.
+        System.getenv("TP_RELEASE_STORE_FILE")?.takeIf { file(it).exists() }?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("TP_RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("TP_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("TP_RELEASE_KEY_PASSWORD")
+            }
+        }
     }
     namespace = "com.techpulse.techpulse"
     compileSdk = flutter.compileSdkVersion
@@ -43,7 +53,7 @@ android {
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }

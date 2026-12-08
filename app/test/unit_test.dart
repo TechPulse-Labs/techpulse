@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:techpulse/core/areas.dart';
 import 'package:techpulse/core/format.dart';
 import 'package:techpulse/core/glossary.dart';
+import 'package:techpulse/core/links.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/core/theme.dart';
@@ -25,6 +26,27 @@ import 'package:techpulse/state/providers.dart';
 import 'helpers.dart';
 
 void main() {
+  group('Dış bağlantılar', () {
+    test('yalnızca http ve https adresleri açılır', () {
+      expect(webUri('https://example.com/a?b=1')?.host, 'example.com');
+      expect(webUri(' http://example.com '), isNotNull);
+      expect(webUri('HTTPS://Example.com'), isNotNull);
+      for (final bad in [
+        null,
+        '',
+        'intent://h/abc#Intent;scheme=x;end',
+        'file:///data/data/com.techpulse.techpulse/databases/x.db',
+        'content://sms/inbox',
+        'javascript:alert(1)',
+        'techpulse://h/abcdef123456',
+        'https://',
+        '/relative/path',
+      ]) {
+        expect(webUri(bad), isNull, reason: '$bad');
+      }
+    });
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(initTestLocale);
 
