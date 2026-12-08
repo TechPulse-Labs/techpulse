@@ -509,7 +509,7 @@ class Wordmark extends StatelessWidget {
 // Haber görseli
 // ---------------------------------------------------------------------------
 
-/// Haber görseli: yüklenirken ve görsel yoksa koyu zemin üzerinde alanın simgesi.
+/// Haber görseli: haberin kendi görseli; görsel yoksa ya da açılamazsa alanın kapak görseli.
 class NewsImage extends StatelessWidget {
   const NewsImage({super.key, required this.url, required this.area});
 
@@ -543,7 +543,20 @@ class _Placeholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tp;
-    final colors = area != null ? t.c.area(area!) : null;
+    final a = area;
+    if (a != null) {
+      // Alanın kapak görseli (assets/covers); okunamazsa aşağıdaki simgeli zemin çizilir.
+      return Image.asset(
+        'assets/covers/${a.name}.webp',
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _gradient(t, a),
+      );
+    }
+    return _gradient(t, null);
+  }
+
+  Widget _gradient(Tp t, Area? area) {
+    final colors = area != null ? t.c.area(area) : null;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -555,7 +568,7 @@ class _Placeholder extends StatelessWidget {
       alignment: Alignment.center,
       child: area == null
           ? null
-          : TpIcon(areaGlyph(area!), size: 36, color: Colors.white.withValues(alpha: 0.55), strokeWidth: 1.5),
+          : TpIcon(areaGlyph(area), size: 36, color: Colors.white.withValues(alpha: 0.55), strokeWidth: 1.5),
     );
   }
 }
