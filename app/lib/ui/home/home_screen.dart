@@ -85,10 +85,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     final filter = ref.watch(homeFilterProvider);
     final news = ref.watch(newsProvider);
     final now = ref.watch(clockProvider)();
-    // "1 ay" ve "1 yıl" filtrelerinde akıştan düşmüş haberler de (arşiv kartları) listelenir.
-    final longRange = filter.time == TimeFilter.month || filter.time == TimeFilter.year;
+    // "1 ay" filtresinde 30 günlük, "1 yıl" filtresinde bir yıllık arşiv kartları da listelenir.
     final items = homeFeed(
-      ref.watch(longRange ? extendedArticlesProvider : articlesProvider),
+      ref.watch(switch (filter.time) {
+        TimeFilter.month => extendedArticlesProvider,
+        TimeFilter.year => yearArticlesProvider,
+        _ => articlesProvider,
+      }),
       tab: tab,
       interests: settings.interests,
       time: filter.time,

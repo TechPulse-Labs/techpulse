@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../core/links.dart';
 import '../data/data_source.dart';
 import '../data/models.dart';
 import 'providers.dart';
@@ -26,7 +28,12 @@ Future<void> openNewsCard(WidgetRef ref, NewsItem item) async {
     return;
   }
   final toast = ref.read(toastProvider.notifier);
-  if (!await openArticleById(ref, item.id)) toast.show('Haber açılamadı. İnternet bağlantınızı kontrol edin.');
+  if (await openArticleById(ref, item.id)) return;
+  // 30 günden eski haberin metni arşivde yok: haber kaynağın sitesinde açılır.
+  final uri = webUri(item.url);
+  final old = ref.read(clockProvider)().difference(item.publishedAt) > const Duration(days: 30);
+  if (old && uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+  toast.show('Haber açılamadı. İnternet bağlantınızı kontrol edin.');
 }
 
 /// Akıştan düşmüş bir haberi arşivden (v1/archive) okur; bulunamazsa null.
