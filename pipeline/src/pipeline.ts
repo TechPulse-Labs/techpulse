@@ -6,7 +6,7 @@ import { fetchTrendingRepos } from './sources/github.ts';
 import { fetchHackerNews } from './sources/hackernews.ts';
 import { enrichModel, fetchDailyPapers, fetchTrendingModels } from './sources/huggingface.ts';
 import { fetchKev } from './sources/kev.ts';
-import { fetchFeed } from './sources/rss.ts';
+import { fetchFeed, normalizeImageUrl } from './sources/rss.ts';
 import type { TranslateFn } from './mt.ts';
 import { isPromotion, isRelevant } from './classify.ts';
 import { fetchArticle, type ArticlePage } from './article.ts';
@@ -234,6 +234,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // 4) Türkçe metinler. Yapay zekâ editörü varsa kaynakları okuyup özgün metin yazar; yoksa (veya editör
   //    durursa) açık kaynak OPUS-MT ile başlık ve kısa açıklama çevrilir.
   applyCategories(state);
+  dropUnrelatedImages(state);
   // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
   const weekly = await buildWeekly(state.news, previousWeekly, options.llm, now);
   let editor: EditorSummary | null = null;
@@ -248,7 +249,6 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       deadlineMs: options.aiDeadlineMs,
       feedContent,
       fetchPage: fetchers.page,
-      findImage: fetchers.image,
     });
   } else {
     await fetchNewImages(state, fetchers, now);
@@ -318,6 +318,17 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   await writeHub(options.outDir, hub, generatedAt);
   await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl });
   return { state: output, meta, weekly };
+}
+
+/**
+ * Haberle ilgisi olmayan görselleri kaldırır: eski sürümlerin konu adıyla Wikipedia'dan bulduğu görseller ve profil
+ * fotoğrafları. Görseli olmayan haberde uygulama alanın kapak görselini gösterir.
+ */
+function dropUnrelatedImages(state: State): void {
+  for (const item of state.news) {
+    const url = item.imageUrl;
+    if (url && (url.startsWith('https://upload.wikimedia.org/') || !normalizeImageUrl(url))) item.imageUrl = null;
+  }
 }
 
 /** Editör yokken: bu çalışmada ilk kez görülen ve görseli olmayan haberlerin sayfasından kapak görselini okur. */

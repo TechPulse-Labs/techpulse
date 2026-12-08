@@ -334,7 +334,7 @@ void main() {
     await openFirstCard(tester);
     await tapText(tester, 'Kaydet');
     expect(find.text('Haber kaydedilenlere eklendi.'), findsOneWidget);
-    expect(find.text('Kaydedildi — Çalışma Notu Ekle'), findsOneWidget);
+    expect(find.text('Çalışma Notu Ekle'), findsOneWidget);
     expect(find.text('Atla'), findsOneWidget);
     await tester.enterText(find.byType(TextField).last, 'Tez için örnek');
     await settle(tester);
