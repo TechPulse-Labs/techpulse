@@ -1,20 +1,25 @@
 name: Uygulama
 
-# Her değişiklikte: kod analizi, testler, ekran görüntüleri, yayın APK'sı, Android emülatöründe
-# açılış denemesi ve "latest" GitHub Release'ine APK yükleme.
+# Her değişiklikte: kod analizi, testler (veri hattıyla sözleşme testi dahil), ekran görüntüleri, yayın APK'sı,
+# Android emülatöründe açılış denemesi ve "latest" GitHub Release'ine APK yükleme.
+# Pull request'lerde aynı denetimler çalışır, ama hiçbir şey yayımlanmaz ve hiçbir dala yazılmaz.
 
 on:
   push:
     branches: [main]
     paths: ["app/**", "tools/**", ".github/workflows/app.yml"]
+  pull_request:
+    paths: ["app/**", "tools/**", "pipeline/**", ".github/workflows/app.yml"]
   workflow_dispatch:
 
+# main'deki derlemeler sırayla çalışır ve yarıda kesilmez: yayın adımı iptal edilirse sürüm yarım kalabilirdi.
+# Aynı pull request'e yeni commit gelince eski denetim iptal edilir.
 concurrency:
-  group: app-build
-  cancel-in-progress: true
+  group: app-${{ github.event_name == 'pull_request' && github.head_ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FLUTTER_VERSION: "3.47.x"
@@ -24,6 +29,8 @@ jobs:
     name: Analiz, test, APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write # ci-app dalına ekran görüntüleri ve main'e platform klasörleri (yalnızca main'de)
     defaults:
       run:
         working-directory: app
@@ -65,7 +72,23 @@ jobs:
       - name: Kod analizi
         run: flutter analyze --no-fatal-infos
 
+      # Sözleşme testi için örnek yayın: bu depodaki veri hattı koduyla, ağa çıkmadan üretilir
+      # (app/test/contract_test.dart okur).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+
+      - name: Sözleşme testi için örnek yayın
+        working-directory: pipeline
+        run: |
+          npm ci
+          node test/contract.ts ../app/build/contract
+
       - name: Testler
+        env:
+          CONTRACT_DIR: build/contract
         run: flutter test --exclude-tags screenshots --reporter expanded
 
       - name: Ekran görüntüleri
@@ -120,13 +143,26 @@ jobs:
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk ../TechPulse-x86_64.apk
           ls -lh ../TechPulse*.apk
 
+      # Bildirim simgesi Dart kodunda yalnızca adıyla geçtiği için kaynak küçültme onu silebilir; silinirse telefona
+      # hiçbir bildirim gelmez (res/raw/keep.xml korur). Yayın APK'larında simgenin durduğu burada denetlenir.
+      - name: Bildirim simgesi APK'da mı?
+        run: |
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          for apk in ../TechPulse.apk ../TechPulse-32bit.apk ../TechPulse-x86_64.apk; do
+            if ! "$AAPT2" dump resources "$apk" | grep -q "drawable/ic_notification"; then
+              echo "::error::$apk içinde bildirim simgesi (drawable/ic_notification) yok; bildirimler çalışmaz."
+              exit 1
+            fi
+          done
+          echo "Bildirim simgesi bütün APK'larda var."
+
       - uses: actions/upload-artifact@v5
         with:
           name: TechPulse-apk
           path: TechPulse*.apk
 
       - name: Ekran görüntülerini ve APK'yı ci-app dalına gönder
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -157,6 +193,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write # ci-emulator dalına ekran görüntüleri (yalnızca main'de)
     steps:
       - uses: actions/checkout@v5
 
@@ -193,7 +231,7 @@ jobs:
           path: emulator-shots
 
       - name: Emülatör ekranlarını ci-emulator dalına gönder
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -203,7 +241,7 @@ jobs:
   release:
     name: APK'yı yayımla
     needs: emulator
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Derleme kanıtı (build provenance) için: APK'nın bu depodaki bu iş akışında derlendiği imzalanarak kaydedilir.
@@ -243,8 +281,20 @@ jobs:
             echo
             echo "Dosyanın bu depoda derlendiğini doğrulamak için: \`gh attestation verify TechPulse.apk --repo ${{ github.repository }}\`"
           } > notes.md
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest TechPulse.apk TechPulse-32bit.apk SHA256SUMS.txt \
-            --title "TechPulse (son sürüm)" \
-            --notes-file notes.md \
-            --latest
+          # Sürüm silinip yeniden oluşturulmaz, yerinde güncellenir: silmek, arada indirme bağlantısını
+          # (releases/latest/download/TechPulse.apk) ve uygulamadaki "Yeni sürüm var" denetimini 404'e düşürüyordu.
+          # Önce dosyalar yüklenir, sonra notlar ("Derleme N") güncellenir; böylece uygulama yeni derlemeyi ancak
+          # APK indirilebilir olduğunda görür.
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest TechPulse.apk TechPulse-32bit.apk SHA256SUMS.txt --clobber
+            gh release edit latest --title "TechPulse (son sürüm)" --notes-file notes.md --latest
+            # "latest" etiketi bu derlemenin commit'ine taşınır (sürümdeki kaynak kodu arşivleri de güncel kalır).
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true > /dev/null \
+              || echo "::warning::latest etiketi taşınamadı; APK ve sürüm notları yine de güncel."
+          else
+            gh release create latest TechPulse.apk TechPulse-32bit.apk SHA256SUMS.txt \
+              --target "$GITHUB_SHA" \
+              --title "TechPulse (son sürüm)" \
+              --notes-file notes.md \
+              --latest
+          fi

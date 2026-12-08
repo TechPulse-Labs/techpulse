@@ -5,7 +5,7 @@ import { SCHEMA_VERSION } from './types.ts';
 import { areaLabel } from './areas.ts';
 import { isOwnImage } from './images.ts';
 import { isPromo } from './promo.ts';
-import { fetchJson, log, mapLimit } from './util.ts';
+import { fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
 
 /**
  * Paylaşılan haberler. Uygulamadaki "Paylaş" bağlantısı `<site>/h/<kimlik>` sayfasını açar: sayfada haberin başlığı,
@@ -50,8 +50,8 @@ export async function loadArchive(options: { previousBaseUrl?: string; previousD
       if (options.previousBaseUrl) {
         return await fetchJson<T>(`${options.previousBaseUrl.replace(/\/+$/, '')}/${path}?t=${Date.now()}`, { retries: 1, timeoutMs: 30_000 });
       }
-    } catch {
-      // İlk çalışmada arşiv yoktur.
+    } catch (error) {
+      previousReadFailed(path, error);
     }
     return null;
   };
@@ -122,6 +122,31 @@ export async function writeArchive(
   const pages = join(outDir, 'h');
   await mkdir(pages, { recursive: true });
   for (const item of items) await writeFile(join(pages, `${item.id}.html`), sharePage(item, options));
+}
+
+/**
+ * 30 günlük arşivden düşmüş ama bir yıllık kartlarda (yearcards.ts) duran haberlerin paylaşım sayfaları. Bu sayfalarda
+ * haberin metni yoktur; başlık, özet, görsel ve kaynağın bağlantısı vardır. Böylece paylaşılan bir bağlantı (ör.
+ * LinkedIn gönderisindeki) haber arşivden düşünce kırılmaz, bir yıl boyunca açılır. Yazılan sayfa sayısını döndürür.
+ */
+export async function writeCardPages(
+  outDir: string,
+  cards: ReadonlyArray<Record<string, unknown>>,
+  skip: ReadonlySet<string>,
+  options: ShareOptions,
+): Promise<number> {
+  const pages = join(outDir, 'h');
+  await mkdir(pages, { recursive: true });
+  let written = 0;
+  for (const card of cards) {
+    const id = card['id'];
+    if (typeof id !== 'string' || !/^[0-9a-f]{12,40}$/.test(id) || skip.has(id)) continue;
+    if (typeof card['url'] !== 'string' || typeof card['publishedAt'] !== 'string') continue;
+    const item = { ...card, content: null } as unknown as NewsItem;
+    await writeFile(join(pages, `${id}.html`), sharePage(item, options));
+    written++;
+  }
+  return written;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };

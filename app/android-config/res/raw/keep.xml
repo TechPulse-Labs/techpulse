@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TechPulse: bildirim simgesi Dart kodunda yalnızca adıyla ("ic_notification") geçer. Yayın derlemesindeki kaynak
+     küçültme (shrinkResources) bu yüzden simgeyi kullanılmıyor sanıp siliyordu; simge yoksa bildirim eklentisi
+     başlatılamıyor ve telefona hiçbir bildirim gelmiyordu. Bu dosya simgeyi korur.
+     https://developer.android.com/topic/performance/app-optimization/customize-which-resources-to-keep -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_notification" />

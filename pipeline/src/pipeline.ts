@@ -18,10 +18,10 @@ import { buildWeekly, type Weekly } from './weekly.ts';
 import { runEditor, type EditorSummary } from './writer.ts';
 import type { AiModel, Envelope, FeedSource, Meta, Paper, RawNews, Repo, SourceStatus, State, Vulnerability } from './types.ts';
 import { SCHEMA_VERSION } from './types.ts';
-import { errorMessage, fetchJson, log, mapLimit } from './util.ts';
+import { errorMessage, fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
 import { upgrade, validate } from './validate.ts';
 import { collectHub, defaultHubFetchers, emptyHub, loadPreviousHub, writeExtras, writeHub, type ExtrasSummary, type HubFetchers } from './hub.ts';
-import { loadArchive, updateArchive, writeArchive } from './share.ts';
+import { loadArchive, updateArchive, writeArchive, writeCardPages } from './share.ts';
 import { loadMonthCards, updateMonthCards, writeMonthCards } from './yearcards.ts';
 
 export interface Fetchers {
@@ -83,7 +83,8 @@ async function loadPreviousWeekly(options: PipelineOptions): Promise<Weekly | nu
       return null;
     }
     return weekly && typeof weekly.generatedAt === 'string' && weekly.areas && weekly.topics ? weekly : null;
-  } catch {
+  } catch (error) {
+    previousReadFailed('weekly.json', error);
     return null;
   }
 }
@@ -106,7 +107,7 @@ async function loadPrevious(options: PipelineOptions): Promise<State> {
         const items = Array.isArray(envelope.items) ? envelope.items.map((item) => upgrade[key](item)) : [];
         (state as unknown as Record<FileKey, unknown[]>)[key] = validate[key](items, warn);
       } catch (error) {
-        log.info(`Önceki ${key}.json okunamadı (ilk çalışmada normaldir): ${errorMessage(error)}`);
+        previousReadFailed(`${key}.json`, error);
       }
     }),
   );
@@ -336,7 +337,11 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const shownIds = new Set(output.news.filter((n) => !n.hidden && n.area !== null && n.content !== null).map((n) => n.id));
   await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl, inFeed: shownIds });
   // "1 yıl" filtresi için bir yıllık metinsiz kartlar (aylık dosyalar).
-  await writeMonthCards(options.outDir, updateMonthCards(previousMonthCards, archive, output.news, now), generatedAt);
+  const monthCards = updateMonthCards(previousMonthCards, archive, output.news, now);
+  await writeMonthCards(options.outDir, monthCards, generatedAt);
+  // Arşivden düşen haberlerin paylaşım bağlantıları da bir yıl boyunca açılsın (metinsiz, kaynağa bağlantılı sayfa).
+  const cardPages = await writeCardPages(options.outDir, monthCards, new Set(archive.map((n) => n.id)), { siteUrl, apkUrl });
+  if (cardPages > 0) log.info(`Arşivden düşmüş haberler için paylaşım sayfası: ${cardPages}`);
   return { state: output, meta, weekly };
 }
 

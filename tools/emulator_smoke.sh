@@ -168,5 +168,23 @@ if ! adb shell pidof "$PKG" > /dev/null; then
   echo "HATA: uygulama çalışmıyor"
   exit 1
 fi
+
+# Telefon bildirimleri: eklenti başlatılabildi mi (ör. bildirim simgesi APK'dan silinmişse başlatılamaz), "Yeni
+# haberler" bildirim kanalı oluştu mu ve arka plan denetimi (WorkManager) kaydedildi mi?
+if grep -E "Telefon bildirimleri başlatılamadı|Bildirim izni istenemedi|Bildirim gösterilemedi|Arka plan denetimi kaydedilemedi" "$OUT/logcat.txt"; then
+  echo "HATA: telefon bildirimleri başlatılamadı"
+  exit 1
+fi
+adb shell dumpsys notification | tr -d '\r' > "$OUT/bildirimler.txt"
+if ! grep -q "yeni-haberler" "$OUT/bildirimler.txt"; then
+  echo "HATA: \"Yeni haberler\" bildirim kanalı oluşmadı"
+  grep -n -A3 "$PKG" "$OUT/bildirimler.txt" | head -20 || true
+  exit 1
+fi
+if ! adb shell dumpsys jobscheduler | tr -d '\r' | grep -q "$PKG/androidx.work"; then
+  echo "HATA: arka plan bildirim denetimi (WorkManager) kaydedilmedi"
+  exit 1
+fi
+echo "Telefon bildirimleri hazır: kanal ve arka plan denetimi var."
 grep -E "flutter|TechPulse" "$OUT/logcat.txt" | tail -40 || true
 echo "Duman testi başarılı."

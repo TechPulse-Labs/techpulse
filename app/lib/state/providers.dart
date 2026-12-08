@@ -239,7 +239,9 @@ abstract final class PrefKeys {
   static const notifications = 'techpulse_notifications';
   static const notifiedIds = 'techpulse_notified_ids';
   static const notificationOrder = 'techpulse_notification_order';
-  static const notificationPermissionAsked = 'techpulse_notification_permission_asked';
+  // "_v2": önceki sürümlerde bildirim eklentisi yayın derlemesinde başlatılamadığı için izin penceresi hiç
+  // görünmeden "soruldu" sayılmıştı; bu sürümde herkese bir kez daha sorulur.
+  static const notificationPermissionAsked = 'techpulse_notification_permission_asked_v2';
 }
 
 @immutable

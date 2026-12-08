@@ -13,8 +13,13 @@ import '../state/providers.dart';
 /// Telefon bildirimleri. Seçili alanlara gelen her yeni haber ve yazı, uygulamadaki bildirim listesine eklenir ve
 /// telefona da SMS gibi bildirim olarak gelir: uygulama açıkken akış yenilenince, uygulama kapalıyken de yarım saatte
 /// bir (Android'in uygun gördüğü zamanda, internet varken) arka planda denetlenir. Bir denetimde çok haber gelirse en
-/// yeni üçü ayrı ayrı, kalanı "N yeni haber daha" özetiyle tek grupta gösterilir. İzin, uygulama ilk açıldığında
-/// (tanıtım ekranı görününce) istenir; telefonun ayarlarından da açılıp kapatılabilir.
+/// yeni üçü ayrı ayrı, kalanı "N yeni haber daha" özetiyle tek grupta gösterilir. İzin, tanıtım ve tercihler
+/// bitince bir kez istenir; Ayarlar → "Telefon bildirimleri" satırından ve telefonun ayarlarından da açılıp kapatılır.
+/// Bildirimler kilit ekranında da görünür (telefonun kilit ekranı ayarı izin veriyorsa; kullanıcı orada gizleyebilir).
+///
+/// Not: Bildirim simgesi (`ic_notification`) Dart kodunda yalnızca adıyla geçtiği için yayın derlemesindeki kaynak
+/// küçültme onu silebilir; silinirse eklenti başlatılamaz ve hiçbir bildirim gelmez. Bu yüzden simge
+/// `res/raw/keep.xml` ile korunur ve CI, yayın APK'sında simgenin durduğunu denetler.
 abstract final class PhoneNotifications {
   static const syncTask = 'techpulse-akis-denetimi';
   static const syncInterval = Duration(minutes: 30);
@@ -46,7 +51,18 @@ abstract final class PhoneNotifications {
         groupKey: _groupKey,
         setAsGroupSummary: summary,
         styleInformation: style,
+        visibility: NotificationVisibility.public,
       );
+
+  static const _channel = AndroidNotificationChannel(
+    _channelId,
+    'Yeni haberler',
+    description: 'Seçtiğiniz alanlardaki yeni teknoloji haberleri ve yazıları',
+    importance: Importance.high,
+  );
+
+  static AndroidFlutterLocalNotificationsPlugin? get _androidPlugin =>
+      _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
 
   static bool _foregroundReady = false;
 
@@ -68,10 +84,28 @@ abstract final class PhoneNotifications {
   static Future<bool> requestPermission() async {
     try {
       await _ensureForeground();
-      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      return await android?.requestNotificationsPermission() ?? false;
+      return await _androidPlugin?.requestNotificationsPermission() ?? false;
     } catch (error) {
       debugPrint('Bildirim izni istenemedi: $error');
+      return false;
+    }
+  }
+
+  /// Telefonun bu uygulamanın bildirimlerine izin verip vermediği; bilinemiyorsa (test, Android dışı) null.
+  static Future<bool?> enabled() async {
+    try {
+      return await _androidPlugin?.areNotificationsEnabled();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Telefonun bu uygulama için bildirim ayarlarını açar (açma/kapatma, kilit ekranında gösterme, ses).
+  static Future<bool> openSettings() async {
+    try {
+      return await _androidPlugin?.openAppNotificationSettings() ?? false;
+    } catch (error) {
+      debugPrint('Bildirim ayarları açılamadı: $error');
       return false;
     }
   }
@@ -123,10 +157,17 @@ abstract final class PhoneNotifications {
   static Future<void> start() async {
     try {
       await _ensureForeground();
-      final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      final android = _androidPlugin;
       await android?.deleteNotificationChannel(channelId: _oldChannelId);
+      // Kanal baştan oluşturulur: telefonun ayarlarında "Yeni haberler" türü ilk bildirimden önce de görünür.
+      await android?.createNotificationChannel(_channel);
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) opened.value = launch!.notificationResponse?.payload;
+    } catch (error) {
+      debugPrint('Telefon bildirimleri başlatılamadı: $error');
+    }
+    // Arka plan görevi bildirim eklentisinden bağımsız kaydedilir; biri hata verirse öteki yine çalışır.
+    try {
       await Workmanager().initialize(callbackDispatcher);
       // Uygulama kapalıyken de yarım saatte bir denetlenir; önceki sürümlerden kalan saatlik görev yenisiyle
       // güncellenir.
@@ -138,7 +179,7 @@ abstract final class PhoneNotifications {
         existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       );
     } catch (error) {
-      debugPrint('Telefon bildirimleri başlatılamadı: $error');
+      debugPrint('Arka plan denetimi kaydedilemedi: $error');
     }
   }
 
