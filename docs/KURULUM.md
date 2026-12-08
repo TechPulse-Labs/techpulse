@@ -11,7 +11,7 @@ Bu rehber, hiç mobil programlama bilmeyen biri için adım adım yazıldı.
 5. **Yükle**'ye dokunun. Google Play Protect bir uyarı gösterirse **Yine de yükle** deyin. Uyarının nedeni uygulamanın Google Play'den değil, bizim derlememizden gelmesidir.
 6. Uygulamayı açın. İlk açılışta adınızı (isteğe bağlı) ve takip etmek istediğiniz konuları seçin; seçtiğiniz konular Akış'taki "Sizin İçin" görünümünü oluşturur. İlk açılışta internet gerekir; sonraki açılışlarda son veriler internetsiz de görünür.
 
-**Nerede ne var?** Alt çubukta beş sekme vardır: **Akış** ("Sizin İçin" / "Tüm Gündem", filtre düğmesiyle konu, zaman ve sıralama), **Keşfet** (arama, popüler haberler, gündemdeki konular, bütün konular), **Radar** (yapay zekâ modelleri, makaleler, GitHub projeleri ve aktif siber tehditler), **Kaydedilen** (kaydet simgesine dokunduğunuz her şey; telefonda saklanır) ve **Profil** (adınız, ilgi alanlarınız, görünüm ve okuma ayarları, okuma geçmişi, verileri silme). Logoya dokunmak sayfanın başına döner; zaten baştaysanız haberleri yeniler.
+**Nerede ne var?** Alt çubukta dört sekme vardır: **Akış** ("Sizin İçin" / "Tümü", filtre düğmesiyle zaman ve sıralama, zil simgesiyle bildirimler), **Keşfet** (uygulamanın tamamında arama, "Bu Hafta Ne Değişti?", sekiz alan ve her alanın sayfası, popüler haberler, gündemdeki konular), **Kaydedilen** (kaydettiğiniz haberler ve notlarınız; telefonda saklanır, internetsiz de açılır) ve **Ayarlar** (adınız, ilgi alanlarınız, tema, yazı boyutu, okuma geçmişi, yedekleme, verileri silme). Logoya dokunmak sayfanın başına döner; zaten baştaysanız haberleri yeniler.
 
 **Güncelleme:** Yeni bir sürüm çıktığında aynı adımları tekrarlayın. Yeni APK eskisinin üstüne kurulur ve kaydedilenler silinmez.
 
@@ -20,11 +20,11 @@ Bu rehber, hiç mobil programlama bilmeyen biri için adım adım yazıldı.
 ## 2. Veriler nasıl güncelleniyor?
 
 * GitHub Actions'taki **Veri hattı** iş akışı saatte bir (her saatin 23. dakikasında) kendiliğinden çalışır.
-* 40 kaynağı okur; yeni haberlerin kaynak sayfasını okuyup **yapay zekâ editörüyle** (Claude Haiku 5.5) Türkçe başlık, kısa özet ve ayrıntılı anlatım yazar; sonucu şu adreste yayınlar: `https://techpulse-labs.github.io/techpulse/`
-* Editör, depo ayarlarındaki **ANTHROPIC_API_KEY** adlı gizli anahtarı kullanır (GitHub'da depo → **Settings → Secrets and variables → Actions**). Anahtarı kimseyle paylaşmayın, koda veya sohbete yapıştırmayın. Anahtar silinirse veri hattı durmaz; yedek olarak OPUS-MT makine çevirisine döner.
-* Maliyet: Anthropic hesabından ölçülen kullanımla ayda yaklaşık 5 ABD doları. Anthropic Console'da aylık harcama sınırı koymanızı öneririz.
+* 180'den fazla yayıncı akışını ve Hacker News, Hugging Face, GitHub, NVD, CISA gibi kaynakları okur; yeni haberlerin kaynak sayfasını okuyup **yapay zekâ editörüyle** Türkçe başlık, kısa özet ve ayrıntılı anlatım yazar; sonucu şu adreste yayınlar: `https://techpulse-labs.github.io/techpulse/`
+* Editör, depo ayarlarında **GEMINI_API_KEY** tanımlıysa Google Gemini'yi, yoksa **ANTHROPIC_API_KEY** ile Claude Haiku 5.5'i kullanır (GitHub'da depo → **Settings → Secrets and variables → Actions**). Anahtarı kimseyle paylaşmayın, koda veya sohbete yapıştırmayın. İki anahtar da yoksa veri hattı durmaz; yedek olarak OPUS-MT makine çevirisine döner.
+* Maliyet: Gemini ücretsiz katmanla çalışır. Claude kullanılıyorsa Anthropic hesabından ölçülen kullanımla ayda yaklaşık 5 ABD doları; Anthropic Console'da aylık harcama sınırı koymanızı öneririz.
 * **Elle çalıştırmak için:** GitHub'da depoyu açın → **Actions** → soldan **Veri hattı** → sağdaki **Run workflow** → yeşil **Run workflow** düğmesi.
-* Uygulamada **Profil → Kaynaklar ve Veri** ekranı, her kaynağın son çalışmada okunup okunamadığını gösterir.
+* Her kaynağın son çalışmada okunup okunamadığı, yayımlanan `v1/meta.json` dosyasında ve Actions'taki çalışma özetinde görünür.
 
 ## 3. Kodu bilgisayarda açmak ve çalıştırmak (isteğe bağlı, sunum için)
 
@@ -61,10 +61,10 @@ Kod GitHub'daki depoya gönderildiğinde **Uygulama** iş akışı kendiliğinde
 
 | Sorun | Çözüm |
 |---|---|
-| Uygulama "İlk kullanım için internet gerekiyor" diyor | İnternete bağlanıp **Tekrar dene**'ye dokunun. |
-| Listenin üstünde "Kaynak verisi … güncellendi; yeni veri bekleniyor" yazıyor | Veri hattı birkaç saattir çalışmamış. GitHub → Actions → Veri hattı'ndan son çalışmaya bakın veya elle çalıştırın. |
-| Bir haberin başlığı İngilizce, ayrıntıda "Ayrıntılı anlatım hazırlanıyor" yazıyor | Editör o haberi bir sonraki saatlik çalışmada yazar. Uzun süre böyle kalıyorsa Actions'ta Veri hattı'nın son çalışmasını açın; özetteki `"editor"` bölümünün `note` satırı anahtar veya bakiye sorununu gösterir. |
-| Editör hiç yazmıyor, özet "ANTHROPIC_API_KEY tanımlı değil" diyor | Settings → Secrets and variables → Actions'ta anahtarın adı tam olarak `ANTHROPIC_API_KEY` olmalı. |
+| Uygulama "Akış yüklenemedi" diyor | İnternete bağlanıp akışı aşağı çekerek yenileyin. |
+| Akışta saatlerdir yeni haber yok | Veri hattı birkaç saattir çalışmamış olabilir. GitHub → Actions → Veri hattı'ndan son çalışmaya bakın veya elle çalıştırın. |
+| Bir haberin başlığı İngilizce ya da ayrıntılı anlatımı yok | Editör o haberi bir sonraki saatlik çalışmada yazar. Uzun süre böyle kalıyorsa Actions'ta Veri hattı'nın son çalışmasını açın; özetteki `"editor"` bölümünün `note` satırı anahtar veya bakiye sorununu gösterir. |
+| Editör hiç yazmıyor, özet "GEMINI_API_KEY veya ANTHROPIC_API_KEY tanımlı değil" diyor | Settings → Secrets and variables → Actions'ta anahtarın adı tam olarak `GEMINI_API_KEY` ya da `ANTHROPIC_API_KEY` olmalı. |
 | Saatlik çalışmalar hiç başlamıyor veya gecikiyor | GitHub, zamanlanmış işleri yoğun saatlerde geciktirebilir; yeni açılmış depolarda bu gecikme daha uzun olabilir. Beklemeden güncellemek için Veri hattı'nı elle çalıştırın (bölüm 2). |
 | Actions sayfasında "This scheduled workflow is disabled" yazıyor | Açık depolarda 60 gün hiç değişiklik yapılmazsa GitHub saatlik çalışmayı kapatır. Actions → Veri hattı → **Enable workflow** düğmesine basın. |
 | `flutter` komutu tanınmıyor | PATH adımını kontrol edin ve yeni bir terminal açın. |
