@@ -53,6 +53,10 @@ flutter run
 
 Veri hattı, kullanılan teknolojiler, proje yapısı ve testler: [docs/MIMARI.md](docs/MIMARI.md)
 
+## Gizlilik ve güvenlik
+
+Uygulamada hesap, reklam ya da analitik yoktur; kaydettikleriniz yalnızca telefonunuzda durur ve uygulama hiçbir bilgiyi dışarı göndermez. Ayrıntılar: [docs/GIZLILIK.md](docs/GIZLILIK.md). Güvenlik açığı bildirmek için: [SECURITY.md](SECURITY.md)
+
 ## Ekip
 
 - **Esma Nur Yıldızhan** · [@esmanuryildizhan](https://github.com/esmanuryildizhan)
