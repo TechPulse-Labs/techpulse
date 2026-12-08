@@ -461,8 +461,8 @@ void main() {
       expect(await store.readCache('weekly'), isNull);
     });
 
-    test('yalnızca haberler ve haftalık özet indirilir; kaldırılan bölümlerin eski önbelleği silinir', () async {
-      expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json']);
+    test('haberler, özet ve arşiv kartları indirilir; kaldırılan bölümlerin eski önbelleği silinir', () async {
+      expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json', 'archive/cards.json']);
       await store.writeCache('news', fixture('news.json'));
       await store.writeCache('weekly', fixture('weekly.json'));
       for (final old in ['models', 'papers', 'security', 'cves', 'releases', 'datasets', 'incidents', 'games']) {
