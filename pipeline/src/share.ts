@@ -10,10 +10,13 @@ import { fetchJson, log, mapLimit } from './util.ts';
 /**
  * Paylaşılan haberler. Uygulamadaki "Paylaş" bağlantısı `<site>/h/<kimlik>` sayfasını açar: sayfada haberin başlığı,
  * görseli ve Türkçe özeti, "Uygulamada aç" ve "Uygulamayı indir" düğmeleri vardır (WhatsApp ve Telegram önizlemesi
- * için Open Graph etiketleri de). Haberler akıştan düştükten sonra da açılabilsin diye okunabilir haberler 21 gün
+ * için Open Graph etiketleri de). Haberler akıştan düştükten sonra da açılabilsin diye okunabilir haberler 30 gün
  * boyunca günlük arşiv dosyalarında (v1/archive/<gün>.json) tutulur; uygulama da eski bir bağlantıyı buradan açar.
+ * Akıştan düşmüş haberlerin kart bilgileri (metinleri olmadan) ayrıca v1/archive/cards.json'da yayımlanır: uygulama
+ * bir alan sayfası açılınca ya da "1 ay" filtresi seçilince bu küçük dosyayı indirir, haber açılınca metnini o günün
+ * arşiv dosyasından okur. Böylece ana akış (news.json) bir haftalık kalır, telefon yalnızca baktığı şeyi indirir.
  */
-export const ARCHIVE_DAYS = 21;
+export const ARCHIVE_DAYS = 30;
 export const APP_PACKAGE = 'com.techpulse.techpulse';
 
 export interface ArchiveIndex {
@@ -66,7 +69,7 @@ export async function loadArchive(options: { previousBaseUrl?: string; previousD
 
 /**
  * Arşivi günceller: okunabilir haberler eklenir ya da yenilenir; akışta hâlâ duran ama artık okunamayan (gizlenen,
- * alanı kalkan) haberler çıkarılır; 21 günden eski haberler düşer.
+ * alanı kalkan) haberler çıkarılır; 30 günden eski haberler düşer.
  */
 export function updateArchive(previous: Map<string, NewsItem>, current: NewsItem[], now: Date): NewsItem[] {
   const merged = new Map(previous);
@@ -82,7 +85,25 @@ export function updateArchive(previous: Map<string, NewsItem>, current: NewsItem
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
-export async function writeArchive(outDir: string, items: NewsItem[], generatedAt: string, options: ShareOptions): Promise<void> {
+/** Kartta gösterilen alanlar; metin (content) ve özgün metinler arşiv kartlarına girmez. */
+const CARD_KEYS = [
+  'id', 'url', 'sourceId', 'sourceName', 'sourceKind', 'publishedAt', 'titleOriginal', 'titleTr', 'summaryTr', 'category',
+  'area', 'subtopic', 'format', 'imageUrl', 'importance', 'points', 'comments', 'topics',
+] as const;
+
+/** Akışta (news.json) olmayan arşiv haberlerinin kart bilgileri, en yeni en üstte. */
+export function archiveCards(items: NewsItem[], inFeed: ReadonlySet<string> = new Set()): Record<string, unknown>[] {
+  return items
+    .filter((n) => !inFeed.has(n.id))
+    .map((n) => ({ ...Object.fromEntries(CARD_KEYS.map((k) => [k, n[k]])), content: null, archived: true }));
+}
+
+export async function writeArchive(
+  outDir: string,
+  items: NewsItem[],
+  generatedAt: string,
+  options: ShareOptions & { inFeed?: ReadonlySet<string> },
+): Promise<void> {
   const dir = join(outDir, 'v1', 'archive');
   await mkdir(dir, { recursive: true });
   const byDay = new Map<string, NewsItem[]>();
@@ -96,6 +117,7 @@ export async function writeArchive(outDir: string, items: NewsItem[], generatedA
     for (const item of list) index.ids[item.id] = d;
   }
   await writeFile(join(dir, 'index.json'), JSON.stringify(index));
+  await writeFile(join(dir, 'cards.json'), JSON.stringify({ schemaVersion: SCHEMA_VERSION, generatedAt, items: archiveCards(items, options.inFeed) }));
 
   const pages = join(outDir, 'h');
   await mkdir(pages, { recursive: true });

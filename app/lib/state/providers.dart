@@ -53,6 +53,28 @@ final articlesProvider = Provider<List<NewsItem>>((ref) {
   return items.where((n) => n.readable).toList()..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
 });
 
+/// Akıştan düşmüş haberlerin kartları (30 güne kadar). İlk kez izlendiğinde, yani bir alan sayfası açılınca ya da
+/// "1 ay"/"1 yıl" filtresi seçilince indirilir; ana akış (news.json) bir haftalık kalır.
+final archiveCardsProvider = StreamProvider<Snapshot<Feed<NewsItem>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.archiveCards, parseNews),
+);
+
+/// Arşiv kartları: akışta olanlar, gizlenenler ve alanı olmayanlar çıkarılır. İndirilemezse boş liste.
+final archivedItemsProvider = Provider<List<NewsItem>>((ref) {
+  final cards = ref.watch(archiveCardsProvider).value?.data.items ?? const <NewsItem>[];
+  if (cards.isEmpty) return const <NewsItem>[];
+  final inFeed = {for (final n in ref.watch(articlesProvider)) n.id};
+  return [
+    for (final n in cards)
+      if (n.isArchivedCard && !n.hidden && n.area != null && !inFeed.contains(n.id)) n,
+  ];
+});
+
+/// Akış ve arşiv kartları birlikte (alan sayfası ve uzun zaman filtreleri için).
+final extendedArticlesProvider = Provider<List<NewsItem>>(
+  (ref) => [...ref.watch(articlesProvider), ...ref.watch(archivedItemsProvider)],
+);
+
 final weeklyDataProvider = Provider<Weekly>((ref) => ref.watch(weeklyProvider).value?.data ?? Weekly.empty);
 
 /// Alt menüde zaten açık olan "Akış"a dokunulunca akış en üste kayar (logoya dokunmak gibi). Her dokunuşta
@@ -108,6 +130,15 @@ Future<AppException?> refreshFeeds(WidgetRef ref) async {
     ref.invalidate(weeklyProvider);
   } catch (_) {
     // Haftalık özet alınamazsa akış yine günceldir.
+  }
+  // Arşiv kartları yalnızca daha önce indirildiyse yenilenir.
+  if (ref.read(archiveCardsProvider.exists)) {
+    try {
+      await repo.refresh(Endpoint.archiveCards, parseNews);
+      ref.invalidate(archiveCardsProvider);
+    } catch (_) {
+      // Arşiv alınamazsa akış yine günceldir.
+    }
   }
   return null;
 }
