@@ -2,7 +2,7 @@ import { AREA_IDS, AREA_INFO, isSubtopicOf, SUBTOPIC_NAMES } from './areas.ts';
 import { stripMarks } from './content.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import type { Area, NewsItem } from './types.ts';
-import { daysAgo, errorMessage, log } from './util.ts';
+import { daysAgo, errorMessage, log, PLAIN_TR_RULE } from './util.ts';
 import { plain } from './writer.ts';
 
 /**
@@ -36,7 +36,7 @@ export const WEEKLY_SYSTEM = `Sen TechPulse'un editörüsün. Uygulamanın Keşf
 - detail: Alanın haftadaki en önemli gelişmesi; tek cümle, en fazla 120 karakter, somut (ürün, sürüm ya da kurum adıyla). Örnek: "TypeScript 6.0 sürüm notlarındaki kırıcı değişiklikler kesinleşti."
 2) topics: Listede haberi olan her alt başlık için (area: alt başlığın bulunduğu alanın kimliği, name: alt başlığın listedeki adı) gündemdeki konuları anlatan kısa bir isim öbeği; en fazla 55 karakter, nokta yok. Cümle ya da haber başlığı değil; öne çıkan 2-3 ürün, teknoloji ya da konuyu virgülle sıralayan bir öbek. Örnekler: "Açık ağırlıklı modeller, benchmark ve yerel çalıştırma", "Godot 4.5, Unity ve Unreal Engine güncellemeleri", "npm, PyPI ve CI/CD paket güvenliği uyarıları".
 
-Yalnızca listedeki haberlere dayan; olgu uydurma. Doğal ve doğru bir Türkçe kullan, "yapay zekâ" yaz.`;
+Yalnızca listedeki haberlere dayan; olgu uydurma. Doğal ve doğru bir Türkçe kullan. ${PLAIN_TR_RULE}`;
 
 export const WEEKLY_SCHEMA = {
   type: 'object',
@@ -98,11 +98,11 @@ export function weeklyPrompt(byArea: Map<Area, NewsItem[]>): string {
   for (const area of AREA_INFO) {
     const items = (byArea.get(area.id) ?? []).slice(0, 12);
     if (items.length === 0) continue;
-    lines.push(`## ${area.id} (${area.label}) — ${byArea.get(area.id)!.length} haber`);
+    lines.push(`## ${area.id} (${area.label}): ${byArea.get(area.id)!.length} haber`);
     for (const item of items) {
       const title = item.titleTr ?? item.titleOriginal;
       const summary = stripMarks(item.summaryTr ?? '');
-      lines.push(`- [${item.subtopic ?? '-'}] (önem ${item.importance ?? 3}) ${title}${summary ? ` — ${summary}` : ''}`);
+      lines.push(`- [${item.subtopic ?? '-'}] (önem ${item.importance ?? 3}) ${title}${summary ? `. ${summary}` : ''}`);
     }
     lines.push('');
   }

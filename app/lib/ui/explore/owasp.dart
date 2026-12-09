@@ -9,7 +9,7 @@ import '../widgets/tp_icon.dart';
 import 'hub_panels.dart';
 
 /// OWASP Top 10: web uygulamalarındaki en kritik on güvenlik riskini sıralayan farkındalık belgesi. İlk sürümü
-/// 2003'te yayımlandı; en güncel (sekizinci) sürümü 2025'tir. Liste ve adlar OWASP'ın resmî sürümlerinden alınmıştır.
+/// 2003'te yayımlandı; en güncel (sekizinci) sürümü 2025'tir. Liste ve adlar OWASP'ın resmi sürümlerinden alınmıştır.
 class OwaspRisk {
   const OwaspRisk(this.code, this.en, this.tr, this.desc, {this.change});
 
@@ -437,7 +437,7 @@ class _OwaspPanelState extends State<OwaspPanel> {
         ),
         for (final risk in edition.risks) ...[SizedBox(height: t.rem(0.625)), _RiskCard(risk: risk)],
         SizedBox(height: t.rem(0.75)),
-        LinkRow(label: 'OWASP Top 10 $_year resmî sayfası', url: edition.url),
+        LinkRow(label: 'OWASP Top 10 $_year resmi sayfası', url: edition.url),
       ],
     );
   }

@@ -23,6 +23,7 @@ import { errorMessage, fetchJson, log, mapLimit, previousReadFailed } from './ut
 import { upgrade, validate } from './validate.ts';
 import { collectHub, defaultHubFetchers, emptyHub, loadPreviousHub, writeExtras, writeHub, type ExtrasSummary, type HubFetchers } from './hub.ts';
 import { loadArchive, updateArchive, writeArchive, writeCardPages } from './share.ts';
+import { plainHub, plainMeta, plainNews, plainState, plainWeekly } from './plaintext.ts';
 import { loadMonthCards, updateMonthCards, writeMonthCards } from './yearcards.ts';
 
 export interface Fetchers {
@@ -262,7 +263,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       ? reserveRequests(
           options.llm,
           Math.ceil(left / 2),
-          (n) => `Kalan ${n} Gemini isteği yapay zekâ editörüne ayrıldı; kalan kayıtlar sonraki çalışmada yazılacak.`,
+          (n) => `Kalan ${n} Gemini isteği yapay zeka editörüne ayrıldı; kalan kayıtlar sonraki çalışmada yazılacak.`,
         )
       : options.llm;
   // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
@@ -324,13 +325,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
 
   // 5) Doğrula ve yaz.
   const warn = (msg: string) => log.warn(`Yayın öncesi doğrulama: ${msg}`);
-  const output: State = {
+  // Türkçe metinlerde şapkalı harf ve uzun çizgi kalmaz (önceki yayından taşınan kayıtlar dahil).
+  const output: State = plainState({
     news: validate.news(state.news, warn),
     models: validate.models(state.models, warn),
     papers: validate.papers(state.papers, warn),
     repos: validate.repos(state.repos, warn),
     security: validate.security(state.security, warn),
-  };
+  });
 
   const generatedAt = now.toISOString();
   const meta: Meta = {
@@ -350,7 +352,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       pending: editor?.pending ?? 0,
       inputTokens: editor?.inputTokens ?? 0,
       outputTokens: editor?.outputTokens ?? 0,
-      note: editor ? editor.note : 'Yapay zekâ editörü kapalı (GEMINI_API_KEY veya ANTHROPIC_API_KEY tanımlı değil)',
+      note: editor ? editor.note : 'Yapay zeka editörü kapalı (GEMINI_API_KEY veya ANTHROPIC_API_KEY tanımlı değil)',
     },
     counts: {
       news: output.news.length,
@@ -369,22 +371,23 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   };
 
   // Paylaşım sayfaları ve 30 günlük arşiv (akıştan düşen haberler de bağlantıyla açılabilsin).
-  const archive = updateArchive(previousArchive, output.news, now);
+  const archive = updateArchive(previousArchive, output.news, now).map(plainNews);
   meta.counts.archive = archive.length;
   const siteUrl = (options.siteUrl ?? options.previousBaseUrl ?? 'https://techpulse-labs.github.io/techpulse').replace(/\/+$/, '');
   const apkUrl = options.apkUrl ?? 'https://github.com/TechPulse-Labs/techpulse/releases/latest/download/TechPulse.apk';
 
-  await writeOutput(options.outDir, output, meta, weekly);
-  await writeHub(options.outDir, hub, generatedAt);
+  const published = { meta: plainMeta(meta), weekly: plainWeekly(weekly) };
+  await writeOutput(options.outDir, output, published.meta, published.weekly);
+  await writeHub(options.outDir, plainHub(hub), generatedAt);
   const shownIds = new Set(output.news.filter((n) => !n.hidden && n.area !== null && n.content !== null).map((n) => n.id));
   await writeArchive(options.outDir, archive, generatedAt, { siteUrl, apkUrl, inFeed: shownIds });
   // "1 yıl" filtresi için bir yıllık metinsiz kartlar (aylık dosyalar).
-  const monthCards = updateMonthCards(previousMonthCards, archive, output.news, now);
+  const monthCards = updateMonthCards(previousMonthCards, archive, output.news, now).map(plainNews);
   await writeMonthCards(options.outDir, monthCards, generatedAt);
   // Arşivden düşen haberlerin paylaşım bağlantıları da bir yıl boyunca açılsın (metinsiz, kaynağa bağlantılı sayfa).
   const cardPages = await writeCardPages(options.outDir, monthCards, new Set(archive.map((n) => n.id)), { siteUrl, apkUrl });
   if (cardPages > 0) log.info(`Arşivden düşmüş haberler için paylaşım sayfası: ${cardPages}`);
-  return { state: output, meta, weekly };
+  return { state: output, ...published };
 }
 
 /** Reklam ve tanıtım içeriklerini (bkz. promo.ts) yayından çıkarır. */
@@ -444,9 +447,9 @@ function landingPage(meta: Meta): string {
 <title>TechPulse Veri API</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;color:#1b1b1f}
 code{background:#eef;padding:2px 6px;border-radius:4px}table{border-collapse:collapse;width:100%}td{border-bottom:1px solid #ddd;padding:6px 4px}</style></head>
 <body><h1>TechPulse Veri API</h1><p>TechPulse mobil uygulamasının okuduğu statik JSON uçları. Son güncelleme: <b>${escapeHtml(meta.generatedAt)}</b></p>
-<ul><li><code>v1/news.json</code> — haberler (${meta.counts.news})</li><li><code>v1/models.json</code> — trend modeller (${meta.counts.models})</li>
-<li><code>v1/papers.json</code> — makaleler (${meta.counts.papers})</li><li><code>v1/repos.json</code> — yükselen projeler (${meta.counts.repos})</li>
-<li><code>v1/security.json</code> — CISA KEV (${meta.counts.security})</li><li><code>v1/weekly.json</code> — haftalık özet ve gündemdeki konular</li><li><code>v1/meta.json</code> — kaynak durumu</li></ul>
+<ul><li><code>v1/news.json</code>: haberler (${meta.counts.news})</li><li><code>v1/models.json</code>: trend modeller (${meta.counts.models})</li>
+<li><code>v1/papers.json</code>: makaleler (${meta.counts.papers})</li><li><code>v1/repos.json</code>: yükselen projeler (${meta.counts.repos})</li>
+<li><code>v1/security.json</code>: CISA KEV (${meta.counts.security})</li><li><code>v1/weekly.json</code>: haftalık özet ve gündemdeki konular</li><li><code>v1/meta.json</code>: kaynak durumu</li></ul>
 <h2>Kaynaklar</h2><table>${rows}</table><p>İçeriklerin tüm hakları kaynaklarına aittir; TechPulse yalnızca başlık, kısa Türkçe özet ve bağlantı yayımlar.</p></body></html>`;
 }
 

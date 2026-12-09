@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/format.dart';
+
 /// Güvenlik açığı bülteni (cves.json): NVD'de son günlerde yayımlanan CVSS 4.0 ve üstü açıklar. Etkilenen ürün,
 /// sürümler ve yama bilgisi CVE.org kaydından; Türkçe bülten metni (giriş, önerilen önlemler) veri hattında kurulur,
-/// haber kartı olan uyarılarda yapay zekâ editörünün yazdığı metin kullanılır.
+/// haber kartı olan uyarılarda yapay zeka editörünün yazdığı metin kullanılır.
 
 /// CVSS v3 seviyesi.
 enum CvssSeverity {
@@ -27,6 +29,11 @@ enum CvssSeverity {
 }
 
 String? _text(Object? value) => value is String && value.trim().isNotEmpty ? value.trim() : null;
+
+/// Türkçe metin ([plainTr] uygulanmış); adres, kimlik ve özgün İngilizce metin için [_text] kullanılır.
+String? _trText(Object? value) => plainTrOrNull(_text(value));
+
+List<String> _trTexts(Object? value) => _texts(value).map(plainTr).toList();
 
 List<String> _texts(Object? value) =>
     value is List<dynamic> ? value.whereType<String>().map((s) => s.trim()).where((s) => s.isNotEmpty).toList() : const [];
@@ -70,7 +77,7 @@ class CveInfo {
   /// Kayıttaki özgün açıklama (İngilizce).
   final String description;
 
-  /// Açıklamanın Türkçesi (yapay zekâ çevirir; henüz çevrilmediyse null).
+  /// Açıklamanın Türkçesi (yapay zeka çevirir; henüz çevrilmediyse null).
   final String? descriptionTr;
 
   /// NVD kaydı.
@@ -134,7 +141,7 @@ class CveInfo {
     if (id == null || date == null || score == null) return null;
     final bulletin = j['bulletin'] is Map<String, dynamic> ? j['bulletin'] as Map<String, dynamic> : const <String, dynamic>{};
     final description = _text(j['descriptionOriginal']) ?? '';
-    final aiActions = _texts(j['actionsTr']);
+    final aiActions = _trTexts(j['actionsTr']);
     final url = _text(j['url']);
     final advisory = _text(j['advisoryUrl']);
     return CveInfo(
@@ -146,7 +153,7 @@ class CveInfo {
       vendor: _text(j['vendor']),
       product: _text(j['product']),
       description: description,
-      descriptionTr: _text(j['descriptionTr']),
+      descriptionTr: _trText(j['descriptionTr']),
       url: url != null && url.startsWith('https://') ? url : 'https://nvd.nist.gov/vuln/detail/$id',
       kev: j['kev'] == true,
       kevDueDate: j['kevDueDate'] is String ? DateTime.tryParse(j['kevDueDate'] as String) : null,
@@ -156,12 +163,12 @@ class CveInfo {
       advisoryUrl: advisory != null && advisory.startsWith('https://') ? advisory : null,
       patch: j['patch'] == true,
       enriched: j['enriched'] == true,
-      // Yapay zekânın yazdığı metin (haber kartı olan uyarılar) önce gelir; yoksa veri hattının kalıp metni.
-      name: _text(j['titleTr']) ?? _text(bulletin['name']) ?? id,
-      intro: _text(j['summaryTr']) ?? _text(bulletin['intro']) ?? description,
-      actions: aiActions.isNotEmpty ? aiActions : _texts(bulletin['actions']),
-      attackPath: _text(bulletin['attackPath']),
-      weakness: _text(bulletin['weakness']) ?? _text(_texts(j['cwes']).join(', ')),
+      // Yapay zekanın yazdığı metin (haber kartı olan uyarılar) önce gelir; yoksa veri hattının kalıp metni.
+      name: _trText(j['titleTr']) ?? _trText(bulletin['name']) ?? id,
+      intro: _trText(j['summaryTr']) ?? _trText(bulletin['intro']) ?? description,
+      actions: aiActions.isNotEmpty ? aiActions : _trTexts(bulletin['actions']),
+      attackPath: _trText(bulletin['attackPath']),
+      weakness: _trText(bulletin['weakness']) ?? _text(_texts(j['cwes']).join(', ')),
     );
   }
 

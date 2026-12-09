@@ -202,11 +202,121 @@ void main() {
 
     test('Türkçe büyük/küçük harf, boyut ve kelime sayısı', () {
       expect(Fmt.upper('Siber Güvenlik'), 'SİBER GÜVENLİK');
-      expect(Fmt.upper('Yapay Zekâ'), 'YAPAY ZEKÂ');
+      expect(Fmt.upper('Yapay Zeka'), 'YAPAY ZEKA');
       expect(Fmt.lower('İSTANBUL Işık'), 'istanbul ışık');
       expect(Fmt.mb(2516582), '2,4');
       expect(Fmt.words('  bir  iki\nüç '), 3);
       expect(Fmt.words(''), 0);
+    });
+
+    test('plainTr: düzeltme işaretleri ve uzun tireler sade yazıma döner', () {
+      expect(plainTr('Yapay Zekâ hâlâ resmî, kâr; mahkûm'), 'Yapay Zeka hala resmi, kar; mahkum');
+      expect(plainTr('ZEKÂ Î Û'), 'ZEKA İ U');
+      expect(plainTr('Açık kapatıldı — yama yayımlandı'), 'Açık kapatıldı, yama yayımlandı');
+      expect(plainTr('Açık kapatıldı—yama yayımlandı'), 'Açık kapatıldı, yama yayımlandı');
+      expect(plainTr('Sürüm 2020–2024 arası'), 'Sürüm 2020-2024 arası');
+      expect(plainTr('Sayfa 10 – 12'), 'Sayfa 10-12');
+      expect(plainTr('RSA (Rivest–Shamir–Adleman)'), 'RSA (Rivest-Shamir-Adleman)');
+      expect(plainTr('— Madde bir\n— Madde iki'), 'Madde bir\nMadde iki');
+      expect(plainTr('Son söz —'), 'Son söz');
+      expect(plainTr('Bir, — iki'), 'Bir, iki');
+      expect(plainTr('Bitti. — Yeni cümle'), 'Bitti. Yeni cümle');
+      expect(plainTr('(— not)'), '(not)');
+      expect(plainTr('a — b — c'), 'a, b, c');
+      // İşaretli kavram sözdizimi bozulmaz.
+      expect(plainTr('[[zekâ|yapay zekâ]] — örnek'), '[[zeka|yapay zeka]], örnek');
+      // Değişecek karakter yoksa aynı nesne döner (kopya yok).
+      const clean = 'Siber güvenlik: CVE-2024-1234, 1.000 kayıt.';
+      expect(identical(plainTr(clean), clean), isTrue);
+      expect(plainTrOrNull(null), isNull);
+      expect(plainTrOrNull('Zekâ'), 'Zeka');
+    });
+
+    test('plainTr ayrıştırmada Türkçe alanlara uygulanır; adres, kimlik ve özgün metin korunur', () {
+      final item = NewsItem.fromJson({
+        'id': 'x—1',
+        'url': 'https://example.com/a—b',
+        'sourceName': 'Medium: Yapay Zekâ',
+        'titleOriginal': 'AI — news',
+        'excerptOriginal': 'Original — text',
+        'titleTr': 'Yapay zekâ — yeni model',
+        'summaryTr': 'Özet 2025–2026',
+        'area': 'ai',
+        'subtopic': 'Modeller',
+        'content': {
+          'basis': 'full',
+          'simple': {
+            'overview': 'Genel bakış — kısa',
+            'sections': [
+              {
+                'heading': 'Başlık — iki',
+                'paragraphs': ['[[zekâ|Yapay zekâ]] — paragraf'],
+              },
+            ],
+          },
+          'background': 'Arka plan — hâlâ',
+          'terms': {
+            'zekâ': {'tag': 'YAPAY ZEKÂ', 'title': 'Zekâ', 'desc': 'Açıklama — kısa', 'example': 'Örnek', 'tr': 'zekâ'},
+          },
+        },
+      });
+      expect(item.id, 'x—1');
+      expect(item.url, 'https://example.com/a—b');
+      expect(item.titleOriginal, 'AI — news');
+      expect(item.excerptOriginal, 'Original — text');
+      expect(item.sourceName, 'Medium: Yapay Zeka');
+      expect(item.titleTr, 'Yapay zeka, yeni model');
+      expect(item.summaryTr, 'Özet 2025-2026');
+      final content = item.content!;
+      expect(content.simple.overview, 'Genel bakış, kısa');
+      expect(content.simple.sections.single.heading, 'Başlık, iki');
+      expect(content.simple.sections.single.paragraphs.single, '[[zeka|Yapay zeka]], paragraf');
+      expect(content.background, 'Arka plan, hala');
+      final term = content.terms['zeka']!;
+      expect(term.tag, 'YAPAY ZEKA');
+      expect(term.desc, 'Açıklama, kısa');
+      expect(term.tr, 'zeka');
+
+      final weekly = Weekly.parse(
+        jsonEncode({
+          'areas': {
+            'ai': {'badge': 'Yapay Zekâ', 'detail': 'Bu hafta — yeni modeller'},
+          },
+          'topics': {'ai/Modeller': 'Model — özet'},
+        }),
+      );
+      expect(weekly.areas[Area.ai]!.badge, 'Yapay Zeka');
+      expect(weekly.areas[Area.ai]!.detail, 'Bu hafta, yeni modeller');
+      expect(weekly.topicSummary(Area.ai, 'Modeller'), 'Model, özet');
+
+      final cve = CveInfo.fromJson({
+        'id': 'CVE-2026-0001',
+        'publishedAt': '2026-12-01T10:00:00Z',
+        'score': 9.8,
+        'url': 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001',
+        'descriptionOriginal': 'Heap overflow — remote',
+        'descriptionTr': 'Bellek taşması — uzaktan',
+        'titleTr': 'Kritik açık — FortiOS',
+        'summaryTr': 'Sürüm 7.0–7.4 etkilenir',
+        'actionsTr': ['Yamayı kurun — hemen'],
+        'bulletin': {'attackPath': 'Ağ — kimlik doğrulamasız', 'weakness': 'Bellek hâtası'},
+      })!;
+      expect(cve.description, 'Heap overflow — remote');
+      expect(cve.descriptionTr, 'Bellek taşması, uzaktan');
+      expect(cve.name, 'Kritik açık, FortiOS');
+      expect(cve.intro, 'Sürüm 7.0-7.4 etkilenir');
+      expect(cve.actions, ['Yamayı kurun, hemen']);
+      expect(cve.attackPath, 'Ağ, kimlik doğrulamasız');
+      expect(cve.weakness, 'Bellek hatası');
+    });
+
+    test('alan adı: eski (düzeltme işaretli) ve yeni ad aynı alana eşlenir', () {
+      expect(Area.ai.label, 'Yapay Zeka');
+      expect(Area.fromLabel('Yapay Zeka'), Area.ai);
+      expect(Area.fromLabel('Yapay Zekâ'), Area.ai);
+      expect(Area.fromLabel(' Siber Güvenlik '), Area.security);
+      expect(Area.fromLabel('Bilinmeyen'), isNull);
+      expect(Area.fromLabel(3), isNull);
     });
   });
 
@@ -393,7 +503,7 @@ void main() {
       );
       final decoded = jsonDecode(json) as Map<String, dynamic>;
       expect(decoded['app'], 'TechPulse');
-      expect(decoded['interests'], ['Yapay Zekâ', 'Bulut & DevOps']);
+      expect(decoded['interests'], ['Yapay Zeka', 'Bulut & DevOps']);
       expect((decoded['savedItems'] as List).single['savedAt'], '5 SAAT ÖNCE');
 
       final restored = parseBackup(json, testNow);
@@ -645,7 +755,7 @@ void main() {
 
     final cves = CveInfo.parse(fixture('cves.json'));
 
-    test('cves.json okunur; bozuk kayıt atlanır, yapay zekâ metni kalıp metnin önüne geçer', () {
+    test('cves.json okunur; bozuk kayıt atlanır, yapay zeka metni kalıp metnin önüne geçer', () {
       expect(cves.map((c) => c.id), ['CVE-2026-142748', 'CVE-2026-22222', 'CVE-2026-33333', 'CVE-2026-44444']);
       final iis = cves.first;
       expect(iis.name, '.NET Framework ve IIS uzaktan kod çalıştırma açığı');
@@ -659,7 +769,7 @@ void main() {
       expect(iis.advisoryUrl, startsWith('https://msrc.microsoft.com/'));
 
       final forti = cves[1];
-      expect(forti.name, 'Fortinet FortiOS bellek taşması açığı', reason: 'yapay zekâ metni yoksa kalıp metin');
+      expect(forti.name, 'Fortinet FortiOS bellek taşması açığı', reason: 'yapay zeka metni yoksa kalıp metin');
       expect(forti.headline, 'Aktif İstismar Uyarısı');
       expect(forti.patchLabel, 'Yayımlandı (düzeltilmiş sürüm: 7.4.6)');
       expect(forti.kevDueDate, DateTime(2026, 12, 15));
@@ -934,7 +1044,7 @@ void main() {
         ['API'],
       );
       final excluded = Glossary.excludedBy([
-        ('rsa', 'RSA (Rivest–Shamir–Adleman)'),
+        ('rsa', 'RSA (Rivest-Shamir-Adleman)'),
         ('x', 'Sıfır Gün Açığı (zero-day)'),
       ]);
       expect(excluded, containsAll(['RSA', 'zero-day']));

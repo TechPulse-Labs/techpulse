@@ -89,7 +89,7 @@ class OnboardingScreen extends ConsumerWidget {
                         ),
                         SizedBox(height: t.rem(0.25) + t.rem(0.25)),
                         Text(
-                          'Yapay zekâdan siber güvenliğe, yazılımdan donanıma kadar önemli gelişmeleri küresel kaynaklardan derleyip sade Türkçe özetlerle cebinize getiriyoruz.',
+                          'Yapay zekadan siber güvenliğe, yazılımdan donanıma kadar önemli gelişmeleri küresel kaynaklardan derleyip sade Türkçe özetlerle cebinize getiriyoruz.',
                           textAlign: TextAlign.center,
                           style: small,
                         ),
@@ -386,7 +386,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                           counterText: '',
                           border: InputBorder.none,
                           contentPadding: EdgeInsets.all(t.rem(0.75)),
-                          hintText: 'Örn. Esma',
+                          hintText: 'Örneğin: Adem',
                           hintStyle: t.text(t.rem(0.8125), color: t.c.textMuted),
                           suffixIcon: ClearTextButton(controller: _name, focusNode: _nameFocus),
                           suffixIconConstraints: const BoxConstraints(),

@@ -37,7 +37,7 @@ const GLOSSARY: [RegExp, string | ((match: string, ...groups: string[]) => strin
   [/(?<!\p{L})kırılganlığı(?!\p{L})/gu, 'güvenlik açığı'],
   [/(?<!\p{L})Kırılganlık(?!\p{L})/gu, 'Güvenlik Açığı'],
   [/(?<!\p{L})kırılganlık(?!\p{L})/gu, 'güvenlik açığı'],
-  [/(?<!\p{L})([Yy])apay zeka(?!\p{L})/gu, '$1apay zekâ'],
+  [/(?<!\p{L})([Yy])apay zekâ/gu, '$1apay zeka'],
   [/(?<!\p{L})([GgTt])(üçlendirme|akviye) ([Öö])ğrenme(si|sine|sinde|siyle)?(?!\p{L})/gu, (_m, g) =>
     g === 'G' || g === 'T' ? 'Pekiştirmeli Öğrenme' : 'pekiştirmeli öğrenme'],
   [/(?<!\p{L})sömürüsü(?!\p{L})/gu, 'istismarı'],

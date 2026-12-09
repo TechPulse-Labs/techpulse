@@ -88,7 +88,7 @@ describe('çeviri düzeltmeleri', () => {
 
   it('sık terim hatalarını düzeltir ve tekrar uygulanabilir', () => {
     const fixed = polishTurkish('Drupal Kırılganlığı ve yapay zeka; Güçlendirme Öğrenmesi ile başarılı sömürü % 6 oranında');
-    assert.equal(fixed, 'Drupal Güvenlik Açığı ve yapay zekâ; Pekiştirmeli Öğrenme ile başarılı istismar %6 oranında');
+    assert.equal(fixed, 'Drupal Güvenlik Açığı ve yapay zeka; Pekiştirmeli Öğrenme ile başarılı istismar %6 oranında');
     assert.equal(polishTurkish(fixed), fixed);
     assert.equal(polishTurkish('müşterilerin% 6sı'), 'müşterilerin %6sı');
     assert.equal(

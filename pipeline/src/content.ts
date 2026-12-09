@@ -101,7 +101,7 @@ export function cleanTerm(raw: unknown): { key: string; term: Term } | null {
   const desc = stripMarks(cleanLine(t.desc, 600));
   if (!key || !title || !desc) return null;
   let tag = stripMarks(cleanLine(t.tag, 32)).replace(/[.:]+$/, '');
-  tag = tag ? tag.toLocaleUpperCase('tr').replace(/\bYAPAY ZEKA\b/g, 'YAPAY ZEKÂ') : DEFAULT_TAG;
+  tag = tag ? tag.toLocaleUpperCase('tr') : DEFAULT_TAG;
   const term: Term = { tag, title, desc, example: stripMarks(cleanLine(t.example, 420)) };
   // Türkçe karşılık yalnızca kavramın kendisinden farklıysa saklanır.
   const tr = stripMarks(cleanLine(t.tr, 80)).replace(/[.]+$/, '');

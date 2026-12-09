@@ -44,14 +44,14 @@ export const RELEASE_PROJECTS: ReleaseProject[] = [
   P('ai', 'Araçlar', 'openai-codex', 'OpenAI Codex CLI', 'OpenAI’ın terminal tabanlı kodlama ajanı.', { repo: 'openai/codex', tag: /^rust-v\d/ }, 'https://github.com/openai/codex'),
   P('ai', 'Araçlar', 'gemini-cli', 'Gemini CLI', 'Google’ın Gemini modelleriyle çalışan açık kaynak terminal ajanı.', { repo: 'google-gemini/gemini-cli' }, 'https://github.com/google-gemini/gemini-cli'),
   P('ai', 'Araçlar', 'cline', 'Cline', 'VS Code içinde dosya düzenleyip komut çalıştıran açık kaynak kodlama ajanı.', { repo: 'cline/cline' }, 'https://cline.bot'),
-  P('ai', 'Araçlar', 'continue', 'Continue', 'VS Code ve JetBrains için açık kaynak yapay zekâ kod asistanı.', { repo: 'continuedev/continue' }, 'https://continue.dev'),
+  P('ai', 'Araçlar', 'continue', 'Continue', 'VS Code ve JetBrains için açık kaynak yapay zeka kod asistanı.', { repo: 'continuedev/continue' }, 'https://continue.dev'),
   P('ai', 'Araçlar', 'aider', 'Aider', 'Git deposuyla birlikte çalışan, değişiklikleri commit eden terminal kod asistanı.', { repo: 'Aider-AI/aider' }, 'https://aider.chat'),
   P('ai', 'Araçlar', 'langgraph', 'LangGraph', 'Durum makinesi mantığıyla çok adımlı ve çok ajanlı akışlar kurmaya yarayan çatı.', { repo: 'langchain-ai/langgraph', tag: /^\d|^langgraph==/ }, 'https://langchain-ai.github.io/langgraph/'),
   P('ai', 'Araçlar', 'openai-agents', 'OpenAI Agents SDK', 'Araç kullanan, birbirine görev devreden ajanlar için OpenAI’ın Python kütüphanesi.', { repo: 'openai/openai-agents-python' }, 'https://openai.github.io/openai-agents-python/'),
   P('ai', 'Araçlar', 'google-adk', 'Google ADK', 'Google’ın ajan geliştirme kiti (Agent Development Kit).', { repo: 'google/adk-python' }, 'https://google.github.io/adk-docs/'),
   P('ai', 'Araçlar', 'crewai', 'CrewAI', 'Rol tabanlı ajan ekipleri kurmaya yarayan Python çatısı.', { repo: 'crewAIInc/crewAI' }, 'https://www.crewai.com'),
   P('ai', 'Araçlar', 'pydantic-ai', 'Pydantic AI', 'Tip güvenli ajanlar ve yapılandırılmış çıktılar için Python çatısı.', { repo: 'pydantic/pydantic-ai' }, 'https://ai.pydantic.dev'),
-  P('ai', 'Araçlar', 'mcp-python', 'MCP Python SDK', 'Model Context Protocol sunucu ve istemcileri yazmak için resmî Python kütüphanesi.', { repo: 'modelcontextprotocol/python-sdk' }, 'https://modelcontextprotocol.io'),
+  P('ai', 'Araçlar', 'mcp-python', 'MCP Python SDK', 'Model Context Protocol sunucu ve istemcileri yazmak için resmi Python kütüphanesi.', { repo: 'modelcontextprotocol/python-sdk' }, 'https://modelcontextprotocol.io'),
 
   // Siber güvenlik
   P('security', 'Güvenlik Araçları', 'trivy', 'Trivy', 'Konteyner imajı, bağımlılık ve altyapı kodunda açık tarayıcısı.', { repo: 'aquasecurity/trivy' }, 'https://trivy.dev'),
@@ -110,9 +110,9 @@ export const RELEASE_PROJECTS: ReleaseProject[] = [
   P('mobile', "SDK'lar", 'capacitor', 'Capacitor', 'Web uygulamalarını yerel mobil uygulamaya dönüştüren çalışma ortamı.', { repo: 'ionic-team/capacitor' }, 'https://capacitorjs.com'),
 
   // Gömülü & Donanım
-  P('embedded', 'Mikrodenetleyiciler', 'esp-idf', 'ESP-IDF', 'Espressif’in ESP32 ailesi için resmî geliştirme çatısı.', { repo: 'espressif/esp-idf' }, 'https://docs.espressif.com/projects/esp-idf/'),
+  P('embedded', 'Mikrodenetleyiciler', 'esp-idf', 'ESP-IDF', 'Espressif’in ESP32 ailesi için resmi geliştirme çatısı.', { repo: 'espressif/esp-idf' }, 'https://docs.espressif.com/projects/esp-idf/'),
   P('embedded', 'Mikrodenetleyiciler', 'pico-sdk', 'Raspberry Pi Pico SDK', 'RP2040 ve RP2350 mikrodenetleyicileri için C/C++ SDK.', { repo: 'raspberrypi/pico-sdk' }, 'https://www.raspberrypi.com/documentation/microcontrollers/'),
-  P('embedded', 'Donanım Araçları', 'arduino-ide', 'Arduino IDE', 'Arduino kartları için resmî geliştirme ortamı.', { repo: 'arduino/arduino-ide' }, 'https://www.arduino.cc/en/software'),
+  P('embedded', 'Donanım Araçları', 'arduino-ide', 'Arduino IDE', 'Arduino kartları için resmi geliştirme ortamı.', { repo: 'arduino/arduino-ide' }, 'https://www.arduino.cc/en/software'),
   P('embedded', 'Donanım Araçları', 'platformio', 'PlatformIO Core', 'Yüzlerce kart ve çatıyı destekleyen gömülü derleme aracı.', { repo: 'platformio/platformio-core' }, 'https://platformio.org'),
   P('embedded', 'Donanım Araçları', 'openocd', 'OpenOCD', 'JTAG ve SWD üzerinden çip programlama ve hata ayıklama aracı.', { repo: 'openocd-org/openocd' }, 'https://openocd.org'),
   P('embedded', 'Mikrodenetleyiciler', 'micropython', 'MicroPython', 'Mikrodenetleyicilerde çalışan Python.', { repo: 'micropython/micropython' }, 'https://micropython.org'),

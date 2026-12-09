@@ -98,14 +98,14 @@ shot 01_tanitim 13
 
 tap_text "Anladım" $((W / 2)) $((H * 2280 / 2400))
 shot 02_tercihler 4
-tap_text "Yapay Zekâ" $((W * 25 / 100)) $((H * 700 / 2400))
+tap_text "Yapay Zeka" $((W * 25 / 100)) $((H * 700 / 2400))
 tap_text "Siber Güvenlik" $((W * 55 / 100)) $((H * 700 / 2400))
 shot 02b_tercihler_secili 1
 tap_text "Kaydet ve Başla" $((W / 2)) $((H * 2280 / 2400))
 sleep 3
 # Android 13 ve sonrasında bildirim izni sorulur (API 28'de sorulmaz).
 # (Çıktı önce değişkene alınır: "pipefail" açıkken "komut | grep -q" ilk eşleşmede okumayı bırakır, yazan komut
-# SIGPIPE ile biter ve koşul eşleşme olduğu hâlde yanlış sonuç verebilir.)
+# SIGPIPE ile biter ve koşul eşleşme olduğu halde yanlış sonuç verebilir.)
 if adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 \
   && ui=$(adb shell cat /sdcard/ui.xml) && grep -q 'text="Allow"' <<< "$ui"; then
   tap_text "Allow" $((W / 2)) $((H * 1500 / 2400)) tam
@@ -127,7 +127,7 @@ sleep 3
 
 tap_text "Keşfet" "$(col 1)" "$NAV_Y"
 shot 07_kesfet 6
-tap_text "Yapay Zekâ" $((W * 27 / 100)) $((H * 900 / 2400))
+tap_text "Yapay Zeka" $((W * 27 / 100)) $((H * 900 / 2400))
 shot 08_alan_sayfasi_tumu 4
 tap_text "Modeller" $((W * 35 / 100)) $((H * 350 / 2400))
 shot 09_alan_modeller 4
@@ -184,7 +184,7 @@ if ! grep -q "yeni-haberler" "$OUT/bildirimler.txt"; then
   grep -n -A3 "$PKG" "$OUT/bildirimler.txt" | head -20 || true
   exit 1
 fi
-# Kayıtlar önce dosyaya yazılır, sonra aranır: "dumpsys | grep -q" pipefail ile eşleşme olduğu hâlde başarısız
+# Kayıtlar önce dosyaya yazılır, sonra aranır: "dumpsys | grep -q" pipefail ile eşleşme olduğu halde başarısız
 # sayılabiliyordu (grep ilk eşleşmede çıkınca dumpsys SIGPIPE alır).
 adb shell dumpsys jobscheduler | tr -d '\r' > "$OUT/zamanlanmis-isler.txt"
 if ! grep -q "$PKG/androidx.work" "$OUT/zamanlanmis-isler.txt"; then

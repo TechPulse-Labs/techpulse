@@ -25,8 +25,8 @@ export interface AreaInfo {
 export const AREA_INFO: readonly AreaInfo[] = [
   {
     id: 'ai',
-    label: 'Yapay Zekâ',
-    scope: 'Yapay zekâ modelleri, büyük dil modelleri, kodlama asistanları, ajanlar, yapay zekâ araştırmaları ve laboratuvarları.',
+    label: 'Yapay Zeka',
+    scope: 'Yapay zeka modelleri, büyük dil modelleri, kodlama asistanları, ajanlar, yapay zeka araştırmaları ve laboratuvarları.',
     keywords: [
       'AI', 'artificial intelligence', 'machine learning', 'deep learning', 'LLM', 'LLMs', 'large language model',
       'language model', 'GPT', 'ChatGPT', 'OpenAI', 'Gemini', 'Claude', 'Anthropic', 'Llama', 'Mistral', 'DeepSeek', 'Qwen',
@@ -36,7 +36,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
     subtopics: [
       {
         name: 'Modeller',
-        desc: 'Yeni ya da güncellenen yapay zekâ modellerinin duyurusu ve tanıtımı: model sürümleri, açık ağırlıklı modeller, boyut, bağlam penceresi, fiyat ve erişim. Modeli kullanan ürünler, şirket yatırımları ve yalnızca ölçüm sonucu anlatan haberler buraya girmez.',
+        desc: 'Yeni ya da güncellenen yapay zeka modellerinin duyurusu ve tanıtımı: model sürümleri, açık ağırlıklı modeller, boyut, bağlam penceresi, fiyat ve erişim. Modeli kullanan ürünler, şirket yatırımları ve yalnızca ölçüm sonucu anlatan haberler buraya girmez.',
         keywords: ['open weights', 'open-weight', 'open-source model', 'new model', 'model release', 'releases model', 'launches model', 'checkpoint', 'context window', 'GPT-5', 'GPT-6', 'Gemini 3', 'Claude Opus', 'Claude Sonnet', 'Claude Haiku', 'Llama', 'Qwen', 'Mistral', 'DeepSeek', 'Kimi', 'GLM', 'Gemma', 'Phi-4', 'MiniMax', 'Grok'],
       },
       {
@@ -46,12 +46,12 @@ export const AREA_INFO: readonly AreaInfo[] = [
       },
       {
         name: 'Veri Setleri',
-        desc: 'Yapay zekâ eğitimi ve değerlendirmesi için yayımlanan veri setleri, eğitim verisi, sentetik veri ve veri setlerinin lisansı; veri setinin kendisi ASIL konu olmalı.',
+        desc: 'Yapay zeka eğitimi ve değerlendirmesi için yayımlanan veri setleri, eğitim verisi, sentetik veri ve veri setlerinin lisansı; veri setinin kendisi ASIL konu olmalı.',
         keywords: ['dataset', 'datasets', 'training data', 'synthetic data', 'corpus', 'data set', 'pretraining data', 'Common Crawl', 'annotation', 'labeled data'],
       },
       {
         name: 'Araçlar',
-        desc: 'Yapay zekâ ile çalışan ve yapay zekâ geliştirmeye yarayan araçlar: kod asistanları (Copilot, Cursor, Claude Code), ajanlar ve ajan çatıları, MCP, SDK ve API’ler, yerelde model çalıştırma araçları (Ollama, vLLM), yapay zekâ uygulamaları ve eklentileri.',
+        desc: 'Yapay zeka ile çalışan ve yapay zeka geliştirmeye yarayan araçlar: kod asistanları (Copilot, Cursor, Claude Code), ajanlar ve ajan çatıları, MCP, SDK ve API’ler, yerelde model çalıştırma araçları (Ollama, vLLM), yapay zeka uygulamaları ve eklentileri.',
         keywords: ['Copilot', 'Cursor', 'Claude Code', 'Codex', 'Gemini CLI', 'coding agent', 'coding assistant', 'code assistant', 'Windsurf', 'Ollama', 'vLLM', 'llama.cpp', 'LM Studio', 'ComfyUI', 'LangChain', 'LangGraph', 'MCP', 'Model Context Protocol', 'agent', 'agents', 'agentic', 'SDK', 'plugin', 'extension'],
       },
       {
@@ -65,7 +65,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
     id: 'security',
     label: 'Siber Güvenlik',
     scope:
-      'YALNIZCA siber güvenlik: yazılım ve donanımdaki güvenlik açıkları (CVE) ve yamaları, siber saldırılar ve zararlı yazılımlar, veri ihlalleri ve sızıntıları, kimlik doğrulama ve şifreleme, yazılım tedarik zinciri saldırıları, tespit ve savunma teknolojileri. Askerî ya da ulusal güvenlik, silah ve uzay savunması, fiziksel güvenlik, iş güvenliği, ürün geri çağırma, kumar ve tüketici hukuku, siber boyutu olmayan dava, düzenleme ve siyaset haberleri bu alana GİRMEZ.',
+      'YALNIZCA siber güvenlik: yazılım ve donanımdaki güvenlik açıkları (CVE) ve yamaları, siber saldırılar ve zararlı yazılımlar, veri ihlalleri ve sızıntıları, kimlik doğrulama ve şifreleme, yazılım tedarik zinciri saldırıları, tespit ve savunma teknolojileri. Askeri ya da ulusal güvenlik, silah ve uzay savunması, fiziksel güvenlik, iş güvenliği, ürün geri çağırma, kumar ve tüketici hukuku, siber boyutu olmayan dava, düzenleme ve siyaset haberleri bu alana GİRMEZ.',
     keywords: [
       'security', 'vulnerability', 'vulnerabilities', 'exploit', 'exploited', 'zero-day', '0-day', 'CVE', 'malware',
       'ransomware', 'phishing', 'breach', 'data breach', 'hacker', 'hackers', 'hacked', 'attackers',
@@ -173,7 +173,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
   {
     id: 'embedded',
     label: 'Gömülü & Donanım',
-    scope: 'İşlemciler, GPU ve yapay zekâ hızlandırıcıları, bilgisayar donanımı (ekran kartı, RAM, SSD), mikrodenetleyiciler ve geliştirme kartları, firmware ve gömülü yazılım, IoT; savunma, havacılık, otomotiv ve robotikteki elektronik ve gömülü sistemler.',
+    scope: 'İşlemciler, GPU ve yapay zeka hızlandırıcıları, bilgisayar donanımı (ekran kartı, RAM, SSD), mikrodenetleyiciler ve geliştirme kartları, firmware ve gömülü yazılım, IoT; savunma, havacılık, otomotiv ve robotikteki elektronik ve gömülü sistemler.',
     keywords: [
       'chip', 'chips', 'semiconductor', 'CPU', 'GPU', 'GPUs', 'NPU', 'TPU', 'processor', 'Nvidia', 'AMD', 'Intel', 'Qualcomm',
       'TSMC', 'RISC-V', 'Arm', 'silicon', 'hardware', 'ESP32', 'STM32', 'Raspberry Pi', 'Arduino', 'microcontroller', 'MCU',
@@ -257,7 +257,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
     subtopics: [
       {
         name: 'Veri Kaynakları',
-        desc: 'Açık veri ve veri kaynakları: yeni yayımlanan veri setleri, açık veri portalları, resmî istatistikler, veri API’leri ve web kazıma (scraping) ile veri toplama.',
+        desc: 'Açık veri ve veri kaynakları: yeni yayımlanan veri setleri, açık veri portalları, resmi istatistikler, veri API’leri ve web kazıma (scraping) ile veri toplama.',
         keywords: ['dataset', 'datasets', 'open data', 'data source', 'data sources', 'public data', 'data portal', 'census', 'Kaggle', 'scraping', 'web scraping', 'data API', 'CSV', 'statistics office'],
       },
       {
@@ -277,7 +277,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
       },
       {
         name: 'Görselleştirme',
-        desc: 'Veri görselleştirme ve panolar: grafik kütüphaneleri (Matplotlib, Plotly, Seaborn, D3), iş zekâsı araçları (Power BI, Tableau, Looker, Superset), pano tasarımı ve veriyle hikâye anlatımı.',
+        desc: 'Veri görselleştirme ve panolar: grafik kütüphaneleri (Matplotlib, Plotly, Seaborn, D3), iş zekası araçları (Power BI, Tableau, Looker, Superset), pano tasarımı ve veriyle hikaye anlatımı.',
         keywords: ['visualization', 'visualisation', 'data visualization', 'chart', 'charts', 'dashboard', 'dashboards', 'Matplotlib', 'Plotly', 'Seaborn', 'D3', 'D3.js', 'Tableau', 'Power BI', 'Looker', 'Superset', 'infographic', 'plot', 'plots'],
       },
     ],
@@ -304,7 +304,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
       },
       {
         name: 'Fizik ve AI',
-        desc: 'Oyunlarda fizik ve yapay zekâ: fizik motorları (Havok, PhysX, Jolt, Box2D), çarpışma ve simülasyon, NPC davranışları, yol bulma (pathfinding), prosedürel üretim ve oyunlarda üretken yapay zekâ kullanımı.',
+        desc: 'Oyunlarda fizik ve yapay zeka: fizik motorları (Havok, PhysX, Jolt, Box2D), çarpışma ve simülasyon, NPC davranışları, yol bulma (pathfinding), prosedürel üretim ve oyunlarda üretken yapay zeka kullanımı.',
         keywords: ['physics', 'physics engine', 'Havok', 'PhysX', 'Jolt', 'Box2D', 'Rapier', 'collision', 'ragdoll', 'NPC', 'NPCs', 'game AI', 'pathfinding', 'navmesh', 'behavior tree', 'procedural generation', 'procedural', 'AI voices', 'AI-generated'],
       },
       {

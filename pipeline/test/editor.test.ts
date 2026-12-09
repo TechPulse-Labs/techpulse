@@ -63,7 +63,7 @@ describe('README', () => {
 
 describe('editör çıktısının temizliği', () => {
   it('markdown işaretlerini ve tırnakları atar, yazımı düzeltir', () => {
-    assert.equal(plain('**Başlık:** "yapay zeka" haberi', 100), 'Başlık: "yapay zekâ" haberi');
+    assert.equal(plain('**Başlık:** "yapay zeka" haberi', 100), 'Başlık: "yapay zeka" haberi');
     assert.equal(paragraphs('# Bir\n\n- iki\nüç', 100), 'Bir\n\niki\n\nüç');
     assert.equal(plain('Spot [[rce|uzaktan kod]] yürütme', 100), 'Spot uzaktan kod yürütme');
   });
@@ -232,7 +232,7 @@ describe('yapay zekâ editörü', () => {
     assert.equal(phi.category, 'ai');
     const c = phi.content!;
     assert.equal(c.basis, 'full');
-    assert.equal(c.simple.overview, 'Özet paragrafı yapay zekâ ile yazıldı ve [[phi5|Phi-5]] modelinden söz ediyor.');
+    assert.equal(c.simple.overview, 'Özet paragrafı yapay zeka ile yazıldı ve [[phi5|Phi-5]] modelinden söz ediyor.');
     // Kavram modda yalnızca ilk geçtiği yerde işaretlenir; tanımsız anahtar düz metne döner.
     assert.deepEqual(c.simple.sections[0].paragraphs, ['Birinci paragraf Phi-5 adını yeniden anıyor.', 'İkinci paragraf [[parametre|parametre]] sayısını anlatıyor.']);
     assert.equal(c.simple.sections[1].heading, '', 'kalıp başlık atılır');
@@ -287,7 +287,7 @@ describe('yapay zekâ editörü', () => {
     const again = fakeEditor();
     await runPipeline({ outDir: second, previousDir: out, now: new Date(NOW.getTime() + 3_600_000), fetchers: fetchers(), extrasMaxRequests: 0, llm: again.client });
     assert.deepEqual(again.requests.map((r) => r.schema), [WEEKLY_SCHEMA]);
-    assert.match(again.requests[0].user, /## ai \(Yapay Zekâ\) — 6 haber/);
+    assert.match(again.requests[0].user, /## ai \(Yapay Zeka\): 6 haber/);
     const weekly: Weekly = JSON.parse(await readFile(join(second, 'v1', 'weekly.json'), 'utf8'));
     assert.equal(weekly.writer, 'ai');
     assert.deepEqual(weekly.areas.ai, { badge: '1 yeni küçük model', detail: 'Microsoft Phi-5 modelini yayımladı.' });

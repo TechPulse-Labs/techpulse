@@ -1,7 +1,7 @@
 import 'format.dart';
 
 /// Temel kavramlar sözlüğü. Haber metninde geçen ve teknolojiye uzak bir okurun bilmeyebileceği yerleşik kavramlar
-/// (AES, TLS, VPN, API, ML-KEM, hardening …) yapay zekâ editörü işaretlemese de tanınır: metinde yalnızca koyu
+/// (AES, TLS, VPN, API, ML-KEM, hardening …) yapay zeka editörü işaretlemese de tanınır: metinde yalnızca koyu
 /// renkle gösterilir, dokununca kısa açıklaması ve Türkçe karşılığı açılır. Sektörde İngilizce adıyla kullanılan
 /// kavramlar (hardening gibi) zorla çevrilmez; Türkçesi açıklama kartında küçük olarak yazılır.
 class GlossaryEntry {
@@ -38,7 +38,7 @@ class GlossaryEntry {
 }
 
 /// Bir haber içinde temel kavram işaretlemesinin durumu: her kavram yalnızca ilk geçtiği yerde işaretlenir; yapay
-/// zekâ editörünün zaten açıkladığı kavramlar ([excluded]) işaretlenmez.
+/// zeka editörünün zaten açıkladığı kavramlar ([excluded]) işaretlenmez.
 class GlossaryScope {
   GlossaryScope({Set<String> excluded = const {}}) : _excluded = excluded;
 
@@ -85,7 +85,7 @@ abstract final class Glossary {
     return out;
   }
 
-  /// Yapay zekâ editörünün açıkladığı kavramlarla örtüşen sözlük kavramları (kart başlığında ya da anahtarında
+  /// Yapay zeka editörünün açıkladığı kavramlarla örtüşen sözlük kavramları (kart başlığında ya da anahtarında
   /// geçenler): bunlar metinde ikinci kez işaretlenmez.
   static Set<String> excludedBy(Iterable<(String key, String title)> terms) {
     final out = <String>{};
@@ -126,7 +126,7 @@ const kGlossary = <GlossaryEntry>[
   ),
   GlossaryEntry(
     'RSA',
-    title: 'RSA (Rivest–Shamir–Adleman)',
+    title: 'RSA (Rivest-Shamir-Adleman)',
     tag: 'KRİPTOGRAFİ',
     desc:
         'Açık ve gizli anahtar çiftiyle çalışan (asimetrik) şifreleme ve dijital imza algoritması. Güvenliği çok büyük sayıları asal çarpanlarına ayırmanın zorluğuna dayanır; güçlü kuantum bilgisayarlar bu varsayımı kırabileceği için yerini kuantum sonrası algoritmalara bırakmaya başlıyor.',
@@ -148,7 +148,7 @@ const kGlossary = <GlossaryEntry>[
     tr: 'Güvenli Yuva Katmanı',
     tag: 'AĞ GÜVENLİĞİ',
     desc:
-        'TLS’in eski ve artık güvensiz kabul edilen öncülü. Günlük dilde hâlâ “SSL sertifikası” denir ama bugünkü bağlantılarda kullanılan protokol TLS’tir.',
+        'TLS’in eski ve artık güvensiz kabul edilen öncülü. Günlük dilde hala “SSL sertifikası” denir ama bugünkü bağlantılarda kullanılan protokol TLS’tir.',
   ),
   GlossaryEntry(
     'VPN',
@@ -358,7 +358,7 @@ const kGlossary = <GlossaryEntry>[
     title: 'OWASP (Open Worldwide Application Security Project)',
     tag: 'KURULUŞ',
     desc:
-        'Web ve yazılım güvenliği üzerine ücretsiz rehberler ve araçlar hazırlayan kâr amacı gütmeyen topluluk. En bilinen çalışması, web uygulamalarındaki en kritik on riski sıralayan OWASP Top 10’dur.',
+        'Web ve yazılım güvenliği üzerine ücretsiz rehberler ve araçlar hazırlayan kar amacı gütmeyen topluluk. En bilinen çalışması, web uygulamalarındaki en kritik on riski sıralayan OWASP Top 10’dur.',
   ),
   GlossaryEntry(
     'RCE',
@@ -460,7 +460,7 @@ const kGlossary = <GlossaryEntry>[
     tr: 'Dağıtık hizmet engelleme saldırısı',
     tag: 'SALDIRI TEKNİĞİ',
     desc:
-        'Binlerce ele geçirilmiş cihazdan aynı anda istek göndererek bir siteyi ya da servisi aşırı yükle erişilemez hâle getirme saldırısı.',
+        'Binlerce ele geçirilmiş cihazdan aynı anda istek göndererek bir siteyi ya da servisi aşırı yükle erişilemez hale getirme saldırısı.',
   ),
   GlossaryEntry(
     'XSS',
@@ -790,20 +790,20 @@ const kGlossary = <GlossaryEntry>[
         'Linux çekirdeğinin içinde, çekirdeği değiştirmeden küçük ve güvenli programlar çalıştırmayı sağlayan teknoloji; ağ, izleme ve güvenlik araçlarında yaygın kullanılır.',
   ),
 
-  // Yapay zekâ ve veri
+  // Yapay zeka ve veri
   GlossaryEntry(
     'LLM',
     title: 'LLM (Large Language Model)',
     tr: 'Büyük dil modeli',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
-        'Çok büyük metin verileriyle eğitilip insan dilini anlayan ve üreten yapay zekâ modeli (ör. GPT, Claude, Gemini).',
+        'Çok büyük metin verileriyle eğitilip insan dilini anlayan ve üreten yapay zeka modeli (ör. GPT, Claude, Gemini).',
   ),
   GlossaryEntry(
     'GPT',
     title: 'GPT (Generative Pre-trained Transformer)',
     tr: 'Üretken ön eğitimli dönüştürücü',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
         'Büyük metin verileriyle önceden eğitilen ve transformer mimarisine dayanan üretken dil modelleri; OpenAI’ın model ailesinin adı da buradan gelir.',
   ),
@@ -811,7 +811,7 @@ const kGlossary = <GlossaryEntry>[
     'RAG',
     title: 'RAG (Retrieval-Augmented Generation)',
     tr: 'Erişimle zenginleştirilmiş üretim',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
         'Dil modelinin yanıt vermeden önce bir belge ya da veritabanından ilgili bilgileri bulup bunlara dayanarak yanıt üretmesi; modelin güncel ve kuruma özel bilgiyle daha doğru cevap vermesini sağlar.',
   ),
@@ -819,30 +819,30 @@ const kGlossary = <GlossaryEntry>[
     'MCP',
     title: 'MCP (Model Context Protocol)',
     tr: 'Model bağlam protokolü',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
-        'Yapay zekâ asistanlarının dosyalar, veritabanları ve uygulamalar gibi dış araçlara standart bir yolla bağlanmasını sağlayan açık protokol.',
+        'Yapay zeka asistanlarının dosyalar, veritabanları ve uygulamalar gibi dış araçlara standart bir yolla bağlanmasını sağlayan açık protokol.',
   ),
   GlossaryEntry(
     'AGI',
     title: 'AGI (Artificial General Intelligence)',
-    tr: 'Yapay genel zekâ',
-    tag: 'YAPAY ZEKÂ',
+    tr: 'Yapay genel zeka',
+    tag: 'YAPAY ZEKA',
     desc:
-        'İnsanların yapabildiği çok çeşitli bilişsel görevlerin çoğunu insan düzeyinde yapabilecek varsayımsal yapay zekâ.',
+        'İnsanların yapabildiği çok çeşitli bilişsel görevlerin çoğunu insan düzeyinde yapabilecek varsayımsal yapay zeka.',
   ),
   GlossaryEntry(
     'ML',
     title: 'ML (Machine Learning)',
     tr: 'Makine öğrenmesi',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
-        'Bilgisayarların açıkça programlanmadan, verilerden örüntü öğrenerek tahmin ve karar üretmesini sağlayan yapay zekâ dalı.',
+        'Bilgisayarların açıkça programlanmadan, verilerden örüntü öğrenerek tahmin ve karar üretmesini sağlayan yapay zeka dalı.',
   ),
   GlossaryEntry(
     'MLOps',
     title: 'MLOps',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
         'Makine öğrenmesi modellerinin geliştirilmesini, dağıtımını ve canlıdaki takibini DevOps ilkeleriyle otomatikleştiren uygulamalar.',
   ),
@@ -850,7 +850,7 @@ const kGlossary = <GlossaryEntry>[
     'fine-tuning',
     title: 'Fine-tuning',
     tr: 'İnce ayar',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
         'Önceden eğitilmiş bir modeli belirli bir görev ya da alan için daha küçük ve özel bir veri setiyle yeniden eğitme.',
     forms: ['Fine-tuning'],
@@ -859,7 +859,7 @@ const kGlossary = <GlossaryEntry>[
     'inference',
     title: 'Inference',
     tr: 'Çıkarım',
-    tag: 'YAPAY ZEKÂ',
+    tag: 'YAPAY ZEKA',
     desc:
         'Eğitilmiş bir modelin yeni bir girdi için tahmin ya da yanıt üretmesi; modele her soru sorulduğunda yapılan işlem.',
     forms: ['Inference'],
@@ -877,8 +877,8 @@ const kGlossary = <GlossaryEntry>[
     'prompt',
     title: 'Prompt',
     tr: 'İstem',
-    tag: 'YAPAY ZEKÂ',
-    desc: 'Bir yapay zekâ modeline verilen talimat, soru ya da girdi metni.',
+    tag: 'YAPAY ZEKA',
+    desc: 'Bir yapay zeka modeline verilen talimat, soru ya da girdi metni.',
     forms: ['Prompt'],
   ),
   GlossaryEntry(
@@ -906,7 +906,7 @@ const kGlossary = <GlossaryEntry>[
   GlossaryEntry(
     'BI',
     title: 'BI (Business Intelligence)',
-    tr: 'İş zekâsı',
+    tr: 'İş zekası',
     tag: 'ANALİTİK',
     desc:
         'Şirket verilerini raporlar ve panolarla analiz ederek karar almayı destekleyen yöntem ve araçlar (ör. Power BI, Tableau).',
@@ -935,7 +935,7 @@ const kGlossary = <GlossaryEntry>[
     tr: 'Grafik işlem birimi',
     tag: 'DONANIM',
     desc:
-        'Binlerce küçük çekirdekle aynı anda çok sayıda hesap yapan işlemci. Ekran kartının ana çipidir; görüntü oluşturmanın yanında yapay zekâ modellerini eğitmek ve çalıştırmak için de kullanılır.',
+        'Binlerce küçük çekirdekle aynı anda çok sayıda hesap yapan işlemci. Ekran kartının ana çipidir; görüntü oluşturmanın yanında yapay zeka modellerini eğitmek ve çalıştırmak için de kullanılır.',
   ),
   GlossaryEntry(
     'NPU',
@@ -943,14 +943,14 @@ const kGlossary = <GlossaryEntry>[
     tr: 'Sinir ağı işlem birimi',
     tag: 'DONANIM',
     desc:
-        'Yapay zekâ işlemlerini düşük enerjiyle hızlandırmak için tasarlanmış işlemci; yeni telefon ve dizüstü bilgisayarlarda bulunur.',
+        'Yapay zeka işlemlerini düşük enerjiyle hızlandırmak için tasarlanmış işlemci; yeni telefon ve dizüstü bilgisayarlarda bulunur.',
   ),
   GlossaryEntry(
     'TPU',
     title: 'TPU (Tensor Processing Unit)',
     tr: 'Tensör işlem birimi',
     tag: 'DONANIM',
-    desc: 'Google’ın yapay zekâ modellerini eğitmek ve çalıştırmak için tasarladığı özel işlemci.',
+    desc: 'Google’ın yapay zeka modellerini eğitmek ve çalıştırmak için tasarladığı özel işlemci.',
   ),
   GlossaryEntry(
     'RAM',
@@ -974,12 +974,12 @@ const kGlossary = <GlossaryEntry>[
     tr: 'Yüksek bant genişlikli bellek',
     tag: 'DONANIM',
     desc:
-        'Bellek yongalarının üst üste dizilip işlemcinin hemen yanına yerleştirildiği çok hızlı bellek türü; yapay zekâ GPU’larında kullanılır.',
+        'Bellek yongalarının üst üste dizilip işlemcinin hemen yanına yerleştirildiği çok hızlı bellek türü; yapay zeka GPU’larında kullanılır.',
   ),
   GlossaryEntry(
     'SSD',
     title: 'SSD (Solid State Drive)',
-    tr: 'Katı hâl sürücüsü',
+    tr: 'Katı hal sürücüsü',
     tag: 'DONANIM',
     desc: 'Verileri hareketli parça olmadan flaş bellekte saklayan, sabit disklerden çok daha hızlı depolama birimi.',
   ),
@@ -1170,7 +1170,7 @@ const kGlossary = <GlossaryEntry>[
     tr: 'Derin öğrenmeyle süper örnekleme',
     tag: 'GRAFİK',
     desc:
-        'NVIDIA’nın, oyunu düşük çözünürlükte işleyip yapay zekâyla yüksek çözünürlüğe yükselterek kare hızını artıran teknolojisi.',
+        'NVIDIA’nın, oyunu düşük çözünürlükte işleyip yapay zekayla yüksek çözünürlüğe yükselterek kare hızını artıran teknolojisi.',
   ),
   GlossaryEntry(
     'FSR',
