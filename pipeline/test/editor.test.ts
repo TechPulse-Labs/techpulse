@@ -9,10 +9,10 @@ import { runPipeline, type Fetchers } from '../src/pipeline.ts';
 import { FEEDS } from '../src/sources/feeds.ts';
 import { cleanReadme } from '../src/sources/github.ts';
 import { normalizeImageUrl, parseFeed } from '../src/sources/rss.ts';
-import type { Envelope, NewsItem } from '../src/types.ts';
+import type { Envelope, NewsItem, State } from '../src/types.ts';
 import { NEWS_WRITER_VERSION } from '../src/types.ts';
 import { WEEKLY_SCHEMA, type Weekly } from '../src/weekly.ts';
-import { applyNews, danglingMarks, DEEP_SCHEMA, editorQueue, NEWS_SCHEMA, newsPrompt, paragraphs, plain } from '../src/writer.ts';
+import { applyNews, danglingMarks, DEEP_SCHEMA, editorQueue, NEWS_SCHEMA, newsPrompt, paragraphs, plain, runEditor } from '../src/writer.ts';
 import { cleanMarks, contentFromStory, lacksTurkishLetters, markFirst, stripMarks, termKey } from '../src/content.ts';
 import { cleanNewsImages, imageProblem, knownImage } from '../src/images.ts';
 import { fakeEditor, fetchers, fixture, NOW } from './support.ts';
@@ -442,6 +442,118 @@ describe('yapay zekâ editörü', () => {
     assert.ok(meta.editor.written > 0, 'editöre istek kalmalı');
     assert.match(meta.extras?.note ?? '', /editörüne ayrıldı/);
     assert.equal(meta.editor.failed, 0, 'istek sınırı yüzünden yazılamayan haber başarısız sayılmaz');
+  });
+
+  describe('Teknik anlatım payı', () => {
+    // 2026-12-09: ~400 yeni haber beklerken 25 isteklik bütçenin tamamı Temel anlatıma gidiyordu; gün boyu yazılan
+    // haberlerin hiçbirinde Teknik anlatım yoktu.
+    const pending = (count: number): NewsItem[] =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `n${i}`,
+        url: `https://example.com/n${i}`,
+        sourceId: 'bleepingcomputer',
+        sourceName: 'BleepingComputer',
+        sourceKind: 'news',
+        // n0 en yeni haber.
+        publishedAt: new Date(NOW.getTime() - i * 60_000).toISOString(),
+        firstSeenAt: NOW.toISOString(),
+        titleOriginal: `Haber ${i}`,
+        excerptOriginal: 'Kısa açıklama.',
+        titleTr: null,
+        summaryTr: null,
+        category: 'ai',
+        area: 'ai',
+        subtopic: null,
+        subtopicVersion: 0,
+        format: 'news',
+        tags: [],
+        translated: false,
+        points: null,
+        comments: null,
+        discussionUrl: null,
+        imageUrl: null,
+        article: null,
+        story: null,
+        content: null,
+        topics: [],
+        importance: null,
+        readingMinutes: null,
+        writer: 'mt',
+        writerVersion: 0,
+        hidden: false,
+      }) as NewsItem);
+    const page = async () => ({ imageUrl: null, text: 'Uzun kaynak metni. '.repeat(40), description: '' });
+    function budgetClient(limit: number) {
+      const inner = fakeEditor();
+      let left = limit;
+      const client: LlmClient = {
+        model: 'test/gemini',
+        get requestsLeft() {
+          return left;
+        },
+        async complete<T>(request: LlmRequest) {
+          if (left <= 0) throw new LlmFatalError('Bu çalışmanın Gemini istek sınırına ulaşıldı.', { runLimit: true });
+          left--;
+          return inner.client.complete<T>(request);
+        },
+      };
+      return { client, requests: inner.requests };
+    }
+
+    for (const concurrency of [1, 4]) {
+      it(`istek sınırında en yeni haberlere Teknik anlatım da yazar (eşzamanlılık ${concurrency})`, async () => {
+        const state: State = { news: pending(50), models: [], papers: [], repos: [], security: [] };
+        const budget = budgetClient(12);
+        // pipeline.ts'deki gibi: editör bülten çevirisine 2 istek bırakan görünümle çalışır.
+        const summary = await runEditor(state, reserveRequests(budget.client, 2), { concurrency, fetchPage: page });
+
+        const deep = state.news.filter((n) => n.content?.technical);
+        assert.ok(deep.length >= 2, `en az iki Teknik anlatım: ${deep.length}`);
+        const simple = state.news.filter((n) => n.writer === 'ai' && n.content !== null);
+        assert.ok(simple.length > deep.length, 'Temel anlatımlar da yazılmalı');
+        // Teknik anlatım, Temel anlatımı yazılmış haberlerin en yenilerine gider.
+        const newest = [...simple].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, deep.length);
+        assert.deepEqual(deep.map((n) => n.id).sort(), newest.map((n) => n.id).sort());
+        assert.ok(deep.every((n) => n.writerVersion === NEWS_WRITER_VERSION));
+        // Bülten çevirisinin 2 isteği korunur; Teknik pay yüzünden duran aşama sağlayıcı durması ya da başarısızlık değil.
+        assert.equal(budget.client.requestsLeft, 2);
+        assert.equal(summary.providerStop, false);
+        assert.equal(summary.failed, 0);
+        assert.equal(summary.fatal, true);
+        assert.match(summary.note ?? '', /istek sınırına/);
+        assert.equal(summary.written, simple.length);
+      });
+    }
+
+    it('Teknik anlatımı bekleyen haber yoksa artan pay yeni haberlere döner', async () => {
+      const state: State = { news: pending(50), models: [], papers: [], repos: [], security: [] };
+      // Temel anlatımı başarısız olan haber Teknik anlatıma sayılmaz: hiçbir yanıt uygulanamaz.
+      const budget = budgetClient(12);
+      const broken: LlmClient = {
+        model: 'test/gemini',
+        get requestsLeft() {
+          return budget.client.requestsLeft;
+        },
+        async complete<T>(request: LlmRequest) {
+          await budget.client.complete(request);
+          return { data: {} as T, usage: { inputTokens: 0, outputTokens: 0 } };
+        },
+      };
+      const summary = await runEditor(state, reserveRequests(broken, 2), { concurrency: 1, fetchPage: page });
+      assert.ok(budget.requests.every((r) => r.schema === NEWS_SCHEMA), 'Teknik istek gönderilmemeli');
+      // Payın tamamı (10 istek) Temel anlatım denemelerine gitti.
+      assert.equal(budget.requests.length, 10);
+      assert.equal(budget.client.requestsLeft, 2);
+      assert.equal(summary.providerStop, false);
+    });
+
+    it('sınırsız istemcide sıra değişmez: önce bütün yeni haberler', async () => {
+      const state: State = { news: pending(5), models: [], papers: [], repos: [], security: [] };
+      const { client, requests } = fakeEditor();
+      await runEditor(state, client, { concurrency: 1, fetchPage: page, maxItems: 5 });
+      assert.ok(requests.every((r) => r.schema === NEWS_SCHEMA));
+      assert.equal(state.news.filter((n) => n.content?.technical).length, 0);
+    });
   });
 
   it('önceki sürümün kayıtlarını yeni alanlarla tamamlar', async () => {
