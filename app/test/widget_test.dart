@@ -730,7 +730,7 @@ void main() {
     await tapText(tester, '9.0+ Kritik');
     expect(find.text('CVE-2026-22222'), findsNothing);
     await tapText(tester, '4.0+ Orta');
-    expect(find.text('CVE-2026-44444'), findsOneWidget);
+    expect(find.text('CVE-2026-44444'), findsWidgets, reason: 'bülten metni olmayan kayıtta ad da kimliktir');
     await tapText(tester, '7.0+ Yüksek');
     await tapText(tester, 'Fortinet FortiOS bellek taşması açığı');
     for (final text in ['Aktif İstismar Uyarısı', 'Açık Bilgileri', 'Önerilen Önlemler', 'Teknik Ayrıntılar']) {
@@ -739,6 +739,9 @@ void main() {
     expect(find.text('Ürünün gecikmeden 7.4.6 ya da daha yeni bir sürüme güncellenmesi'), findsOneWidget);
     await tapText(tester, 'Kapat');
     expect(find.text('Açık Bilgileri'), findsNothing);
+    // Bülten kartına inilince sekmeler görünümden çıktı: sayfanın başına dönülür.
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 20000));
+    await settle(tester);
     await tapText(tester, 'Aktif Tehditler');
     expect(find.text('Aktif Olarak Sömürülen Açıklar'), findsNothing);
     expect(await hubCardIds(tester), {
