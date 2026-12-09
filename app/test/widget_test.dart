@@ -739,6 +739,9 @@ void main() {
     expect(find.text('Ürünün gecikmeden 7.4.6 ya da daha yeni bir sürüme güncellenmesi'), findsOneWidget);
     await tapText(tester, 'Kapat');
     expect(find.text('Açık Bilgileri'), findsNothing);
+    // Bülten kartına inilince sekmeler görünümden çıktı: sayfanın başına dönülür.
+    await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 20000));
+    await settle(tester);
     await tapText(tester, 'Aktif Tehditler');
     expect(find.text('Aktif Olarak Sömürülen Açıklar'), findsNothing);
     expect(await hubCardIds(tester), {
