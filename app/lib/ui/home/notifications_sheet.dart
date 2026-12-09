@@ -20,11 +20,13 @@ List<AppNotification> visibleNotifications(WidgetRef ref) {
   return list;
 }
 
+/// Ekranın %80'i yüksekliğinde açılır; yukarı çekilince tam sayfa olur, aşağı çekilince kapanır.
 Future<void> showNotificationsSheet(BuildContext context) =>
-    showTpSheet(context, maxHeightFactor: 0.8, builder: (_) => const _NotificationsBody());
+    showTpSheet(context, maxHeightFactor: 0.8, expandable: true, builder: (_) => const _NotificationsBody());
 
 /// Bildirimler kısa güncel özetlerdir: satıra dokunmak okundu yapar; haberi açmak için sağdaki ok kullanılır (haber
-/// açılınca da okundu sayılır).
+/// açılınca da okundu sayılır). Başlık (tutamak, "Bildirimler", açıklama, "Kapat") sabittir; sıralama ve "Hepsi
+/// okundu / Okunanları sil" satırları bildirimlerle birlikte kayar.
 class _NotificationsBody extends ConsumerWidget {
   const _NotificationsBody();
 
@@ -46,94 +48,125 @@ class _NotificationsBody extends ConsumerWidget {
     final list = visibleNotifications(ref);
     final newestFirst = ref.watch(notificationOrderProvider);
     final anyUnread = list.any((n) => n.unread);
+    final side = t.rem(1.25);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
       children: [
-        SheetHeader(
-          title: 'Bildirimler',
-          subtitle: 'En fazla 50 kayıt • Dokununca okundu sayılır, ok ile haber açılır',
-          subtitleSize: 10.5,
-          actions: [SheetAction('Kapat', () => Navigator.of(context).pop())],
-        ),
-        SizedBox(height: t.rem(0.75)),
-        Row(
-          children: [
-            Expanded(
-              child: ChoiceButton(
-                label: 'Yeniden eskiye',
-                selected: newestFirst,
-                expand: true,
-                fontSize: 10.5,
-                padding: EdgeInsets.symmetric(vertical: t.rem(0.375)),
-                onTap: () => ref.read(notificationOrderProvider.notifier).set(true),
-              ),
-            ),
-            SizedBox(width: t.rem(0.375)),
-            Expanded(
-              child: ChoiceButton(
-                label: 'Eskiden yeniye',
-                selected: !newestFirst,
-                expand: true,
-                fontSize: 10.5,
-                padding: EdgeInsets.symmetric(vertical: t.rem(0.375)),
-                onTap: () => ref.read(notificationOrderProvider.notifier).set(false),
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: t.rem(0.625)),
-        Row(
-          children: [
-            Press(
-              onTap: anyUnread
-                  ? () {
-                      ref.read(notificationsProvider.notifier).markAllRead();
-                      ref.read(toastProvider.notifier).show('Bütün bildirimler okundu olarak işaretlendi.');
-                    }
-                  : null,
-              semanticLabel: 'Hepsi okundu',
-              child: Opacity(
-                opacity: anyUnread ? 1 : 0.45,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TpIcon(TpGlyphs.checkAll, size: 14, color: t.c.accent),
-                    SizedBox(width: t.rem(0.25)),
-                    Text(
-                      'Hepsi okundu',
-                      style: t.mono(11, color: t.c.accent, weight: FontWeight.w600),
-                    ),
-                  ],
+        // Sabit başlık: liste kayarken yerinde kalır; buradan çekince de pencere büyür ya da kapanır.
+        SheetDragArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(side, t.rem(0.5), side, t.rem(0.75)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: t.rem(2.25),
+                    height: t.rem(0.25),
+                    decoration: BoxDecoration(color: t.c.border, borderRadius: BorderRadius.circular(t.rem(0.125))),
+                  ),
                 ),
-              ),
+                SizedBox(height: t.rem(0.5)),
+                SheetHeader(
+                  title: 'Bildirimler',
+                  subtitle: 'En fazla 50 kayıt • Dokununca okundu sayılır, ok ile haber açılır',
+                  subtitleSize: 10.5,
+                  actions: [SheetAction('Kapat', () => Navigator.of(context).pop())],
+                ),
+              ],
             ),
-            const Spacer(),
-            Press(
-              onTap: () => ref.read(notificationsProvider.notifier).clearRead(),
-              semanticLabel: 'Okunanları sil',
-              child: Text('Okunanları sil', style: t.mono(11, color: t.c.textMuted)),
-            ),
-          ],
+          ),
         ),
-        SizedBox(height: t.rem(0.375)),
-        if (list.isEmpty)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: t.rem(2)),
-            child: Text(
-              'Seçili alanlarınızda yeni bildirim bulunmuyor.',
-              textAlign: TextAlign.center,
-              style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1 / 0.75),
-            ),
-          )
-        else
-          for (var i = 0; i < list.length; i++)
-            _NotificationRow(
-              notification: list[i],
-              first: i == 0,
-              onTap: () => ref.read(notificationsProvider.notifier).markRead(list[i].id),
-              onOpen: () => _open(context, ref, list[i]),
-            ),
+        Expanded(
+          // `primary: true`: pencerenin kaydırma denetleyicisi; yukarı çekince önce pencere büyür, sonra liste kayar.
+          child: ListView(
+            primary: true,
+            // İçerik kısa olsa da (boş liste) çekince pencere büyüyüp küçülebilsin.
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(side, 0, side, side + bottomInset),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceButton(
+                      label: 'Yeniden eskiye',
+                      selected: newestFirst,
+                      expand: true,
+                      fontSize: 10.5,
+                      padding: EdgeInsets.symmetric(vertical: t.rem(0.375)),
+                      onTap: () => ref.read(notificationOrderProvider.notifier).set(true),
+                    ),
+                  ),
+                  SizedBox(width: t.rem(0.375)),
+                  Expanded(
+                    child: ChoiceButton(
+                      label: 'Eskiden yeniye',
+                      selected: !newestFirst,
+                      expand: true,
+                      fontSize: 10.5,
+                      padding: EdgeInsets.symmetric(vertical: t.rem(0.375)),
+                      onTap: () => ref.read(notificationOrderProvider.notifier).set(false),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: t.rem(0.625)),
+              Row(
+                children: [
+                  Press(
+                    onTap: anyUnread
+                        ? () {
+                            ref.read(notificationsProvider.notifier).markAllRead();
+                            ref.read(toastProvider.notifier).show('Bütün bildirimler okundu olarak işaretlendi.');
+                          }
+                        : null,
+                    semanticLabel: 'Hepsi okundu',
+                    child: Opacity(
+                      opacity: anyUnread ? 1 : 0.45,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TpIcon(TpGlyphs.checkAll, size: 14, color: t.c.accent),
+                          SizedBox(width: t.rem(0.25)),
+                          Text(
+                            'Hepsi okundu',
+                            style: t.mono(11, color: t.c.accent, weight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Spacer(),
+                  Press(
+                    onTap: () => ref.read(notificationsProvider.notifier).clearRead(),
+                    semanticLabel: 'Okunanları sil',
+                    child: Text('Okunanları sil', style: t.mono(11, color: t.c.textMuted)),
+                  ),
+                ],
+              ),
+              SizedBox(height: t.rem(0.375)),
+              if (list.isEmpty)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: t.rem(2)),
+                  child: Text(
+                    'Seçili alanlarınızda yeni bildirim bulunmuyor.',
+                    textAlign: TextAlign.center,
+                    style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1 / 0.75),
+                  ),
+                )
+              else
+                for (var i = 0; i < list.length; i++)
+                  _NotificationRow(
+                    notification: list[i],
+                    first: i == 0,
+                    onTap: () => ref.read(notificationsProvider.notifier).markRead(list[i].id),
+                    onOpen: () => _open(context, ref, list[i]),
+                  ),
+            ],
+          ),
+        ),
       ],
     );
   }

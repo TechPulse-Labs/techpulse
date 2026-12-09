@@ -24,6 +24,7 @@ import 'package:techpulse/ui/settings/settings_screen.dart';
 import 'package:techpulse/ui/shell.dart';
 import 'package:techpulse/ui/splash.dart';
 import 'package:techpulse/ui/widgets/common.dart';
+import 'package:techpulse/ui/widgets/sheet.dart';
 
 import 'helpers.dart';
 
@@ -837,6 +838,53 @@ void main() {
     await tapText(tester, 'Okunanları sil');
     expect(find.text(newest), findsNothing);
     expect(find.text('Seçili alanlarınızda yeni bildirim bulunmuyor.'), findsOneWidget);
+  });
+
+  testWidgets('bildirimler: yukarı çekince tam sayfa olur, başlık sabit kalır, sıralama listeyle kayar', (tester) async {
+    final seeded = [
+      for (var i = 0; i < 40; i++)
+        AppNotification(
+          id: 'deneme-$i',
+          area: Area.ai,
+          title: 'Deneme bildirimi $i',
+          publishedAt: testNow.subtract(Duration(hours: 1, minutes: i)),
+          unread: true,
+        ).toJson(),
+    ];
+    await start(tester, prefs: {PrefKeys.interests: <String>[], PrefKeys.notifications: jsonEncode(seeded)});
+    await tester.tap(find.byType(IconBoxButton).at(1));
+    await settle(tester);
+
+    final screen = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    final top = tester.view.padding.top / tester.view.devicePixelRatio;
+    final surface = find.byKey(tpSheetSurfaceKey);
+    final list = find.descendant(of: find.byType(DraggableScrollableSheet), matching: find.byType(Scrollable)).first;
+    // Açılışta ekranın %80'i.
+    expect(tester.getSize(surface).height, moreOrLessEquals(screen * 0.8, epsilon: 2));
+    // Sıralama düğmeleri kaydırılan listenin içinde, başlık dışında.
+    expect(find.descendant(of: list, matching: find.text('Yeniden eskiye')), findsOneWidget);
+    expect(find.descendant(of: list, matching: find.text('Bildirimler')), findsNothing);
+
+    // Liste yukarı çekilince önce pencere tam sayfa olur.
+    await tester.drag(list, const Offset(0, -300));
+    await settle(tester);
+    expect(tester.getSize(surface).height, moreOrLessEquals(screen - top, epsilon: 2));
+
+    // Sonra liste kayar: sıralama görünümden çıkar, başlık yerinde kalır.
+    final headerTop = tester.getTopLeft(find.text('Bildirimler')).dy;
+    await tester.drag(list, const Offset(0, -900));
+    await settle(tester);
+    expect(find.text('Bildirimler').hitTestable(), findsOneWidget);
+    expect(find.text('Kapat').hitTestable(), findsOneWidget);
+    expect(find.textContaining('En fazla 50 kayıt').hitTestable(), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Bildirimler')).dy, moreOrLessEquals(headerTop, epsilon: 1));
+    expect(find.text('Yeniden eskiye').hitTestable(), findsNothing);
+    expect(tester.getSize(surface).height, moreOrLessEquals(screen - top, epsilon: 2));
+
+    // Başlıktan aşağı çekince pencere kapanır.
+    await tester.drag(find.text('Bildirimler'), Offset(0, screen));
+    await settle(tester);
+    expect(find.text('Bildirimler'), findsNothing);
   });
 
   testWidgets('ayarlar: isim, alanlar, tema, yazı boyutu, okuma geçmişi ve tüm verileri sil', (tester) async {

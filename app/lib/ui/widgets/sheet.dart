@@ -11,6 +11,12 @@ import 'common.dart';
 /// Alttan açılan pencere: arkası `bg-black/50 backdrop-blur-[2px]`, kendisi `rounded-t-3xl border-t p-5`.
 /// Güncel uygulamalardaki gibi pencerenin dışındaki boş alana dokununca da kapanır (Kapat düğmesi ve geri tuşu da
 /// kapatır).
+///
+/// [expandable] true verilirse pencere [maxHeightFactor] yüksekliğinde açılır, yukarı çekilince durum çubuğunun
+/// altına kadar tam sayfa olur, aşağı çekilince kapanır ([DraggableScrollableSheet]). Bu durumda pencere içeriği
+/// kaydırmaz ve iç boşluk vermez: [builder] tüm yüksekliği doldurmalı, kaydırılan listesi `primary: true` ile
+/// pencerenin kaydırma denetleyicisine bağlanmalı (liste yukarı çekilince önce pencere büyür, sonra liste kayar).
+/// Sabit başlık [SheetDragArea] ile sarılırsa başlıktan da çekilebilir.
 Future<T?> showTpSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -18,6 +24,7 @@ Future<T?> showTpSheet<T>(
   double? maxHeightFactor,
   EdgeInsets? padding,
   bool shadow = false,
+  bool expandable = false,
 }) {
   return showGeneralDialog<T>(
     context: context,
@@ -31,6 +38,7 @@ Future<T?> showTpSheet<T>(
         maxHeightFactor: maxHeightFactor,
         padding: padding,
         shadow: shadow,
+        expandable: expandable,
         animation: animation,
         child: Builder(builder: builder),
       );
@@ -46,6 +54,7 @@ class _SheetFrame extends StatelessWidget {
     required this.padding,
     required this.shadow,
     required this.animation,
+    this.expandable = false,
   });
 
   final Widget child;
@@ -53,6 +62,7 @@ class _SheetFrame extends StatelessWidget {
   final double? maxHeightFactor;
   final EdgeInsets? padding;
   final bool shadow;
+  final bool expandable;
   final Animation<double> animation;
 
   @override
@@ -61,6 +71,12 @@ class _SheetFrame extends StatelessWidget {
     final media = MediaQuery.of(context);
     final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
     final maxHeight = media.size.height * (maxHeightFactor ?? 0.92);
+    final decoration = BoxDecoration(
+      color: t.c.bgCard,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(t.rem(1.5))),
+      border: Border(top: BorderSide(color: t.c.border)),
+      boxShadow: shadow ? const [BoxShadow(color: Color(0x40000000), blurRadius: 50, offset: Offset(0, 25))] : null,
+    );
     return Material(
       type: MaterialType.transparency,
       child: Stack(
@@ -78,40 +94,203 @@ class _SheetFrame extends StatelessWidget {
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: SlideTransition(
-              position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(curved),
-              child: FadeTransition(
-                opacity: curved,
-                child: Padding(
-                  padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: maxHeight - media.viewInsets.bottom, maxWidth: 640),
-                    child: Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: t.c.bgCard,
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(t.rem(1.5))),
-                        border: Border(top: BorderSide(color: t.c.border)),
-                        boxShadow: shadow
-                            ? const [BoxShadow(color: Color(0x40000000), blurRadius: 50, offset: Offset(0, 25))]
-                            : null,
-                      ),
-                      child: SingleChildScrollView(
-                        padding: (padding ?? EdgeInsets.all(t.rem(1.25))).add(
-                          EdgeInsets.only(bottom: media.viewInsets.bottom > 0 ? 0 : media.padding.bottom),
-                        ),
+          if (expandable)
+            // Tam sayfa olabilen pencere: durum çubuğunun (ve açıksa klavyenin) dışında kalan alanı kullanır.
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.only(top: media.padding.top, bottom: media.viewInsets.bottom),
+                child: SlideTransition(
+                  position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(curved),
+                  child: FadeTransition(
+                    opacity: curved,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => _ExpandableSheet(
+                        // Açılış yüksekliği ekran yüksekliğine göre verilir; kullanılabilir alana oranlanır.
+                        initialSize: constraints.maxHeight <= 0
+                            ? 1.0
+                            : (maxHeight / constraints.maxHeight).clamp(_ExpandableSheet.minSize + 0.05, 1.0),
+                        dismissible: dismissible,
+                        decoration: decoration,
                         child: child,
                       ),
                     ),
                   ),
                 ),
               ),
+            )
+          else
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, 0.12), end: Offset.zero).animate(curved),
+                child: FadeTransition(
+                  opacity: curved,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: maxHeight - media.viewInsets.bottom, maxWidth: 640),
+                      child: Container(
+                        width: double.infinity,
+                        decoration: decoration,
+                        child: SingleChildScrollView(
+                          padding: (padding ?? EdgeInsets.all(t.rem(1.25))).add(
+                            EdgeInsets.only(bottom: media.viewInsets.bottom > 0 ? 0 : media.padding.bottom),
+                          ),
+                          child: child,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
         ],
       ),
+    );
+  }
+}
+
+/// Testlerde ve ölçümde pencerenin kendisini (yüzeyini) bulmak için anahtar.
+const tpSheetSurfaceKey = ValueKey<String>('tpSheetSurface');
+
+/// Yukarı çekilince tam sayfa olan, aşağı çekilince kapanan pencere gövdesi (bkz. [showTpSheet] `expandable`).
+class _ExpandableSheet extends StatefulWidget {
+  const _ExpandableSheet({
+    required this.initialSize,
+    required this.dismissible,
+    required this.decoration,
+    required this.child,
+  });
+
+  /// Bu yüksekliğe (kullanılabilir alanın oranı) inilince pencere kapanır.
+  static const minSize = 0.25;
+
+  final double initialSize;
+  final bool dismissible;
+  final Decoration decoration;
+  final Widget child;
+
+  @override
+  State<_ExpandableSheet> createState() => _ExpandableSheetState();
+}
+
+class _ExpandableSheetState extends State<_ExpandableSheet> {
+  final _controller = DraggableScrollableController();
+  bool _closing = false;
+
+  /// Kapatılamayan pencere açılış yüksekliğinin altına inmez.
+  double get _min => widget.dismissible ? _ExpandableSheet.minSize : widget.initialSize;
+
+  /// Bırakınca oturulan yükseklikler: en alt (kapanır), açılış yüksekliği, tam sayfa.
+  List<double> get _stops => ({_min, widget.initialSize, 1.0}.toList()..sort());
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_onSize);
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onSize);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onSize() {
+    if (_closing || !widget.dismissible || !_controller.isAttached) return;
+    if (_controller.size <= _min + 0.01) {
+      _closing = true;
+      // Çizim sırasında değil, o anki iş bitince kapatılır.
+      scheduleMicrotask(() {
+        if (mounted) unawaited(Navigator.of(context).maybePop());
+      });
+    }
+  }
+
+  /// Sabit başlıktan sürükleme: pencere parmakla birlikte büyür ya da küçülür.
+  void _drag(DragUpdateDetails details) {
+    if (!_controller.isAttached) return;
+    final delta = _controller.pixelsToSize(details.primaryDelta ?? details.delta.dy);
+    _controller.jumpTo((_controller.size - delta).clamp(_min, 1.0));
+  }
+
+  /// Bırakınca hıza göre bir sonraki, yavaşsa en yakın yüksekliğe oturur.
+  void _release(DragEndDetails details) {
+    if (!_controller.isAttached) return;
+    final size = _controller.size;
+    final velocity = details.primaryVelocity ?? 0.0;
+    final stops = _stops;
+    double target;
+    if (velocity < -400) {
+      target = stops.firstWhere((s) => s > size + 0.001, orElse: () => stops.last);
+    } else if (velocity > 400) {
+      target = stops.lastWhere((s) => s < size - 0.001, orElse: () => stops.first);
+    } else {
+      target = stops.reduce((a, b) => (a - size).abs() <= (b - size).abs() ? a : b);
+    }
+    unawaited(_controller.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = widget.initialSize;
+    return _SheetDragScope(
+      state: this,
+      child: DraggableScrollableSheet(
+        controller: _controller,
+        initialChildSize: initial,
+        minChildSize: _min,
+        maxChildSize: 1,
+        snap: true,
+        snapSizes: initial > _min && initial < 1 ? [initial] : null,
+        builder: (context, scrollController) => Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: SizedBox.expand(
+              child: DecoratedBox(
+                key: tpSheetSurfaceKey,
+                decoration: widget.decoration,
+                child: PrimaryScrollController(
+                  controller: scrollController,
+                  // Üst boşluğu (durum çubuğu) pencerenin kendisi bırakıyor; içerikte tekrar eklenmesin.
+                  child: MediaQuery.removePadding(context: context, removeTop: true, child: widget.child),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetDragScope extends InheritedWidget {
+  const _SheetDragScope({required this.state, required super.child});
+
+  final _ExpandableSheetState state;
+
+  @override
+  bool updateShouldNotify(_SheetDragScope oldWidget) => state != oldWidget.state;
+}
+
+/// Büyüyebilen pencerede ([showTpSheet] `expandable`) sabit başlığı sürüklenebilir yapar; diğer pencerelerde
+/// içeriği olduğu gibi gösterir.
+class SheetDragArea extends StatelessWidget {
+  const SheetDragArea({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_SheetDragScope>();
+    if (scope == null) return child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragUpdate: scope.state._drag,
+      onVerticalDragEnd: scope.state._release,
+      child: child,
     );
   }
 }
