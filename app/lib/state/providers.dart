@@ -586,6 +586,16 @@ class AppNotification {
   final DateTime publishedAt;
   final bool unread;
 
+  /// Kritik güvenlik açığı uyarısı mı (veri hattının "cve-" kimlikli haberleri)?
+  bool get isSecurityAlert => id.startsWith('cve-') && title.contains(' | ');
+
+  /// Telefon bildiriminin başlığı: haberlerde alanın adı; güvenlik uyarılarında "Kritik Güvenlik Uyarısı",
+  /// "Aktif İstismar Uyarısı" gibi uyarı türü.
+  String get heading => isSecurityAlert ? title.substring(0, title.indexOf(' | ')).trim() : area.label;
+
+  /// Telefon bildiriminin metni: güvenlik uyarılarında uyarı türü başlıkta olduğu için yalnızca açık adı ve CVE.
+  String get body => isSecurityAlert ? title.substring(title.indexOf(' | ') + 3).trim() : title;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'area': area.name,
