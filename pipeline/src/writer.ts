@@ -641,7 +641,8 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
         return false;
       });
       if (ok) done.add(item.id);
-      else failed++;
+      // Editör durduğu (istek sınırı, kota) için yazılamayan haber başarısız değil, bekleyen sayılır.
+      else if (!fatal) failed++;
     });
   }
 

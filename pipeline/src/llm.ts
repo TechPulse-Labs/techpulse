@@ -26,11 +26,36 @@ export interface LlmResponse<T> {
 
 export interface LlmClient {
   readonly model: string;
+  /** Bu çalışmada gönderilebilecek kalan istek sayısı (sınırsız istemcide tanımsız). */
+  readonly requestsLeft?: number;
   complete<T>(request: LlmRequest): Promise<LlmResponse<T>>;
 }
 
 /** Anahtar geçersizse veya hesapta bakiye yoksa tekrar denemenin anlamı yoktur; bütün iş durur. */
 export class LlmFatalError extends Error {}
+
+/**
+ * Editörden önceki işler (haftalık özet, güvenlik uyarıları, alt başlıklar) için istemci görünümü: asıl istemcinin
+ * kalan istekleri `keep` sayısına inince yeni istek göndermez, LlmFatalError fırlatır; asıl istemci (editör) bu
+ * istekleri kullanmaya devam eder. Yoğunlukta (HTTP 503) yeniden denemeler de istek sayıldığı için ön işler
+ * bütün bütçeyi tüketip editörü hiç çalıştırmamaya varabiliyordu.
+ */
+export function reserveRequests(llm: LlmClient, keep: number): LlmClient {
+  return {
+    get model() {
+      return llm.model;
+    },
+    get requestsLeft() {
+      return llm.requestsLeft === undefined ? undefined : Math.max(0, llm.requestsLeft - keep);
+    },
+    async complete<T>(request: LlmRequest): Promise<LlmResponse<T>> {
+      if (llm.requestsLeft !== undefined && llm.requestsLeft <= keep) {
+        throw new LlmFatalError(`Kalan ${llm.requestsLeft} Gemini isteği yapay zekâ editörüne ayrıldı; kalan kayıtlar sonraki çalışmada yazılacak.`);
+      }
+      return llm.complete<T>(request);
+    },
+  };
+}
 
 export interface AnthropicOptions {
   apiKey: string;
@@ -155,7 +180,8 @@ export function anthropicClient(options: AnthropicOptions): LlmClient {
 // ---------------------------------------------------------------------------------------------
 // Google Gemini (Google AI Studio). Ücretsiz katmanda dakikalık ve günlük istek sınırı vardır; istemci
 // istekleri aralıklı gönderir, dakika sınırında bekler, bir modelin günlük kotası dolunca listedeki
-// sıradaki modele geçer, hepsi dolunca editörü o çalışma için durdurur.
+// sıradaki modele geçer, hepsi dolunca editörü o çalışma için durdurur. Model yoğunluktan (HTTP 503) art arda
+// yanıt vermezse istek listedeki diğer modelle sürdürülür.
 
 export interface GeminiOptions {
   apiKey: string;
@@ -212,7 +238,10 @@ export function geminiClient(options: GeminiOptions): LlmClient {
   const minInterval = options.minIntervalMs ?? 4500;
   const maxRequests = options.maxRequests ?? 150;
   const wait = options.sleepImpl ?? sleep;
+  /** Yeni isteklerin gönderildiği model; yoğunlukta ya da günlük kota dolunca değişir. */
   let current = 0;
+  /** Günlük kotası bu çalışmada dolan modeller. */
+  const exhausted = new Set<number>();
   let sent = 0;
   let nextSlot = 0;
 
@@ -255,15 +284,31 @@ export function geminiClient(options: GeminiOptions): LlmClient {
     return { response: json, status: res.status };
   }
 
+  /** `from` sonrasındaki (döngüsel) ilk kotası dolmamış model; yoksa -1. */
+  function nextModel(from: number): number {
+    for (let step = 1; step <= models.length; step++) {
+      const i = (from + step) % models.length;
+      if (!exhausted.has(i)) return i;
+    }
+    return -1;
+  }
+
   return {
     get model() {
       return models[current];
     },
+    get requestsLeft() {
+      return Math.max(0, maxRequests - sent);
+    },
     async complete<T>(request: LlmRequest): Promise<LlmResponse<T>> {
       let maxTokens = Math.max(request.maxTokens, 8000);
       let lastError = '';
+      let index = current;
+      let overloaded = 0;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const model = models[current];
+        // Eşzamanlı başka bir istek bu modelin günlük kotasının dolduğunu gördüyse geçerli modele dönülür.
+        if (exhausted.has(index)) index = current;
+        const model = models[index];
         let result;
         try {
           result = await call(model, request, maxTokens);
@@ -283,13 +328,16 @@ export function geminiClient(options: GeminiOptions): LlmClient {
           const quotaIds = details.flatMap((d) => d.violations ?? []).map((v) => v.quotaId ?? '');
           const daily = quotaIds.some((q) => /PerDay/i.test(q)) || /per day|daily/i.test(apiMessage);
           if (daily) {
-            if (current < models.length - 1) {
-              log.warn(`${model} modelinin ücretsiz günlük kotası doldu; ${models[current + 1]} modeline geçiliyor.`);
-              current++;
-              attempt--; // model değişimi bir deneme sayılmaz
-              continue;
+            exhausted.add(index);
+            const next = nextModel(index);
+            if (next === -1) throw new LlmFatalError('Gemini ücretsiz günlük kotası doldu; kalan kayıtlar yarın yazılacak.');
+            if (exhausted.has(current)) {
+              log.warn(`${model} modelinin ücretsiz günlük kotası doldu; ${models[next]} modeline geçiliyor.`);
+              current = next;
             }
-            throw new LlmFatalError('Gemini ücretsiz günlük kotası doldu; kalan kayıtlar yarın yazılacak.');
+            index = next;
+            attempt--; // model değişimi bir deneme sayılmaz
+            continue;
           }
           const delay = details.map((d) => parseDelay(d.retryDelay)).find((d) => d !== null) ?? 20_000;
           lastError = `HTTP 429 ${apiMessage}`.trim();
@@ -299,6 +347,18 @@ export function geminiClient(options: GeminiOptions): LlmClient {
         }
         if (status === 503 || status === 500 || status === 504) {
           lastError = `HTTP ${status} ${apiMessage}`.trim();
+          // Yoğunluk modele özgüdür: iki denemeden sonra (kotası dolmamış) diğer modelle sürdürülür ve sonraki
+          // istekler de o modelle başlar. Her deneme çalışmanın istek sınırından düşer (Google'ın 503'leri günlük
+          // kotadan saydığına dair kullanıcı bildirimleri var), bu yüzden aynı modelde uzun süre beklenmez.
+          overloaded++;
+          const next = nextModel(index);
+          if (overloaded >= 2 && next !== -1 && next !== index) {
+            log.warn(`${model} yoğun (HTTP ${status}); ${models[next]} modeliyle deneniyor.`);
+            if (index === current) current = next;
+            index = next;
+            overloaded = 0;
+            continue;
+          }
           await wait(Math.min(60_000, 4000 * 2 ** (attempt - 1)));
           continue;
         }
