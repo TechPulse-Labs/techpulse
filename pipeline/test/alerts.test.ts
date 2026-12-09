@@ -3,7 +3,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { addSecurityAlerts, ALERT_SCHEMA, alertId, isAlert, parseCveRecord, type CveRecord } from '../src/alerts.ts';
+import { addSecurityAlerts, ALERT_SCHEMA, alertId, CVE_TRANSLATE_SCHEMA, isAlert, parseCveRecord, type CveRecord } from '../src/alerts.ts';
 import type { LlmClient, LlmRequest } from '../src/llm.ts';
 import { runPipeline } from '../src/pipeline.ts';
 import { parseKev } from '../src/sources/kev.ts';
@@ -258,6 +258,7 @@ describe('güvenlik açığı uyarıları', () => {
     const news: Envelope<NewsItem> = JSON.parse(await readFile(join(out, 'v1', 'news.json'), 'utf8'));
     const alerts = news.items.filter(isAlert);
     assert.equal(alerts.length, 3);
-    assert.ok(requests.every((r) => !r.user.includes('CVE-2026-30001') || r.schema === ALERT_SCHEMA));
+    // Uyarıları yalnızca uyarı yazarı ve bülten çevirisi ister; haber editörü istemez.
+    assert.ok(requests.every((r) => !r.user.includes('CVE-2026-30001') || r.schema === ALERT_SCHEMA || r.schema === CVE_TRANSLATE_SCHEMA));
   });
 });

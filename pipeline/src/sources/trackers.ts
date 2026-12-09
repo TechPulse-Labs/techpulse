@@ -37,6 +37,8 @@ export interface Cve {
   patch: boolean;
   /** CVE.org kaydı okundu mu? (Okunmamışsa sonraki çalışmalarda sırayla okunur.) */
   enriched: boolean;
+  /** Kayıttaki açıklamanın Türkçesi (yapay zekâ çevirir; 7.0+ açıklar, haberlerden artan kotayla). */
+  descriptionTr?: string | null;
   /** Uygulamadaki bülten sayfasının kalıp metni (her çalışmada bilgilerden yeniden kurulur). */
   bulletin?: CveBulletin | null;
 }

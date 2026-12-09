@@ -279,6 +279,7 @@ export function normalizeCve(c: Cve): Cve {
 export function carryCve(fresh: Cve, before: Cve | undefined): Cve {
   if (!before) return fresh;
   const out: Cve = { ...fresh, titleTr: before.titleTr, summaryTr: before.summaryTr, actionsTr: before.actionsTr };
+  if (before.descriptionTr && before.descriptionOriginal === fresh.descriptionOriginal) out.descriptionTr = before.descriptionTr;
   if (before.enriched) {
     out.vendor = before.vendor ?? fresh.vendor;
     out.product = before.product ?? fresh.product;
@@ -740,6 +741,76 @@ export async function writeAlertTexts(facts: AlertFacts[], llm: LlmClient): Prom
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bülten açıklamalarının çevirisi
+
+export const CVE_TRANSLATE_BATCH = 20;
+
+export const CVE_TRANSLATE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { id: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' } },
+        required: ['id', 'name', 'description'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+const CVE_TRANSLATE_SYSTEM = `Sen TechPulse'un siber güvenlik editörüsün. Sana güvenlik açığı (CVE) kayıtları verilir. Her kayıt için:
+- id: kaydın kimliğini aynen yaz.
+- name: açığın Türkçe adı, en fazla 80 karakter; etkilenen ürün ve açık türü (ör. "WordPress Contact Form eklentisinde SQL enjeksiyonu açığı"). CVE numarasını ve puanı yazma.
+- description: kayıttaki İngilizce açıklamanın doğru ve akıcı Türkçesi; anlamı değiştirme, bilgi ekleme ya da çıkarma. Ürün, sürüm, dosya ve fonksiyon adlarını olduğu gibi bırak.
+Yerleşmiş Türkçe terimleri kullan: vulnerability → güvenlik açığı, exploit → istismar, remote code execution → uzaktan kod çalıştırma, privilege escalation → yetki yükseltme, authentication bypass → kimlik doğrulamanın atlatılması, cross-site scripting → siteler arası betik çalıştırma (XSS), SQL injection → SQL enjeksiyonu. Türkçe karakterleri (ç, ğ, ı, İ, ö, ş, ü) doğru kullan.`;
+
+/**
+ * Bültendeki CVSS 7.0+ açıkların İngilizce açıklamasını Türkçeye çevirir (önem sırasıyla: KEV, büyük üreticiler,
+ * hesapsız uzaktan açıklar, puan). Kota önce haberlere gider: çağıran, haberlerden artan istek sayısını verir.
+ * Döndürdüğü sayı: çevrilen açık.
+ */
+export async function translateCves(cves: Cve[], llm: LlmClient, options: { maxRequests: number }): Promise<number> {
+  const todo = cves.filter((c) => c.score >= 7 && !c.descriptionTr && c.descriptionOriginal).sort(cvePriority);
+  let done = 0;
+  for (let r = 0; r < options.maxRequests && r * CVE_TRANSLATE_BATCH < todo.length; r++) {
+    const batch = todo.slice(r * CVE_TRANSLATE_BATCH, (r + 1) * CVE_TRANSLATE_BATCH);
+    const user = batch
+      .map((c) =>
+        [`### ${c.id}`, c.vendor || c.product ? `Ürün: ${[c.vendor, c.product].filter(Boolean).join(' ')}` : '', c.title ? `Başlık: ${c.title}` : '', `Açıklama: ${c.descriptionOriginal}`]
+          .filter(Boolean)
+          .join('\n'),
+      )
+      .join('\n\n');
+    try {
+      const res = await llm.complete<{ items?: { id?: string; name?: string; description?: string }[] }>({
+        system: CVE_TRANSLATE_SYSTEM,
+        user,
+        schema: CVE_TRANSLATE_SCHEMA,
+        maxTokens: 400 * batch.length,
+      });
+      for (const item of res.data?.items ?? []) {
+        const c = batch.find((x) => x.id === String(item.id ?? '').trim().toUpperCase());
+        const description = cleanText(String(item.description ?? ''));
+        if (!c || !description || !/[çğıöşüİ]/i.test(description)) continue;
+        c.descriptionTr = truncate(description, 1200);
+        const name = capitalize(cleanLine(item.name, 100));
+        if (!c.titleTr && name) c.titleTr = name;
+        done++;
+      }
+    } catch (error) {
+      log.warn(`CVE açıklamaları çevrilemedi: ${error instanceof LlmFatalError ? error.message : errorMessage(error)}`);
+      break;
+    }
+  }
+  if (todo.length > 0) log.info(`CVE açıklamaları: ${done} çevrildi, ${todo.length - done} sırada.`);
+  return done;
 }
 
 // ---------------------------------------------------------------------------------------------

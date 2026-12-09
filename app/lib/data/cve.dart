@@ -42,6 +42,7 @@ class CveInfo {
     required this.vendor,
     required this.product,
     required this.description,
+    required this.descriptionTr,
     required this.url,
     required this.kev,
     required this.kevDueDate,
@@ -68,6 +69,9 @@ class CveInfo {
 
   /// Kayıttaki özgün açıklama (İngilizce).
   final String description;
+
+  /// Açıklamanın Türkçesi (yapay zekâ çevirir; henüz çevrilmediyse null).
+  final String? descriptionTr;
 
   /// NVD kaydı.
   final String url;
@@ -141,6 +145,7 @@ class CveInfo {
       vendor: _text(j['vendor']),
       product: _text(j['product']),
       description: description,
+      descriptionTr: _text(j['descriptionTr']),
       url: url != null && url.startsWith('https://') ? url : 'https://nvd.nist.gov/vuln/detail/$id',
       kev: j['kev'] == true,
       kevDueDate: j['kevDueDate'] is String ? DateTime.tryParse(j['kevDueDate'] as String) : null,
