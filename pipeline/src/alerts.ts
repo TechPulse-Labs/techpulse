@@ -151,6 +151,8 @@ export interface AlertFacts {
 }
 
 export interface AlertTextTr {
+  /** Açık Adı (Türkçe). */
+  name: string;
   title: string;
   summary: string;
   explanation: string;
@@ -188,13 +190,7 @@ export async function collectAlertFacts(
     // VulDB kayıtları CVE.org'a sorulmadan elenir (NVD'deki numaralandıran kurum).
     .filter((c) => !/vuldb/i.test(c.source ?? ''))
     .filter((c) => needs(c.id))
-    .sort(
-      (a, b) =>
-        Number(MAJOR_VENDORS.test(b.source ?? '')) - Number(MAJOR_VENDORS.test(a.source ?? '')) ||
-        Number(wormable(b.vector)) - Number(wormable(a.vector)) ||
-        b.score - a.score ||
-        Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
-    );
+    .sort(cvePriority);
 
   const candidates = [...recentKev.map((v) => v.cveId), ...critical.map((c) => c.id)];
   const out: AlertFacts[] = [];
@@ -259,7 +255,82 @@ export function alertId(cveId: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Türkçe metin
+// Bülten için CVE kayıtları (cves.json): CVE.org bilgileri ve önceki yayından taşınan metinler
+
+/** Eski yayınlardaki kayıtlarda bulunmayan alanları tamamlar. */
+export function normalizeCve(c: Cve): Cve {
+  const raw = c as Partial<Cve> & Pick<Cve, 'id'>;
+  return {
+    ...c,
+    actionsTr: Array.isArray(raw.actionsTr) ? raw.actionsTr : [],
+    kevDueDate: raw.kevDueDate ?? null,
+    ransomware: raw.ransomware ?? false,
+    source: raw.source ?? null,
+    title: raw.title ?? null,
+    versions: Array.isArray(raw.versions) ? raw.versions : [],
+    fixedVersion: raw.fixedVersion ?? null,
+    advisoryUrl: raw.advisoryUrl ?? null,
+    patch: raw.patch ?? false,
+    enriched: raw.enriched ?? false,
+  };
+}
+
+/** NVD'den yeni okunan kayda önceki yayındaki CVE.org bilgilerini ve Türkçe metinleri taşır. */
+export function carryCve(fresh: Cve, before: Cve | undefined): Cve {
+  if (!before) return fresh;
+  const out: Cve = { ...fresh, titleTr: before.titleTr, summaryTr: before.summaryTr, actionsTr: before.actionsTr };
+  if (before.enriched) {
+    out.vendor = before.vendor ?? fresh.vendor;
+    out.product = before.product ?? fresh.product;
+    out.title = before.title;
+    out.versions = before.versions;
+    out.fixedVersion = before.fixedVersion;
+    out.advisoryUrl = before.advisoryUrl ?? fresh.advisoryUrl;
+    out.patch = before.patch || fresh.patch;
+    out.enriched = true;
+  }
+  return out;
+}
+
+export function applyCveRecord(cve: Cve, record: CveRecord): void {
+  cve.vendor = record.vendor ?? cve.vendor;
+  cve.product = record.product ?? cve.product;
+  cve.title = record.title;
+  cve.versions = record.versions;
+  cve.fixedVersion = record.fixedVersion;
+  cve.advisoryUrl = record.advisoryUrl ?? cve.advisoryUrl;
+  cve.patch = cve.patch || record.patch;
+  cve.enriched = true;
+}
+
+/** CVE.org'a yeniden sormadan, bültene işlenmiş bilgilerden kayıt. */
+export function recordFromCve(cve: Cve): CveRecord {
+  return {
+    assigner: /vuldb/i.test(cve.source ?? '') ? 'VulDB' : cve.source,
+    title: cve.title,
+    description: cve.descriptionOriginal,
+    vendor: cve.vendor,
+    product: cve.product,
+    versions: cve.versions,
+    fixedVersion: cve.fixedVersion,
+    advisoryUrl: cve.advisoryUrl,
+    patch: cve.patch,
+  };
+}
+
+/** Önem sırası: KEV, yaygın ürünlerin üreticileri, hesapsız uzaktan istismar, CVSS puanı, yenilik. */
+export function cvePriority(a: Cve, b: Cve): number {
+  return (
+    Number(b.kev) - Number(a.kev) ||
+    Number(MAJOR_VENDORS.test(b.source ?? '')) - Number(MAJOR_VENDORS.test(a.source ?? '')) ||
+    Number(wormable(b.vector)) - Number(wormable(a.vector)) ||
+    b.score - a.score ||
+    Date.parse(b.publishedAt) - Date.parse(a.publishedAt)
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Türkçe metin (bülten biçimi)
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
 
@@ -268,7 +339,7 @@ export function trDate(iso: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
-/** Sık görülen zayıflık türleri (CWE). */
+/** Sık görülen zayıflık türleri (CWE) ve açık adındaki karşılıkları. */
 const CWE_TR: Record<string, string> = {
   'CWE-20': 'hatalı girdi doğrulama',
   'CWE-22': 'dizin geçişi (path traversal)',
@@ -280,7 +351,7 @@ const CWE_TR: Record<string, string> = {
   'CWE-119': 'bellek taşması',
   'CWE-120': 'arabellek taşması',
   'CWE-121': 'yığın tabanlı arabellek taşması',
-  'CWE-122': 'yığın (heap) taşması',
+  'CWE-122': 'heap taşması',
   'CWE-269': 'hatalı yetki yönetimi',
   'CWE-276': 'hatalı varsayılan izinler',
   'CWE-284': 'hatalı erişim denetimi',
@@ -301,6 +372,31 @@ const CWE_TR: Record<string, string> = {
   'CWE-918': 'sunucu taraflı istek sahteciliği (SSRF)',
 };
 
+/** CNA başlıklarındaki yaygın açık türleri (Microsoft, Adobe … başlıkları "… Remote Code Execution Vulnerability"). */
+const IMPACT_TR: [RegExp, string][] = [
+  [/remote code execution|\bRCE\b/i, 'uzaktan kod çalıştırma'],
+  [/elevation of privilege|privilege escalation/i, 'yetki yükseltme'],
+  [/authentication bypass|bypass authentication/i, 'kimlik doğrulamanın atlatılması'],
+  [/security feature bypass/i, 'güvenlik özelliğinin atlatılması'],
+  [/information disclosure/i, 'bilgi sızdırma'],
+  [/denial of service/i, 'hizmet dışı bırakma'],
+  [/spoofing/i, 'sahtecilik (spoofing)'],
+  [/tampering/i, 'veri değiştirme'],
+  [/sql injection/i, 'SQL enjeksiyonu'],
+  [/command injection/i, 'komut enjeksiyonu'],
+  [/cross-site scripting|\bXSS\b/i, 'siteler arası betik çalıştırma (XSS)'],
+  [/path traversal|directory traversal/i, 'dizin geçişi'],
+  [/server-side request forgery|\bSSRF\b/i, 'sunucu taraflı istek sahteciliği (SSRF)'],
+  [/deserialization/i, 'güvensiz serileştirmeden çıkarma'],
+  [/buffer overflow|stack-based overflow|heap overflow|out-of-bounds write/i, 'bellek taşması'],
+  [/use[- ]after[- ]free/i, 'serbest bırakılmış belleğin kullanımı'],
+];
+
+function impactOf(text: string, cwes: string[]): string | null {
+  for (const [re, tr] of IMPACT_TR) if (re.test(text)) return tr;
+  return cwes.map((c) => CWE_TR[c]).find(Boolean) ?? null;
+}
+
 function vectorParts(vector: string | null): Record<string, string> {
   const parts: Record<string, string> = {};
   for (const p of (vector ?? '').split('/')) {
@@ -312,15 +408,15 @@ function vectorParts(vector: string | null): Record<string, string> {
 
 function attackPath(vector: string | null): string | null {
   const p = vectorParts(vector);
-  const where = { N: 'ağ üzerinden, uzaktan', A: 'aynı yerel ağdan', L: 'cihaza yerel erişimle', P: 'cihaza fiziksel erişimle' }[p['AV'] ?? ''];
+  const where = { N: 'ağ üzerinden, uzaktan', A: 'aynı yerel ağdan', L: 'sisteme yerel erişimle', P: 'cihaza fiziksel erişimle' }[p['AV'] ?? ''];
   if (!where) return null;
-  const who = { N: 'hiçbir hesap gerekmeden', L: 'düşük yetkili bir hesapla', H: 'yönetici yetkisiyle' }[p['PR'] ?? ''];
-  const user = { N: 'kullanıcının bir şey yapmasına gerek kalmadan', R: 'kullanıcının bir bağlantıya tıklaması ya da dosya açması gibi bir işlemle', P: 'kullanıcının bir işlem yapmasıyla', A: 'kullanıcının etkin bir işlem yapmasıyla' }[p['UI'] ?? ''];
+  const who = { N: 'kimlik doğrulaması gerekmeden', L: 'düşük yetkili bir hesapla', H: 'yönetici yetkisiyle' }[p['PR'] ?? ''];
+  const user = { N: 'kullanıcı etkileşimi olmadan', R: 'kullanıcının bir bağlantıyı açması ya da dosya çalıştırması gibi bir etkileşimle', P: 'kullanıcı etkileşimiyle', A: 'kullanıcının etkin katılımıyla' }[p['UI'] ?? ''];
   return [where, who, user].filter(Boolean).join(', ');
 }
 
-function severityTr(score: number | null): string {
-  if (score === null) return '';
+export function severityTr(score: number | null): string {
+  if (score === null) return 'Belirtilmemiş';
   if (score >= 9) return 'Kritik';
   if (score >= 7) return 'Yüksek';
   if (score >= 4) return 'Orta';
@@ -354,30 +450,54 @@ function dedupeWords(text: string): string {
   return text.replace(/(?<![\p{L}\p{N}])(\p{L}[\p{L}\p{N}.-]*) \1(?![\p{L}\p{N}])/gu, '$1');
 }
 
+function capitalize(text: string): string {
+  return text.charAt(0).toLocaleUpperCase('tr') + text.slice(1);
+}
+
+/** Bültendeki "Açık Adı" (Türkçe): KEV adı, yoksa ürün + açık türü. */
+function vulnName(f: AlertFacts): string {
+  const kevName = f.kev ? (f.kev.nameTr ?? kevNameTr(f.nameOriginal)) : null;
+  if (kevName) return dedupeWords(kevName);
+  const impact = impactOf(`${f.nameOriginal} ${f.descriptionOriginal}`, f.cwes);
+  return impact ? `${productName(f)} ${impact} açığı` : `${productName(f)} güvenlik açığı`;
+}
+
+/** Bülten başlığı: "Kritik Güvenlik Uyarısı | <açık adı> (CVE-…)". */
+function bulletinTitle(f: AlertFacts, name: string): string {
+  const label = f.kev ? 'Aktif İstismar Uyarısı' : `${severityTr(f.score)} Güvenlik Uyarısı`;
+  return truncate(`${label} | ${capitalize(name)} (${f.cveId})`, 140);
+}
+
 /** Yapay zekâ editörü olmadan kullanılan kalıp metin. */
 export function templateText(f: AlertFacts): AlertTextTr {
-  const name = productName(f);
-  const kevNameRaw = f.kev ? (f.kev.nameTr ?? kevNameTr(f.nameOriginal)) : null;
-  const kevName = kevNameRaw ? dedupeWords(kevNameRaw) : null;
-  const cwe = f.cwes.map((c) => CWE_TR[c]).find(Boolean);
-  const kind = kevName ?? (cwe ? `${name} ürününde ${cwe} açığı` : `${name} ürününde kritik güvenlik açığı`);
-  const title = f.kev ? `Aktif olarak istismar edilen açık: ${kevName ?? name} (${f.cveId})` : `Kritik açık: ${name} (${f.cveId})`;
-  const score = f.score !== null ? `, CVSS ${f.score.toFixed(1)} puanlı` : '';
-  const summary = f.kev
-    ? `${f.cveId} kimlikli açığın saldırılarda kullanıldığı doğrulandı; CISA açığı istismar edilen açıklar kataloğuna ekledi.`
-    : `${name} ürününde ${f.cveId} kimlikli${score} ${severityTr(f.score).toLowerCase() || 'ciddi'} bir güvenlik açığı yayımlandı.`;
-  return { title: truncate(title, 120), summary, explanation: `${kind}.`, actions: [] };
+  const name = vulnName(f);
+  const sev = severityTr(f.score).toLocaleLowerCase('tr');
+  const announced = `${f.vendor} tarafından ${trDate(f.publishedAt)} tarihinde, ${productName(f)} ürününü etkileyen ${f.cveId} kimlikli ${sev === 'belirtilmemiş' ? '' : `${sev} `}bir güvenlik açığı duyurulmuştur.`;
+  const path = attackPath(f.vector);
+  const impact = impactOf(`${f.nameOriginal} ${f.descriptionOriginal}`, f.cwes);
+  const risk =
+    f.score !== null
+      ? `CVSS ${f.score.toFixed(1)}/10 risk puanına sahip bu açık${path ? `, saldırganların ${path}` : ''}${impact ? ` ${impact} yapmasına` : ' sisteme zarar vermesine'} olanak tanıyabilmektedir.`
+      : '';
+  const kev = f.kev ? ' CISA, açığın saldırılarda aktif olarak kullanıldığını doğrulamış ve bilinen istismar edilen açıklar kataloğuna eklemiştir.' : '';
+  return { name: capitalize(name), title: bulletinTitle(f, name), summary: `${announced} ${risk}${kev}`.replace(/\s+/g, ' ').trim(), explanation: '', actions: [] };
 }
 
 function defaultActions(f: AlertFacts): string[] {
   const p = vectorParts(f.vector);
-  const out: string[] = [];
-  if (f.fixedVersion) out.push(`${productName(f)} ürününü ${f.fixedVersion} ya da daha yeni bir sürüme güncelleyin.`);
-  else if (f.patch) out.push('Üreticinin yayımladığı yamayı ya da güncellemeyi en kısa sürede uygulayın.');
-  else out.push('Üreticinin güvenlik duyurularını takip edin; yama çıkana kadar ürünü kullanımdan kaldırmayı ya da erişimini kısıtlamayı değerlendirin.');
-  if (p['AV'] === 'N') out.push('Ürünün yönetim arayüzünü ve servislerini internete açık tutmayın; erişimi güvenlik duvarı ya da VPN ile sınırlandırın.');
-  if (p['PR'] === 'N') out.push('Açık hesap gerektirmediği için kayıtları (log) olağan dışı isteklere karşı izleyin ve sistemde yetkisiz değişiklik olup olmadığını kontrol edin.');
-  if (f.kev) out.push('Açık saldırılarda kullanıldığı için sistemlerinizde ihlal belirtisi olup olmadığını araştırın.');
+  const out: string[] = [`${productName(f)} kullanan sistemlerin envanterinin çıkarılması ve etkilenen sürümlerin belirlenmesi,`];
+  if (f.fixedVersion) out.push(`Ürünün gecikmeden ${f.fixedVersion} ya da daha yeni bir sürüme güncellenmesi,`);
+  else if (f.patch) out.push('Üreticinin yayımladığı güvenlik güncellemelerinin gecikmeden uygulanması,');
+  else out.push('Yama yayımlanana kadar üreticinin önerdiği geçici önlemlerin uygulanması ve güvenlik duyurularının takip edilmesi,');
+  if (p['AV'] === 'N') out.push('İnternet erişimine açık sunuculara öncelik verilmesi; yönetim arayüzlerine erişimin güvenlik duvarı ya da VPN ile sınırlandırılması,');
+  if (p['AV'] === 'N' && /web|http|asp|php|iis|apache|nginx|xss|sql|ssrf|traversal/i.test(`${f.nameOriginal} ${f.descriptionOriginal} ${f.cwes.join(' ')}`)) {
+    out.push('WAF (web uygulama güvenlik duvarı) politikalarının gözden geçirilmesi,');
+  }
+  out.push(
+    f.kev
+      ? 'Açık saldırılarda kullanıldığı için sistem ve güvenlik kayıtlarının ihlal belirtilerine karşı geriye dönük incelenmesi.'
+      : 'Sistem ve güvenlik kayıtlarının olası saldırı girişimlerine karşı incelenmesi.',
+  );
   return out;
 }
 
@@ -385,60 +505,51 @@ function paragraphsOf(lines: (string | null | false)[]): string[] {
   return lines.filter((l): l is string => typeof l === 'string' && l.trim().length > 0);
 }
 
-/** Uyarı kartının metnini (Temel anlatım) kurar. */
+/** Uyarı kartının metnini (Temel anlatım) bülten biçiminde kurar. */
 export function alertContent(f: AlertFacts, text: AlertTextTr): ArticleContent {
-  const name = productName(f);
   const path = attackPath(f.vector);
   const cwe = f.cwes.map((c) => (CWE_TR[c] ? `${c} (${CWE_TR[c]})` : c)).join(', ');
-  const score = f.score !== null ? `[[cvss|CVSS]] puanı: ${f.score.toFixed(1)} / 10 (${severityTr(f.score)}).` : null;
-
-  const sections: ContentSection[] = [];
-  sections.push({
-    heading: 'Açığın künyesi',
-    paragraphs: paragraphsOf([
-      `CVE kimliği: ${f.cveId}. Yayın tarihi: ${trDate(f.publishedAt)}.`,
-      score,
-      path ? `Saldırı yolu: ${path}.` : null,
-      cwe ? `Zayıflık türü: ${cwe}.` : null,
-      f.kev
-        ? `Durum: saldırılarda aktif olarak istismar ediliyor. [[kev|CISA KEV]] kataloğuna ${trDate(f.kev.dateAdded)} tarihinde eklendi${f.kev.ransomware ? '; fidye yazılımı saldırılarında kullanıldığı biliniyor' : ''}.`
-        : null,
-    ]),
-  });
-  sections.push({
-    heading: 'Etkilenen teknoloji',
-    paragraphs: paragraphsOf([
-      `Üretici: ${f.vendor}. Ürün: ${f.product}.`,
-      f.versions.length > 0 ? `Etkilenen sürümler: ${f.versions.join('; ')}.` : 'Etkilenen sürümler kayıtta belirtilmemiş; üreticinin duyurusuna bakın.',
-    ]),
-  });
   const host = f.advisoryUrl ? new URL(f.advisoryUrl).hostname.replace(/^www\./, '') : null;
-  sections.push({
-    heading: 'Yama durumu',
-    paragraphs: paragraphsOf([
-      f.fixedVersion
-        ? `Yama yayımlandı: açık ${f.fixedVersion} sürümünde kapatıldı.`
-        : f.patch
-          ? 'Yama yayımlandı: üretici düzeltmeyi ya da güvenlik duyurusunu paylaştı.'
-          : 'Henüz resmî bir yama duyurusu yok.',
-      host ? `Üreticinin duyurusu: ${host} (bağlantı NVD sayfasında).` : null,
-      f.kev?.dueDate ? `CISA, ABD kamu kurumlarının açığı ${trDate(f.kev.dueDate)} tarihine kadar kapatmasını istiyor.` : null,
-    ]),
-  });
-  const actions = text.actions.length > 0 ? text.actions : defaultActions(f);
-  sections.push({ heading: 'Önerilen adımlar', paragraphs: actions.map((a, i) => `${i + 1}. ${a}`) });
-  if (!text.actions.length && f.descriptionOriginal) {
-    // Türkçe açıklama yazılamadıysa kaydın özgün açıklaması gösterilir (sonraki çalışmada Türkçesi yazılır).
-    sections.push({ heading: 'Özgün açıklama (İngilizce)', paragraphs: [f.descriptionOriginal] });
-  }
+  const patch = f.fixedVersion ? `Yayımlandı (düzeltilmiş sürüm: ${f.fixedVersion})` : f.patch ? 'Yayımlandı' : 'Henüz yayımlanmadı';
+
+  const sections: ContentSection[] = [
+    {
+      heading: 'Açık Bilgileri',
+      paragraphs: paragraphsOf([
+        `CVE Kodu: ${f.cveId}`,
+        `Açık Adı: ${text.name}`,
+        `Risk Seviyesi: ${severityTr(f.score)}${f.score !== null ? ` ([[cvss|CVSS]] ${f.score.toFixed(1)}/10)` : ''}`,
+        `Etkilenen Teknolojiler: ${productName(f)}`,
+        f.versions.length > 0 ? `Etkilenen Sürümler: ${f.versions.join('; ')}` : null,
+        `Güvenlik Yaması: ${patch}`,
+        f.kev ? `Aktif İstismar: Evet ([[kev|CISA KEV]], ${trDate(f.kev.dateAdded)})${f.kev.ransomware ? '; fidye yazılımı saldırılarında kullanılıyor' : ''}` : null,
+      ]),
+    },
+    {
+      heading: 'Önerilen Önlemler',
+      paragraphs: (text.actions.length > 0 ? text.actions : defaultActions(f)).map((a) => `• ${a}`),
+    },
+    {
+      heading: 'Teknik Ayrıntılar',
+      paragraphs: paragraphsOf([
+        text.explanation || null,
+        path ? `Saldırı yolu: ${path}.` : null,
+        cwe ? `Zayıflık türü: ${cwe}.` : null,
+        f.vector ? `CVSS vektörü: ${f.vector}` : null,
+        host ? `Üreticinin duyurusu: ${host} (bağlantı NVD kaydında).` : null,
+        f.kev?.dueDate ? `CISA, ABD kamu kurumlarının açığı ${trDate(f.kev.dueDate)} tarihine kadar kapatmasını şart koşmuştur.` : null,
+        text.actions.length === 0 && f.descriptionOriginal ? `Kayıttaki özgün açıklama (İngilizce): ${f.descriptionOriginal}` : null,
+      ]),
+    },
+  ];
 
   const background = f.kev
     ? 'CISA’nın Bilinen İstismar Edilen Açıklar kataloğu yalnızca saldırılarda gerçekten kullanıldığı doğrulanan açıkları listeler. Bu listeye giren açıklar, puanı ne olursa olsun önce kapatılmalıdır.'
-    : `Bu uyarı NIST’in Ulusal Güvenlik Açığı Veritabanı (NVD) kaydına ve ${name} için CVE kaydındaki bilgilere dayanıyor. CVSS puanı 9.0 ve üstü olan açıklar kritik sayılır: çoğu zaman uzaktan ve az çabayla istismar edilebilirler.`;
+    : `Bu uyarı NIST’in Ulusal Güvenlik Açığı Veritabanı (NVD) kaydına ve CVE kaydındaki üretici bilgilerine dayanıyor. CVSS puanı 9.0 ve üstü olan açıklar kritik sayılır: çoğu zaman uzaktan ve az çabayla istismar edilebilirler.`;
 
   return finalizeContent({
     basis: 'excerpt',
-    simple: { overview: [text.summary, text.explanation].filter(Boolean).join(' '), sections },
+    simple: { overview: text.summary, sections: sections.filter((s) => s.paragraphs.length > 0) },
     technical: null,
     background,
     terms: { ...TERMS },
@@ -460,7 +571,7 @@ export function alertItem(f: AlertFacts, text: AlertTextTr, ai: boolean, now: Da
     titleOriginal: `${f.cveId}: ${f.nameOriginal}`,
     excerptOriginal: truncate(f.descriptionOriginal, 600),
     titleTr: text.title,
-    summaryTr: text.summary,
+    summaryTr: truncate(text.summary, 300),
     category: 'security',
     area: 'security',
     subtopic: ALERT_SUBTOPIC,
@@ -498,24 +609,24 @@ export const ALERT_SCHEMA = {
         additionalProperties: false,
         properties: {
           id: { type: 'string' },
-          title: { type: 'string' },
+          name: { type: 'string' },
           summary: { type: 'string' },
           explanation: { type: 'string' },
           actions: { type: 'array', items: { type: 'string' } },
         },
-        required: ['id', 'title', 'summary', 'explanation', 'actions'],
+        required: ['id', 'name', 'summary', 'explanation', 'actions'],
       },
     },
   },
   required: ['items'],
 };
 
-export const ALERT_SYSTEM = `Sen TechPulse'un siber güvenlik editörüsün. Sana yeni yayımlanmış güvenlik açıklarının (CVE) kayıtları verilir. Her kayıt için Türkçe, sade ve doğru bir uyarı metni yaz. Yalnızca kayıtta yazanları kullan; sürüm, tarih, etki ya da yama bilgisi uydurma.
+export const ALERT_SYSTEM = `Sen TechPulse'un siber güvenlik editörüsün ve kurumsal güvenlik bültenleri yazıyorsun. Sana yeni yayımlanmış güvenlik açıklarının (CVE) kayıtları verilir. Her kayıt için profesyonel, resmî ve doğru bir Türkçe uyarı metni yaz. Yalnızca kayıtta yazanları kullan; sürüm, tarih, etki, istismar ya da yama bilgisi uydurma.
 - id: kaydın kimliğini aynen yaz.
-- title: en fazla 90 karakter; etkilenen ürünün adıyla ve açığın türüyle başlasın (ör. "Microsoft Exchange Server'da uzaktan kod çalıştırma açığı"). CVE numarasını ve puanı yazma.
-- summary: en fazla 2 cümle; açık neyi etkiliyor ve saldırgan ne yapabiliyor. Kayıtta "KEV" varsa saldırılarda aktif olarak kullanıldığını belirt.
-- explanation: 2-3 cümle; açığın nasıl çalıştığını konuya yabancı bir okurun anlayacağı dille anlat.
-- actions: 2-4 madde; sistem yöneticisinin hemen yapması gereken somut adımlar (güncelleme, yapılandırma, erişim kısıtlama, izleme). Düzeltilmiş sürüm verildiyse ilk madde o sürüme güncellemek olsun. Madde işareti ya da numara koyma.
+- name: açığın Türkçe adı, en fazla 80 karakter; etkilenen ürün ve açık türü (ör. ".NET Framework uzaktan kod çalıştırma açığı", "Microsoft Exchange Server yetki yükseltme açığı"). CVE numarasını ve puanı yazma.
+- summary: 2-3 cümlelik giriş paragrafı, bülten üslubuyla. Kalıp: "<Üretici> tarafından <tarih> tarihinde, <ürün/altyapı> ürününü etkileyen <CVE> kimlikli kritik bir güvenlik açığı duyurulmuştur. CVSS <puan>/10 risk puanına sahip bu açık, saldırganların <koşullar> <etki> olanak tanıyabilmektedir." Kayıtta "KEV" varsa açığın saldırılarda aktif olarak kullanıldığını ekle.
+- explanation: 1-2 cümle; açığın teknik olarak nasıl ortaya çıktığını (hangi bileşen, hangi zayıflık) anlat.
+- actions: 4-6 madde; kurumların ivedilikle alması gereken önlemler, isim-fiil ile biten resmî üslupla (ör. "İlgili güvenlik güncellemelerinin gecikmeden uygulanması", "İnternet erişimine açık sunuculara öncelik verilmesi", "Sistem ve güvenlik kayıtlarının olası saldırı girişimlerine karşı incelenmesi"). Düzeltilmiş sürüm verildiyse bir madde o sürüme güncellemek olsun. Web bileşeni etkileniyorsa WAF politikalarının gözden geçirilmesini ekle. Madde işareti ya da numara koyma.
 Yerleşmiş Türkçe terimleri kullan: vulnerability → güvenlik açığı, exploit → istismar, remote code execution → uzaktan kod çalıştırma, privilege escalation → yetki yükseltme, authentication bypass → kimlik doğrulamanın atlatılması. Türkçe karakterleri (ç, ğ, ı, İ, ö, ş, ü) doğru kullan.`;
 
 function alertPrompt(facts: AlertFacts[]): string {
@@ -523,7 +634,9 @@ function alertPrompt(facts: AlertFacts[]): string {
     .map((f) =>
       [
         `### ${f.cveId}`,
-        `Ürün: ${f.vendor} ${f.product}`,
+        `Üretici: ${f.vendor}`,
+        `Ürün: ${f.product}`,
+        `Duyuru tarihi: ${trDate(f.publishedAt)}`,
         f.versions.length ? `Etkilenen sürümler: ${f.versions.join('; ')}` : '',
         f.fixedVersion ? `Düzeltilmiş sürüm: ${f.fixedVersion}` : '',
         f.score !== null ? `CVSS: ${f.score} ${f.vector ?? ''}` : '',
@@ -553,18 +666,21 @@ export async function writeAlertTexts(facts: AlertFacts[], llm: LlmClient): Prom
         system: ALERT_SYSTEM,
         user: alertPrompt(batch),
         schema: ALERT_SCHEMA,
-        maxTokens: 1200 * batch.length,
+        maxTokens: 1500 * batch.length,
       });
-      for (const item of res.data.items ?? []) {
+      for (const item of res.data?.items ?? []) {
         const id = String(item.id ?? '').trim().toUpperCase();
-        if (!batch.some((f) => f.cveId === id)) continue;
+        const f = batch.find((x) => x.cveId === id);
+        if (!f) continue;
+        const name = capitalize(cleanLine(item.name, 100));
         const text: AlertTextTr = {
-          title: cleanLine(item.title, 110),
-          summary: cleanLine(item.summary, 320),
-          explanation: cleanLine(item.explanation, 700),
-          actions: (Array.isArray(item.actions) ? item.actions : []).map((a) => cleanLine(a, 300)).filter(Boolean).slice(0, 4),
+          name,
+          title: name ? bulletinTitle(f, name) : '',
+          summary: cleanLine(item.summary, 600),
+          explanation: cleanLine(item.explanation, 500),
+          actions: (Array.isArray(item.actions) ? item.actions : []).map((a) => cleanLine(a, 300)).filter(Boolean).slice(0, 6),
         };
-        if (text.title && text.summary && text.actions.length > 0 && /[çğıöşüİ]/i.test(text.summary + text.title)) out.set(id, text);
+        if (text.name && text.summary && text.actions.length >= 2 && /[çğıöşüİ]/i.test(text.summary + text.name)) out.set(id, text);
       }
     } catch (error) {
       log.warn(`Güvenlik uyarıları yazılamadı: ${error instanceof LlmFatalError ? error.message : errorMessage(error)}`);
@@ -578,6 +694,7 @@ export async function writeAlertTexts(facts: AlertFacts[], llm: LlmClient): Prom
 // Veri hattı adımı
 
 export interface AlertOptions {
+  /** Bülten kayıtları; yazılan Türkçe metinler bu kayıtlara da işlenir (uygulamadaki bülten sayfası için). */
   cves: Cve[];
   kev: Vulnerability[];
   now: Date;
@@ -604,6 +721,7 @@ export async function addSecurityAlerts(state: State, options: AlertOptions): Pr
   const all = [...facts, ...retry];
   if (all.length === 0) return 0;
   const texts = llm ? await writeAlertTexts(all, llm) : new Map<string, AlertTextTr>();
+  const cveById = new Map(options.cves.map((c) => [c.id, c]));
   let changed = 0;
   for (const f of all) {
     const text = texts.get(f.cveId);
@@ -611,6 +729,12 @@ export async function addSecurityAlerts(state: State, options: AlertOptions): Pr
     if (!text && previous && !facts.includes(f)) continue; // yeniden deneme başarısız: kayıt olduğu gibi kalır
     const item = alertItem(f, text ?? templateText(f), Boolean(text), now, previous);
     state.news = [...state.news.filter((n) => n.id !== item.id), item];
+    const cve = cveById.get(f.cveId);
+    if (cve && text) {
+      cve.titleTr = text.name;
+      cve.summaryTr = text.summary;
+      cve.actionsTr = text.actions;
+    }
     changed++;
   }
   log.info(`Güvenlik uyarıları: ${facts.length} yeni ya da güncellenen, ${texts.size} Türkçe metin yazıldı.`);

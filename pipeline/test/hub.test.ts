@@ -135,6 +135,16 @@ function cve(id: string, extra: Partial<Cve> = {}): Cve {
     summaryTr: null,
     url: `https://nvd.nist.gov/vuln/detail/${id}`,
     kev: false,
+    actionsTr: [],
+    kevDueDate: null,
+    ransomware: false,
+    source: null,
+    title: null,
+    versions: [],
+    fixedVersion: null,
+    advisoryUrl: null,
+    patch: false,
+    enriched: false,
     ...extra,
   };
 }
@@ -168,6 +178,36 @@ describe('veri sekmeleri', () => {
     assert.equal(hub.cves.find((c) => c.id === 'CVE-2026-1')?.titleTr, 'Örnek: uzaktan kod çalıştırma');
     assert.equal(hub.cves.find((c) => c.id === 'CVE-2026-2')?.kev, true);
     assert.equal(statuses.find((s) => s.id === 'hf-datasets')?.ok, false);
+  });
+
+  it('bülten kayıtlarını CVE.org bilgileriyle zenginleştirir, okunmuşları yeniden sormaz', async () => {
+    const previous = emptyHub();
+    previous.cves = [cve('CVE-2026-1', { enriched: true, vendor: 'Microsoft', product: 'IIS', fixedVersion: '10.0.1', patch: true })];
+    const asked: string[] = [];
+    const fetchers: HubFetchers = {
+      release: async () => null,
+      cves: async () => [cve('CVE-2026-1'), cve('CVE-2026-2', { score: 7.5, source: 'secure@microsoft.com' })],
+      cveRecord: async (id) => {
+        asked.push(id);
+        return { assigner: 'microsoft', title: 'ASP.NET RCE', description: 'x', vendor: 'Microsoft', product: 'ASP.NET', versions: ['8.0 – 8.0.11 öncesi'], fixedVersion: '8.0.11', advisoryUrl: 'https://msrc.microsoft.com/x', patch: true };
+      },
+      datasets: async () => [],
+      incidents: async () => ({ items: [], failed: [] }),
+      games: async () => [],
+    };
+    const state = emptyState();
+    state.security = [{ cveId: 'CVE-2026-2', dueDate: '2026-12-20', ransomware: true, actionOriginal: 'Apply mitigations per vendor instructions.' } as State['security'][number]];
+    const hub = await collectHub(fetchers, previous, state, NOW, []);
+    assert.deepEqual(asked, ['CVE-2026-2'], 'önceki yayında okunmuş kayıt yeniden sorulmaz');
+    const one = hub.cves.find((c) => c.id === 'CVE-2026-1')!;
+    assert.equal(one.product, 'IIS');
+    assert.equal(one.fixedVersion, '10.0.1');
+    const two = hub.cves.find((c) => c.id === 'CVE-2026-2')!;
+    assert.equal(two.enriched, true);
+    assert.equal(two.product, 'ASP.NET');
+    assert.equal(two.kevDueDate, '2026-12-20');
+    assert.equal(two.ransomware, true);
+    assert.equal(two.patch, true);
   });
 
   it('yapay zekâ yalnızca haberler için çalışır: veri kayıtlarına metin yazılmaz, istek sınırında durulur', async () => {

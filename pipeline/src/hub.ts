@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AREA_INFO, isSubtopicOf } from './areas.ts';
+import { applyCveRecord, carryCve, cvePriority, fetchCveRecord, normalizeCve, type CveRecord } from './alerts.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/releases.ts';
 import { fetchPopularGames, type Game } from './sources/games.ts';
@@ -9,10 +10,10 @@ import { SCHEMA_VERSION, SUBTOPIC_VERSION, type Envelope, type SourceStatus, typ
 import { errorMessage, fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
 
 /**
- * Veri dosyaları: son sürümler (GitHub/endoflife.date), yeni kritik CVE'ler (NVD), trend veri setleri (Hugging Face),
- * bulut platformlarının kesinti kayıtları (durum sayfaları) ve popüler oyunlar (Steam). Uygulama 5.2'den beri bu
- * dosyaları göstermez (alan sekmelerinde yalnızca haberler var); dosyalar eski sürümler bozulmasın diye yayımlanmaya
- * devam eder, yapay zekâ bunlar için çalışmaz. Önceki yayındaki Türkçe metinler korunur.
+ * Veri dosyaları: son sürümler (GitHub/endoflife.date), güvenlik açığı bülteni (NVD, CVE.org, CISA KEV), trend veri
+ * setleri (Hugging Face), bulut platformlarının kesinti kayıtları (durum sayfaları) ve popüler oyunlar (Steam).
+ * Uygulama 5.2'den beri yalnızca cves.json'u gösterir (Siber Güvenlik > CVE ve Exploit sekmesindeki bülten); diğer
+ * dosyalar eski sürümler bozulmasın diye yayımlanmaya devam eder. Önceki yayındaki Türkçe metinler korunur.
  */
 export interface HubState {
   releases: Release[];
@@ -28,6 +29,8 @@ type HubKey = (typeof HUB_FILES)[number];
 export interface HubFetchers {
   release: (projectId: string) => Promise<Release | null>;
   cves: () => Promise<Cve[]>;
+  /** CVE.org kaydı (etkilenen ürün ve sürümler, yama bağlantısı); verilmezse bülten NVD bilgileriyle kalır. */
+  cveRecord?: (cveId: string) => Promise<CveRecord>;
   datasets: () => Promise<Dataset[]>;
   incidents: () => Promise<{ items: Incident[]; failed: string[] }>;
   games: () => Promise<Game[]>;
@@ -40,6 +43,7 @@ export function defaultHubFetchers(token: string | undefined, now: Date): HubFet
       return project ? fetchLatestRelease(project, token) : null;
     },
     cves: () => fetchCves(now),
+    cveRecord: (id) => fetchCveRecord(id),
     datasets: () => fetchTrendingDatasets(),
     incidents: () => fetchIncidents(now),
     games: () => fetchPopularGames(),
@@ -79,6 +83,8 @@ export async function loadPreviousHub(options: { previousBaseUrl?: string; previ
 }
 
 const WEEK_MS = 7 * 86_400_000;
+/** Bir çalışmada CVE.org'dan okunacak en fazla kayıt. */
+export const CVE_ENRICH_PER_RUN = 150;
 
 /** Veri dosyalarını toplar. Bir kaynak okunamazsa önceki yayındaki kayıtlar korunur. */
 export async function collectHub(
@@ -113,24 +119,39 @@ export async function collectHub(
   if (failed.length > 0) log.warn(`Sürüm bilgisi okunamadı (${failed.length}): ${failed.slice(0, 20).join(', ')}`);
   status('releases', 'Son sürümler (GitHub, endoflife.date)', 'https://endoflife.date', failed.length < RELEASE_PROJECTS.length, releases.length, failed.length ? `${failed.length} proje okunamadı` : null);
 
-  // Kritik CVE'ler (NVD)
-  const kevIds = new Set(state.security.map((v) => v.cveId));
-  const oldCves = new Map(previous.cves.map((c) => [c.id, c]));
+  // Güvenlik açığı bülteni (NVD); CVE.org bilgileri ve Türkçe metinler önceki yayından taşınır.
+  const kevById = new Map(state.security.map((v) => [v.cveId, v]));
+  const oldCves = new Map(previous.cves.map((c) => [c.id, normalizeCve(c)]));
   let cves: Cve[];
   try {
-    cves = (await fetchers.cves()).map((cve) => {
-      const before = oldCves.get(cve.id);
-      return before && before.descriptionOriginal === cve.descriptionOriginal
-        ? { ...cve, titleTr: before.titleTr ?? null, summaryTr: before.summaryTr }
-        : cve;
-    });
+    cves = (await fetchers.cves()).map((cve) => carryCve(normalizeCve(cve), oldCves.get(cve.id)));
     status('nvd', 'NVD (CVE)', 'https://nvd.nist.gov', true, cves.length, null);
   } catch (error) {
     log.warn(`NVD: ${errorMessage(error)}`);
     status('nvd', 'NVD (CVE)', 'https://nvd.nist.gov', false, 0, errorMessage(error));
-    cves = previous.cves.filter((c) => now.getTime() - Date.parse(c.publishedAt) < WEEK_MS);
+    cves = [...oldCves.values()].filter((c) => now.getTime() - Date.parse(c.publishedAt) < 3 * 86_400_000);
   }
-  for (const cve of cves) cve.kev = kevIds.has(cve.id);
+  for (const cve of cves) {
+    const k = kevById.get(cve.id);
+    cve.kev = Boolean(k);
+    cve.kevDueDate = k?.dueDate ?? null;
+    cve.ransomware = k?.ransomware ?? false;
+    if (k && /apply (updates|mitigations|patch)/i.test(k.actionOriginal)) cve.patch = true;
+  }
+  // Etkilenen ürün ve sürümler CVE.org'dan; her çalışmada en önemli okunmamış kayıtlar (KEV, büyük üreticiler,
+  // hesapsız uzaktan açıklar, puan sırasıyla). Patch Tuesday gibi yoğun günlerde kalanlar sonraki çalışmalara kalır.
+  if (fetchers.cveRecord) {
+    const todo = cves.filter((c) => !c.enriched).sort(cvePriority).slice(0, CVE_ENRICH_PER_RUN);
+    let failedRecords = 0;
+    await mapLimit(todo, 6, async (cve) => {
+      try {
+        applyCveRecord(cve, await fetchers.cveRecord!(cve.id));
+      } catch {
+        failedRecords++;
+      }
+    });
+    if (todo.length > 0) log.info(`CVE.org: ${todo.length - failedRecords}/${todo.length} kayıt okundu, ${cves.filter((c) => !c.enriched).length} sırada.`);
+  }
 
   // Trend veri setleri
   const oldDatasets = new Map(previous.datasets.map((d) => [d.id, d]));

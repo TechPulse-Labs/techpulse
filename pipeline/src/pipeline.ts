@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addSecurityAlerts, fetchCveRecord, isAlert, type CveRecord } from './alerts.ts';
+import { addSecurityAlerts, fetchCveRecord, isAlert, recordFromCve, type CveRecord } from './alerts.ts';
 import { mergeKev, mergeModels, mergeNews, mergePapers, mergeRepos } from './merge.ts';
 import { FEEDS, findSource, HACKER_NEWS } from './sources/feeds.ts';
 import { fetchTrendingRepos } from './sources/github.ts';
@@ -262,7 +262,13 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const cveRecord = options.cveRecord ?? (options.fetchers ? null : fetchCveRecord);
   if (cveRecord) {
     try {
-      await addSecurityAlerts(state, { cves: hub.cves, kev: state.security, now, llm: options.llm ?? null, fetchRecord: cveRecord });
+      const bulletin = new Map(hub.cves.map((c) => [c.id, c]));
+      // Bültende CVE.org'dan okunmuş kayıt yeniden sorulmaz.
+      const fetchRecord = async (id: string) => {
+        const known = bulletin.get(id);
+        return known?.enriched ? recordFromCve(known) : cveRecord(id);
+      };
+      await addSecurityAlerts(state, { cves: hub.cves, kev: state.security, now, llm: options.llm ?? null, fetchRecord });
     } catch (error) {
       log.warn(`Güvenlik uyarıları: ${errorMessage(error)}`);
     }

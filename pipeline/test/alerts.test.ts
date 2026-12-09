@@ -68,6 +68,16 @@ function cve(id: string, score: number, hoursAgo: number): Cve {
     summaryTr: null,
     url: `https://nvd.nist.gov/vuln/detail/${id}`,
     kev: false,
+    actionsTr: [],
+    kevDueDate: null,
+    ransomware: false,
+    source: null,
+    title: null,
+    versions: [],
+    fixedVersion: null,
+    advisoryUrl: null,
+    patch: false,
+    enriched: false,
   };
 }
 
@@ -92,10 +102,10 @@ function fakeAlertWriter() {
       const ids = [...request.user.matchAll(/^### (CVE-\S+)/gm)].map((m) => m[1]);
       const items = ids.map((id) => ({
         id: id.toLowerCase(),
-        title: `${id} için Türkçe başlık: uzaktan kod çalıştırma açığı`,
-        summary: 'Saldırgan sunucuda kod çalıştırabiliyor.',
+        name: 'exchange Server uzaktan kod çalıştırma açığı',
+        summary: 'Microsoft tarafından duyurulan açık, saldırganın sunucuda kod çalıştırmasına olanak tanıyabilmektedir.',
         explanation: 'Güvenilmeyen veri işlenirken denetim yapılmıyor.',
-        actions: ['- Güncellemeyi hemen kurun.', '2. Erişimi kısıtlayın.'],
+        actions: ['- İlgili güvenlik güncellemelerinin gecikmeden uygulanması', '2. İnternete açık sunuculara öncelik verilmesi'],
       }));
       return { data: { items } as T, usage: { inputTokens: 100, outputTokens: 100 } };
     },
@@ -130,24 +140,36 @@ describe('güvenlik açığı uyarıları', () => {
     assert.equal(exchange.subtopic, 'CVE ve Exploit');
     assert.equal(exchange.sourceName, 'NVD');
     assert.equal(exchange.url, 'https://nvd.nist.gov/vuln/detail/CVE-2026-30001');
-    assert.equal(exchange.titleTr, 'Kritik açık: Microsoft Exchange Server 2019 Cumulative Update 15 (CVE-2026-30001)');
+    assert.equal(
+      exchange.titleTr,
+      'Kritik Güvenlik Uyarısı | Microsoft Exchange Server 2019 Cumulative Update 15 uzaktan kod çalıştırma açığı (CVE-2026-30001)',
+    );
     assert.ok(exchange.tags.includes('kalıp'));
+    // Giriş paragrafı bülten üslubunda.
+    assert.match(
+      exchange.content!.simple.overview,
+      /^Microsoft tarafından 25 Kasım 2026 tarihinde, Microsoft Exchange Server 2019 Cumulative Update 15 ürününü etkileyen CVE-2026-30001 kimlikli kritik bir güvenlik açığı duyurulmuştur\. CVSS 9\.8\/10 risk puanına sahip bu açık, saldırganların ağ üzerinden, uzaktan, kimlik doğrulaması gerekmeden, kullanıcı etkileşimi olmadan uzaktan kod çalıştırma yapmasına olanak tanıyabilmektedir\.$/,
+    );
     const sections = Object.fromEntries(exchange.content!.simple.sections.map((s) => [s.heading, s.paragraphs.join('\n')]));
-    assert.match(sections['Açığın künyesi'], /\[\[cvss\|CVSS\]\] puanı: 9\.8 \/ 10 \(Kritik\)/);
-    assert.match(sections['Açığın künyesi'], /ağ üzerinden, uzaktan, hiçbir hesap gerekmeden/);
-    assert.match(sections['Açığın künyesi'], /CWE-502 \(güvenilmeyen verinin serileştirmeden çıkarılması\)/);
-    assert.match(sections['Etkilenen teknoloji'], /15\.02\.0 – 15\.02\.1748\.039 öncesi/);
-    assert.match(sections['Yama durumu'], /Yama yayımlandı: açık 15\.02\.1748\.039 sürümünde kapatıldı/);
-    assert.match(sections['Yama durumu'], /msrc\.microsoft\.com/);
-    assert.match(sections['Önerilen adımlar'], /^1\. .*15\.02\.1748\.039 ya da daha yeni/);
-    assert.match(sections['Özgün açıklama (İngilizce)'], /Deserialization/);
+    assert.deepEqual(Object.keys(sections), ['Açık Bilgileri', 'Önerilen Önlemler', 'Teknik Ayrıntılar']);
+    assert.match(sections['Açık Bilgileri'], /^CVE Kodu: CVE-2026-30001\nAçık Adı: Microsoft Exchange/);
+    assert.match(sections['Açık Bilgileri'], /Risk Seviyesi: Kritik \(\[\[cvss\|CVSS\]\] 9\.8\/10\)/);
+    assert.match(sections['Açık Bilgileri'], /Etkilenen Sürümler: 15\.02\.0 – 15\.02\.1748\.039 öncesi/);
+    assert.match(sections['Açık Bilgileri'], /Güvenlik Yaması: Yayımlandı \(düzeltilmiş sürüm: 15\.02\.1748\.039\)/);
+    assert.match(sections['Önerilen Önlemler'], /• Ürünün gecikmeden 15\.02\.1748\.039 ya da daha yeni bir sürüme güncellenmesi,/);
+    assert.match(sections['Önerilen Önlemler'], /İnternet erişimine açık sunuculara öncelik verilmesi/);
+    assert.match(sections['Önerilen Önlemler'], /Sistem ve güvenlik kayıtlarının olası saldırı girişimlerine karşı incelenmesi\.$/);
+    assert.match(sections['Teknik Ayrıntılar'], /CWE-502 \(güvenilmeyen verinin serileştirmeden çıkarılması\)/);
+    assert.match(sections['Teknik Ayrıntılar'], /msrc\.microsoft\.com/);
+    assert.match(sections['Teknik Ayrıntılar'], /özgün açıklama \(İngilizce\): Deserialization/);
     assert.ok(exchange.content!.terms['cvss']);
 
     const fortinet = state.news.find((n) => n.id === alertId('CVE-2026-22222'))!;
     assert.equal(fortinet.sourceName, 'CISA KEV');
-    assert.match(fortinet.titleTr!, /^Aktif olarak istismar edilen açık: Fortinet FortiOS/);
+    assert.match(fortinet.titleTr!, /^Aktif İstismar Uyarısı \| Fortinet FortiOS/);
+    assert.match(fortinet.content!.simple.overview, /aktif olarak kullanıldığını doğrulamış/);
     const kevText = fortinet.content!.simple.sections.map((s) => s.paragraphs.join(' ')).join(' ');
-    assert.match(kevText, /\[\[kev\|CISA KEV\]\] kataloğuna 24 Kasım 2026/);
+    assert.match(kevText, /Aktif İstismar: Evet \(\[\[kev\|CISA KEV\]\], 24 Kasım 2026\)/);
     assert.match(kevText, /fidye yazılımı/);
     assert.match(kevText, /15 Aralık 2026 tarihine kadar/);
   });
@@ -159,10 +181,14 @@ describe('güvenlik açığı uyarıları', () => {
     assert.equal(writer.requests.length, 1, 'tek toplu istek');
     const exchange = state.news.find((n) => n.id === alertId('CVE-2026-30001'))!;
     assert.equal(exchange.writer, 'ai');
-    assert.equal(exchange.titleTr, 'CVE-2026-30001 için Türkçe başlık: uzaktan kod çalıştırma açığı');
-    const steps = exchange.content!.simple.sections.find((s) => s.heading === 'Önerilen adımlar')!.paragraphs;
-    assert.deepEqual(steps, ['1. Güncellemeyi hemen kurun.', '2. Erişimi kısıtlayın.']);
-    assert.ok(!exchange.content!.simple.sections.some((s) => s.heading.startsWith('Özgün açıklama')));
+    assert.equal(exchange.titleTr, 'Kritik Güvenlik Uyarısı | Exchange Server uzaktan kod çalıştırma açığı (CVE-2026-30001)');
+    const steps = exchange.content!.simple.sections.find((s) => s.heading === 'Önerilen Önlemler')!.paragraphs;
+    assert.deepEqual(steps, ['• İlgili güvenlik güncellemelerinin gecikmeden uygulanması', '• İnternete açık sunuculara öncelik verilmesi']);
+    assert.doesNotMatch(JSON.stringify(exchange.content), /özgün açıklama/);
+    // Yazılan metin bülten kaydına da işlenir.
+    const bulletin = CVES.find((c) => c.id === 'CVE-2026-30001')!;
+    assert.equal(bulletin.titleTr, 'Exchange Server uzaktan kod çalıştırma açığı');
+    assert.equal(bulletin.actionsTr.length, 2);
 
     const again = fakeAlertWriter();
     assert.equal(await addSecurityAlerts(state, { cves: CVES, kev: state.security, now: NOW, llm: again.client, fetchRecord }), 0);
