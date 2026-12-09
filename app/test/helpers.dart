@@ -24,7 +24,7 @@ import 'package:techpulse/ui/widgets/common.dart';
 String fixture(String name) => File('test/fixtures/$name').readAsStringSync();
 
 Map<String, String> allFixtures() => {
-  for (final name in ['news', 'weekly']) '$name.json': fixture('$name.json'),
+  for (final name in ['news', 'weekly', 'cves']) '$name.json': fixture('$name.json'),
 };
 
 /// Sahte veri kaynağı: ağ yerine test/fixtures klasöründeki dosyaları döndürür.

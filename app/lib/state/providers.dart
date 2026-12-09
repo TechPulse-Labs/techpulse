@@ -10,6 +10,7 @@ import '../core/config.dart';
 import '../core/theme.dart';
 import '../data/data_source.dart';
 import '../data/local_store.dart';
+import '../data/cve.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import 'feed_logic.dart';
@@ -42,6 +43,33 @@ Feed<NewsItem> parseNews(String body) => Feed.parse(body, NewsItem.fromJson);
 final newsProvider = StreamProvider<Snapshot<Feed<NewsItem>>>(
   (ref) => ref.watch(repositoryProvider).watch(Endpoint.news, parseNews),
 );
+
+/// Güvenlik açığı bülteni; yalnızca "CVE ve Exploit" sekmesi açılınca indirilir.
+final cvesProvider = StreamProvider<Snapshot<List<CveInfo>>>(
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.cves, CveInfo.parse),
+);
+
+/// Bültende gösterilecek en düşük CVSS puanı (telefonda saklanır): 9.0+ kritik, 7.0+ yüksek (varsayılan), 4.0+ orta.
+class CvssMinController extends Notifier<int> {
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  static const options = [9, 7, 4];
+  static const fallback = 7;
+
+  @override
+  int build() {
+    final value = _prefs.getInt(PrefKeys.cvssMin);
+    return options.contains(value) ? value! : fallback;
+  }
+
+  void set(int min) {
+    if (!options.contains(min)) return;
+    state = min;
+    unawaited(_prefs.setInt(PrefKeys.cvssMin, min));
+  }
+}
+
+final cvssMinProvider = NotifierProvider<CvssMinController, int>(CvssMinController.new);
 
 final weeklyProvider = StreamProvider<Snapshot<Weekly>>(
   (ref) => ref.watch(repositoryProvider).watch(Endpoint.weekly, Weekly.parse),
@@ -222,6 +250,15 @@ Future<AppException?> refreshFeeds(WidgetRef ref) async {
     }
   }
   if (ref.read(yearCardsProvider.exists)) ref.invalidate(yearCardsProvider);
+  // Bülten yalnızca daha önce açıldıysa yenilenir.
+  if (ref.read(cvesProvider.exists)) {
+    try {
+      await repo.refresh(Endpoint.cves, CveInfo.parse);
+      ref.invalidate(cvesProvider);
+    } catch (_) {
+      // Bülten alınamazsa akış yine günceldir.
+    }
+  }
   return null;
 }
 
@@ -239,6 +276,7 @@ abstract final class PrefKeys {
   static const notifications = 'techpulse_notifications';
   static const notifiedIds = 'techpulse_notified_ids';
   static const notificationOrder = 'techpulse_notification_order';
+  static const cvssMin = 'techpulse_cvss_min';
   // "_v2": önceki sürümlerde bildirim eklentisi yayın derlemesinde başlatılamadığı için izin penceresi hiç
   // görünmeden "soruldu" sayılmıştı; bu sürümde herkese bir kez daha sorulur.
   static const notificationPermissionAsked = 'techpulse_notification_permission_asked_v2';

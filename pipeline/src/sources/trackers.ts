@@ -13,20 +13,45 @@ export interface Cve {
   severity: string;
   vector: string | null;
   cwes: string[];
+  /** Etkilenen üretici ve ürün: CVE.org kaydından (yoksa NVD'deki CPE'den). */
   vendor: string | null;
   product: string | null;
   descriptionOriginal: string;
-  /** Türkçe kısa başlık ve açıklama (yapay zekâ editörü yazar). */
+  /** Türkçe başlık, giriş ve önerilen önlemler (yalnızca haber kartı olan uyarılarda; yapay zekâ editörü yazar). */
   titleTr: string | null;
   summaryTr: string | null;
+  actionsTr: string[];
   url: string;
   /** CISA'nın aktif sömürülen açıklar listesinde (KEV) de varsa true. */
   kev: boolean;
+  /** KEV'deki son tarih ve fidye yazılımı kullanımı. */
+  kevDueDate: string | null;
+  ransomware: boolean;
   /** Kaydı numaralandıran kurum (NVD sourceIdentifier, ör. "secure@microsoft.com", "cna@vuldb.com"). */
-  source?: string | null;
+  source: string | null;
+  /** CVE.org kaydından: CNA'nın İngilizce başlığı, etkilenen sürümler, düzeltilmiş sürüm ve üretici duyurusu. */
+  title: string | null;
+  versions: string[];
+  fixedVersion: string | null;
+  advisoryUrl: string | null;
+  patch: boolean;
+  /** CVE.org kaydı okundu mu? (Okunmamışsa sonraki çalışmalarda sırayla okunur.) */
+  enriched: boolean;
+  /** Uygulamadaki bülten sayfasının kalıp metni (her çalışmada bilgilerden yeniden kurulur). */
+  bulletin?: CveBulletin | null;
+}
+
+/** Bülten sayfası: Açık Adı, giriş paragrafı, önerilen önlemler ve teknik ayrıntılar (Türkçe). */
+export interface CveBulletin {
+  name: string;
+  intro: string;
+  actions: string[];
+  attackPath: string | null;
+  weakness: string | null;
 }
 
 interface NvdResponse {
+  totalResults?: number;
   vulnerabilities?: Array<{ cve?: NvdCve }>;
 }
 
@@ -39,6 +64,7 @@ interface NvdCve {
   metrics?: Record<string, Array<{ cvssData?: { baseScore?: number; baseSeverity?: string; vectorString?: string } }>>;
   weaknesses?: Array<{ description?: Array<{ value?: string }> }>;
   configurations?: Array<{ nodes?: Array<{ cpeMatch?: Array<{ criteria?: string }> }> }>;
+  references?: Array<{ url?: string; tags?: string[] }>;
 }
 
 function nvdDate(date: Date): string {
@@ -54,7 +80,7 @@ function cpeName(part: string | undefined): string | null {
     .join(' ');
 }
 
-function parseNvd(data: NvdResponse, minScore: number): Cve[] {
+export function parseNvd(data: NvdResponse, minScore: number): Cve[] {
   const out: Cve[] = [];
   for (const entry of data.vulnerabilities ?? []) {
     const cve = entry.cve;
@@ -66,6 +92,7 @@ function parseNvd(data: NvdResponse, minScore: number): Cve[] {
     const score = Number(metric?.baseScore ?? 0);
     if (!description || !Number.isFinite(score) || score < minScore) continue;
     const cpe = cve.configurations?.flatMap((c) => c.nodes ?? []).flatMap((n) => n.cpeMatch ?? [])[0]?.criteria?.split(':');
+    const patchRef = (cve.references ?? []).find((r) => (r.tags ?? []).some((t) => t === 'Patch' || t === 'Vendor Advisory'));
     out.push({
       id: cve.id,
       publishedAt: new Date(`${cve.published}Z`.replace(/Z+$/, 'Z')).toISOString(),
@@ -78,9 +105,18 @@ function parseNvd(data: NvdResponse, minScore: number): Cve[] {
       descriptionOriginal: truncate(cleanText(description), 900),
       titleTr: null,
       summaryTr: null,
+      actionsTr: [],
       url: `https://nvd.nist.gov/vuln/detail/${cve.id}`,
       kev: false,
+      kevDueDate: null,
+      ransomware: false,
       source: cve.sourceIdentifier ?? null,
+      title: null,
+      versions: [],
+      fixedVersion: null,
+      advisoryUrl: patchRef?.url?.startsWith('https://') ? patchRef.url : null,
+      patch: Boolean(patchRef),
+      enriched: false,
     });
   }
   return out;
@@ -94,55 +130,56 @@ export function severityOf(score: number): string {
   return 'LOW';
 }
 
-/** Süzgeçsiz taramada en fazla okunacak sayfa (sayfa başına 2.000 kayıt; Patch Tuesday günlerinde ~3.000 kayıt). */
+/** Süzgeçsiz taramada en fazla okunacak sayfa (sayfa başına 2.000 kayıt; Patch Tuesday günlerinde ~3.500 kayıt). */
 export const NVD_SCAN_PAGES = 4;
 
-/** Seviye başına sorgu: kaç günlük kayıt ve en fazla kaç tane (en yeniler). */
-export const CVE_QUERIES = [
-  // NVD'nin cvssV3Severity süzgeci yeni yayımlanan kayıtların bir kısmını kaçırıyor (ör. 8 Aralık 2026'daki
-  // CVE-2026-142748 .NET/IIS RCE, CVSS 9.8, sorguda çıkmıyordu). Kritik açıklar bu yüzden süzgeçsiz okunur: son 3
-  // günde yayımlanan bütün kayıtlar sayfa sayfa taranır, puan burada denetlenir.
-  { severity: 'CRITICAL', days: 3, limit: 300, minScore: 9, scan: true },
-  { severity: 'HIGH', days: 3, limit: 100, minScore: 7 },
-  { severity: 'MEDIUM', days: 2, limit: 60, minScore: 4 },
-] as const;
+/**
+ * Yayımlanan bülten: CVSS 7.0 ve üstü açıklar son 3 günden (en fazla HIGH_LIMIT), 4.0-6.9 arası orta seviyeli açıklar
+ * son 2 günden (en yeni MEDIUM_LIMIT). Uygulamada kullanıcı 9.0 / 7.0 / 4.0 eşiğinden birini seçer (varsayılan 7.0).
+ */
+export const CVE_WINDOW = { highDays: 3, mediumDays: 2, highLimit: 1500, mediumLimit: 300 } as const;
 
 /**
- * Son günlerde yayımlanan güvenlik açıkları: kritik (CVSS 9+, son 3 gün, süzgeçsiz tarama), yüksek (7-8.9, son 3 gün) ve orta
- * (4-6.9, son 2 gün). NVD anahtarsız erişimde 30 saniyede 5 isteğe izin verir; istekler arasında beklenir.
- * Bir seviye okunamazsa diğerleri yine yayımlanır; hepsi okunamazsa hata fırlatılır.
+ * Son 3 günde yayımlanan bütün CVE kayıtlarını NVD'den sayfa sayfa okur ve puanı burada denetler. NVD'nin
+ * cvssV3Severity süzgeci yeni yayımlanan kayıtların bir kısmını döndürmüyor (ör. 8 Aralık 2026'daki CVE-2026-142748
+ * .NET/IIS uzaktan kod çalıştırma açığı, CVSS 9.8); bu yüzden süzgeç kullanılmaz. NVD anahtarsız erişimde 30 saniyede
+ * 5 isteğe izin verir; sayfalar arasında beklenir. İlk sayfa okunamazsa hata fırlatılır.
  */
 export async function fetchCves(now = new Date(), options: { delayMs?: number } = {}): Promise<Cve[]> {
   const delayMs = options.delayMs ?? 7000;
-  const all: Cve[] = [];
-  let failures = 0;
-  let lastError: unknown = null;
-  for (const [index, q] of CVE_QUERIES.entries()) {
-    if (index > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
-    const start = new Date(now.getTime() - q.days * 86_400_000);
-    const base =
-      `https://services.nvd.nist.gov/rest/json/cves/2.0?${'scan' in q ? '' : `cvssV3Severity=${q.severity}&`}noRejected` +
-      `&pubStartDate=${nvdDate(start)}&pubEndDate=${nvdDate(now)}&resultsPerPage=2000`;
+  const start = new Date(now.getTime() - CVE_WINDOW.highDays * 86_400_000);
+  const base =
+    `https://services.nvd.nist.gov/rest/json/cves/2.0?noRejected` +
+    `&pubStartDate=${nvdDate(start)}&pubEndDate=${nvdDate(now)}&resultsPerPage=2000`;
+  const found: Cve[] = [];
+  for (let page = 0; page < NVD_SCAN_PAGES; page++) {
+    if (page > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+    let data: NvdResponse;
     try {
-      const found: Cve[] = [];
-      for (let page = 0; page < (('scan' in q) ? NVD_SCAN_PAGES : 1); page++) {
-        if (page > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
-        const data = await fetchJson<NvdResponse & { totalResults?: number }>(`${base}&startIndex=${page * 2000}`, { retries: 2, timeoutMs: 90_000 });
-        found.push(...parseNvd(data, q.minScore));
-        if ((page + 1) * 2000 >= Number(data.totalResults ?? 0)) break;
-      }
-      const items = found.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-      all.push(...items.slice(0, q.limit));
+      data = await fetchJson<NvdResponse>(`${base}&startIndex=${page * 2000}`, { retries: 2, timeoutMs: 90_000 });
     } catch (error) {
-      failures++;
-      lastError = error;
+      if (page === 0) throw error;
+      break; // sonraki sayfalar okunamazsa okunanlarla devam edilir
     }
+    found.push(...parseNvd(data, 4));
+    if ((page + 1) * 2000 >= Number(data.totalResults ?? 0)) break;
   }
-  if (failures === CVE_QUERIES.length) throw lastError instanceof Error ? lastError : new Error('NVD okunamadı');
-  const unique = [...new Map(all.map((c) => [c.id, c])).values()];
-  unique.sort((a, b) => b.score - a.score || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-  return unique;
+  return selectCves(found, now);
 }
+
+/** Bülten penceresini ve sınırlarını uygular; puana, sonra tarihe göre sıralar. */
+export function selectCves(found: Cve[], now: Date): Cve[] {
+  const unique = [...new Map(found.map((c) => [c.id, c])).values()];
+  const newest = (a: Cve, b: Cve) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt);
+  const age = (c: Cve) => now.getTime() - Date.parse(c.publishedAt);
+  const high = unique.filter((c) => c.score >= 7 && age(c) < CVE_WINDOW.highDays * 86_400_000).sort(newest).slice(0, CVE_WINDOW.highLimit);
+  const medium = unique
+    .filter((c) => c.score < 7 && age(c) < CVE_WINDOW.mediumDays * 86_400_000)
+    .sort(newest)
+    .slice(0, CVE_WINDOW.mediumLimit);
+  return [...high, ...medium].sort((a, b) => b.score - a.score || newest(a, b));
+}
+
 // ---------------------------------------------------------------------------
 // Hugging Face: trend veri setleri
 // ---------------------------------------------------------------------------

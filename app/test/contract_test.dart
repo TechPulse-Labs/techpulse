@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:techpulse/data/cve.dart';
 import 'package:techpulse/data/models.dart';
 import 'package:techpulse/state/providers.dart';
 
@@ -46,6 +47,18 @@ void main() {
 
     test('haftalık özet (weekly.json) okunur', () {
       expect(() => Weekly.parse(body('weekly.json')), returnsNormally);
+    });
+
+    test('güvenlik açığı bülteni (cves.json) okunur ve bülten metni açılır', () {
+      final raw = rawItems('cves.json');
+      final cves = CveInfo.parse(body('cves.json'));
+      expect(raw, isNotEmpty);
+      expect(cves.length, raw.length, reason: 'uygulama bazı açıkları okuyamadı (atlandı)');
+      for (final c in cves) {
+        expect(c.name, isNot(c.id), reason: '${c.id}: Türkçe açık adı yok');
+        expect(c.intro, contains('tarafından'), reason: '${c.id}: bülten girişi yok');
+        expect(c.actions, isNotEmpty, reason: '${c.id}: önerilen önlem yok');
+      }
     });
 
     test('arşiv kartları (archive/cards.json) okunur', () {

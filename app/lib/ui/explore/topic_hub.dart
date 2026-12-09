@@ -12,11 +12,14 @@ import '../home/news_card.dart';
 import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
+import 'cve_bulletin.dart';
+import 'hub_panels.dart';
 import 'owasp.dart';
 
 /// Alan sayfası: üstte "Tümü" ve alt başlık sekmeleri (Siber Güvenlik'te "OWASP"), sekmenin altında kısa bilgi kartı ve
 /// yalnızca haberler: "Tümü"de alanın bütün haberleri, alt başlık sekmesinde yalnızca o konuyu anlatan haberler.
-/// "OWASP" sekmesi OWASP Top 10 risklerini gösterir.
+/// "OWASP" sekmesi OWASP Top 10 risklerini gösterir; "CVE ve Exploit" sekmesinde haberlerin üstünde güvenlik açığı
+/// bülteni vardır.
 class TopicHub extends ConsumerWidget {
   const TopicHub({super.key, required this.area});
 
@@ -183,6 +186,12 @@ class TopicHub extends ConsumerWidget {
                     ),
                   ),
                   if (tab.owasp) ...[SizedBox(height: t.rem(1.25)), const OwaspPanel()],
+                  if (area == Area.security && tab.subtopic == cveSubtopic) ...[
+                    SizedBox(height: t.rem(1.25)),
+                    const CveBulletinPanel(),
+                    SizedBox(height: t.rem(1.25)),
+                    const PanelTitle(title: 'Haberler ve Uyarılar'),
+                  ],
                   // Sekmede yalnızca haberler listelenir: alt başlık sekmesinde yalnızca o konuyu anlatan haberler
                   // (en güncel olan üstte); konuyla ilgisi olmayan haberler buraya karışmaz.
                   if (!tab.owasp) ...[

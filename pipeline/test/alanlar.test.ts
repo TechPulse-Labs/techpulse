@@ -6,7 +6,7 @@ import { writeExtras } from '../src/hub.ts';
 import type { LlmClient, LlmRequest } from '../src/llm.ts';
 import { FEEDS } from '../src/sources/feeds.ts';
 import { parseSteamDate } from '../src/sources/games.ts';
-import { CVE_QUERIES, severityOf } from '../src/sources/trackers.ts';
+import { CVE_WINDOW, severityOf } from '../src/sources/trackers.ts';
 import { SUBTOPIC_NAMES_VERSION, SUBTOPIC_VERSION, type NewsItem, type State } from '../src/types.ts';
 import { upgrade, validate } from '../src/validate.ts';
 import { applyNews, NEWS_SCHEMA, type NewsOut } from '../src/writer.ts';
@@ -211,7 +211,7 @@ describe('yeni veri kaynakları', () => {
   });
 
   it('CVE seviyeleri ve sorguları: kritik, yüksek ve orta', () => {
-    assert.deepEqual(CVE_QUERIES.map((q) => q.severity), ['CRITICAL', 'HIGH', 'MEDIUM']);
+    assert.deepEqual([CVE_WINDOW.highDays, CVE_WINDOW.mediumDays], [3, 2]);
     assert.equal(severityOf(9), 'CRITICAL');
     assert.equal(severityOf(8.9), 'HIGH');
     assert.equal(severityOf(4), 'MEDIUM');
