@@ -11,7 +11,7 @@ import { fetchFeed } from './sources/rss.ts';
 import type { TranslateFn } from './mt.ts';
 import { isRelevant } from './classify.ts';
 import { fetchArticle, type ArticlePage } from './article.ts';
-import type { LlmClient } from './llm.ts';
+import { reserveRequests, type LlmClient } from './llm.ts';
 import { applyCategories, polishState, translatePending, type TranslateSummary } from './translate.ts';
 import { cleanNewsImages, isOwnImage, knownImage } from './images.ts';
 import { promoReason } from './promo.ts';
@@ -254,8 +254,12 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // 4) Türkçe metinler. Yapay zekâ editörü varsa kaynakları okuyup özgün metin yazar; yoksa (veya editör
   //    durursa) açık kaynak OPUS-MT ile başlık ve kısa açıklama çevrilir.
   applyCategories(state);
+  // Editörden önceki işler çalışmanın istek sınırının en fazla yarısını kullanır; diğer yarısı editöre kalır
+  // (yoğunlukta yeniden denemeler de istek sayıldığından ön işler bütçenin tamamını tüketebiliyordu).
+  const left = options.llm?.requestsLeft;
+  const early = options.llm && left !== undefined ? reserveRequests(options.llm, Math.ceil(left / 2)) : options.llm;
   // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
-  const weekly = await buildWeekly(state.news, previousWeekly, options.llm, now);
+  const weekly = await buildWeekly(state.news, previousWeekly, early, now);
   let editor: EditorSummary | null = null;
   let extras: ExtrasSummary | null = null;
   // Kritik güvenlik açığı uyarıları (NVD, CISA KEV, CVE.org): editörden önce, en fazla birkaç toplu istekle.
@@ -268,14 +272,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
         const known = bulletin.get(id);
         return known?.enriched ? recordFromCve(known) : cveRecord(id);
       };
-      await addSecurityAlerts(state, { cves: hub.cves, kev: state.security, now, llm: options.llm ?? null, fetchRecord });
+      await addSecurityAlerts(state, { cves: hub.cves, kev: state.security, now, llm: early ?? null, fetchRecord });
     } catch (error) {
       log.warn(`Güvenlik uyarıları: ${errorMessage(error)}`);
     }
   }
-  if (options.llm) {
+  if (options.llm && early) {
     // Haberlerin alt başlık ve reklam denetimi editörden önce yapılır (az sayıda toplu istek).
-    extras = await writeExtras(state, options.llm, { maxRequests: options.extrasMaxRequests ?? 12 });
+    extras = await writeExtras(state, early, { maxRequests: options.extrasMaxRequests ?? 12 });
     const feedContent = new Map(freshNews.filter((n) => n.content).map((n) => [n.id, n.content!]));
     editor = await runEditor(state, options.llm, {
       maxItems: options.aiMaxItems,

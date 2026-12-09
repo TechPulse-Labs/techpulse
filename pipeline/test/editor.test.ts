@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { extractArticle } from '../src/article.ts';
-import { anthropicClient, geminiClient, geminiSchema, LlmFatalError, type LlmClient, type LlmRequest } from '../src/llm.ts';
+import { anthropicClient, geminiClient, geminiSchema, LlmFatalError, reserveRequests, type LlmClient, type LlmRequest } from '../src/llm.ts';
 import { runPipeline, type Fetchers } from '../src/pipeline.ts';
 import { FEEDS } from '../src/sources/feeds.ts';
 import { cleanReadme } from '../src/sources/github.ts';
@@ -401,6 +401,49 @@ describe('yapay zekâ editörü', () => {
     assert.ok(first.content !== null);
   });
 
+  it('editörden önceki işler istek sınırının yarısından fazlasını kullanamaz', async () => {
+    // 2026-12-09 çalışması: yoğunluktaki (HTTP 503) yeniden denemeler de istek sayıldığı için haftalık özet, güvenlik
+    // uyarıları ve alt başlık istekleri 35 isteğin tamamını tüketti; editör hiç istek gönderemedi (0 yazıldı, 0 belirteç).
+    const inner = fakeEditor();
+    let left = 20;
+    const early: string[] = [];
+    let atEditor: number | null = null;
+    const client: LlmClient = {
+      model: 'test/gemini',
+      get requestsLeft() {
+        return left;
+      },
+      async complete<T>(request: LlmRequest) {
+        if (left <= 0) throw new LlmFatalError('istek sınırı');
+        if (request.schema !== NEWS_SCHEMA && request.schema !== DEEP_SCHEMA) {
+          // Ön işin isteği yeniden denemelerle 12 istek harcar ve yine de yoğunluğa takılır.
+          early.push(request.system.slice(0, 40));
+          left -= Math.min(12, left);
+          throw new Error('HTTP 503 This model is currently experiencing high demand.');
+        }
+        atEditor ??= left;
+        left--;
+        return inner.client.complete<T>(request);
+      },
+    };
+    // İlk çalışma haberleri yazar; alt başlık denetimi sıfırlanınca ikinci çalışmada haftalık özetten sonra alt başlık
+    // isteği de sıraya girer.
+    const first = await mkdtemp(join(tmpdir(), 'tp-ai-'));
+    await runPipeline({ outDir: first, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: fakeEditor().client, aiMaxItems: 4, aiConcurrency: 1 });
+    const newsFile = join(first, 'v1', 'news.json');
+    const envelope = JSON.parse(await readFile(newsFile, 'utf8')) as Envelope<NewsItem>;
+    for (const n of envelope.items) n.subtopicVersion = 0;
+    await writeFile(newsFile, JSON.stringify(envelope));
+    await rm(join(first, 'v1', 'weekly.json'), { force: true });
+    const { meta } = await runPipeline({ outDir: await mkdtemp(join(tmpdir(), 'tp-ai-')), previousDir: first, now: NOW, fetchers: fetchers(), llm: client, aiConcurrency: 1 });
+    // İlk ön iş bütçenin yarısından fazlasını harcadı; ikincisi istek göndermeden durur, kalan 8 istek editöre kalır.
+    assert.equal(early.length, 1, `yalnızca bir ön iş istek göndermeli: ${early.join(' | ')}`);
+    assert.equal(atEditor, 8);
+    assert.ok(meta.editor.written > 0, 'editöre istek kalmalı');
+    assert.match(meta.extras?.note ?? '', /editörüne ayrıldı/);
+    assert.equal(meta.editor.failed, 0, 'istek sınırı yüzünden yazılamayan haber başarısız sayılmaz');
+  });
+
   it('önceki sürümün kayıtlarını yeni alanlarla tamamlar', async () => {
     const previous = await mkdtemp(join(tmpdir(), 'tp-old-'));
     await mkdir(join(previous, 'v1'), { recursive: true });
@@ -584,6 +627,52 @@ describe('Claude API istemcisi', () => {
       await client.complete(request);
       assert.match(calls[1].url, /gemini-3\.1-flash-lite/);
       assert.equal(client.model, 'gemini-3.1-flash-lite');
+      await assert.rejects(client.complete(request), LlmFatalError);
+    });
+
+    it('yoğunlukta (503) diğer modele geçer, yeniden denemeler istek sınırından düşer', async () => {
+      const overloaded = { error: { code: 503, status: 'UNAVAILABLE', message: 'This model is currently experiencing high demand.' } };
+      const { impl, calls } = fakeFetch([
+        { status: 503, body: overloaded },
+        { status: 503, body: overloaded },
+        { status: 200, body: ok() },
+        { status: 200, body: ok() },
+      ]);
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 10 });
+      const res = await client.complete<{ description: string }>(request);
+      assert.equal(res.data.description, 'Açıklama');
+      assert.deepEqual(calls.map((c) => /models\/([^:]+)/.exec(c.url)![1]), ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']);
+      assert.equal(client.model, 'gemini-3.1-flash-lite');
+      assert.equal(client.requestsLeft, 7);
+      // Sonraki istek doğrudan yanıt veren modelle başlar.
+      await client.complete(request);
+      assert.match(calls[3].url, /gemini-3\.1-flash-lite/);
+    });
+
+    it('yoğunlukta günlük kotası dolmuş modele geri dönmez', async () => {
+      const overloaded = { error: { code: 503, message: 'high demand' } };
+      const { impl, calls } = fakeFetch([
+        { status: 429, body: quota('GenerateRequestsPerDayPerProjectPerModel-FreeTier') },
+        { status: 503, body: overloaded },
+        { status: 503, body: overloaded },
+        { status: 200, body: ok() },
+      ]);
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep });
+      await client.complete(request);
+      assert.ok(calls.slice(1).every((c) => /gemini-3\.1-flash-lite/.test(c.url)));
+    });
+
+    it('ön işler için ayrılan istekleri editöre bırakır', async () => {
+      const { impl } = fakeFetch(Array.from({ length: 4 }, () => ({ status: 200, body: ok() })));
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 4 });
+      const early = reserveRequests(client, 2);
+      assert.equal(early.requestsLeft, 2);
+      await early.complete(request);
+      await early.complete(request);
+      await assert.rejects(early.complete(request), LlmFatalError);
+      assert.equal(client.requestsLeft, 2);
+      await client.complete(request);
+      await client.complete(request);
       await assert.rejects(client.complete(request), LlmFatalError);
     });
 
