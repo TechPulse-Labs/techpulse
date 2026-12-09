@@ -208,6 +208,13 @@ describe('veri sekmeleri', () => {
     assert.equal(two.kevDueDate, '2026-12-20');
     assert.equal(two.ransomware, true);
     assert.equal(two.patch, true);
+    // Bülten metni: üretici bilinen kayıtta mail üslubunda giriş, bilinmeyende genel giriş.
+    assert.match(two.bulletin!.intro, /^Microsoft tarafından .* tarihinde, Microsoft ASP\.NET ürününü etkileyen CVE-2026-2 kimlikli yüksek bir güvenlik açığı duyurulmuştur\./);
+    assert.match(two.bulletin!.intro, /aktif olarak kullanıldığını doğrulamış/);
+    assert.ok(two.bulletin!.actions.some((a) => a.includes('8.0.11')));
+    assert.ok(two.bulletin!.actions.every((a) => !/[,.]$/.test(a)));
+    const bare = hub.cves.find((c) => c.id === 'CVE-2026-1')!;
+    assert.ok(bare.bulletin!.name.length > 0);
   });
 
   it('yapay zekâ yalnızca haberler için çalışır: veri kayıtlarına metin yazılmaz, istek sınırında durulur', async () => {

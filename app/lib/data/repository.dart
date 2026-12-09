@@ -9,7 +9,10 @@ enum Endpoint {
 
   /// Akıştan düşmüş (yaklaşık bir haftadan eski) haberlerin metinsiz kartları, 30 güne kadar. Yalnızca gerektiğinde
   /// (alan sayfası ya da "1 ay"/"1 yıl" filtresi) indirilir.
-  archiveCards('archive/cards.json');
+  archiveCards('archive/cards.json'),
+
+  /// Güvenlik açığı bülteni (Siber Güvenlik > CVE ve Exploit). Yalnızca o sekme açılınca indirilir.
+  cves('cves.json');
 
   const Endpoint(this.path);
 

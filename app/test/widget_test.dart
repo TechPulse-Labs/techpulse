@@ -723,8 +723,22 @@ void main() {
 
     await tapText(tester, 'Siber Güvenlik');
     await tapText(tester, 'CVE ve Exploit');
-    expect(find.text('Yeni Güvenlik Açıkları'), findsNothing);
-    expect(find.text('9+'), findsNothing, reason: 'CVSS eşiği listeyle birlikte kaldırıldı');
+    // Güvenlik açığı bülteni: varsayılan eşik 7.0+, aktif istismar edilen açık en üstte.
+    expect(find.text('Güvenlik Açığı Bülteni'), findsOneWidget);
+    expect(find.text('Son 3 günde CVSS 7.0 ve üstü 3 açık · aktif istismar edilenler üstte'), findsOneWidget);
+    expect(find.text('CVE-2026-44444'), findsNothing);
+    await tapText(tester, '9.0+ Kritik');
+    expect(find.text('CVE-2026-22222'), findsNothing);
+    await tapText(tester, '4.0+ Orta');
+    expect(find.text('CVE-2026-44444'), findsOneWidget);
+    await tapText(tester, '7.0+ Yüksek');
+    await tapText(tester, 'Fortinet FortiOS bellek taşması açığı');
+    for (final text in ['Aktif İstismar Uyarısı', 'Açık Bilgileri', 'Önerilen Önlemler', 'Teknik Ayrıntılar']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.text('Ürünün gecikmeden 7.4.6 ya da daha yeni bir sürüme güncellenmesi'), findsOneWidget);
+    await tapText(tester, 'Kapat');
+    expect(find.text('Açık Bilgileri'), findsNothing);
     await tapText(tester, 'Aktif Tehditler');
     expect(find.text('Aktif Olarak Sömürülen Açıklar'), findsNothing);
     expect(await hubCardIds(tester), {

@@ -17,6 +17,7 @@ import 'package:techpulse/core/theme.dart';
 import 'package:techpulse/ui/detail/share_sheet.dart';
 import 'package:techpulse/ui/explore/owasp.dart';
 import 'package:techpulse/data/backup.dart';
+import 'package:techpulse/data/cve.dart';
 import 'package:techpulse/data/data_source.dart';
 import 'package:techpulse/data/local_store.dart';
 import 'package:techpulse/data/models.dart';
@@ -552,11 +553,11 @@ void main() {
       expect(await store.readCache('weekly'), isNull);
     });
 
-    test('haberler, özet ve arşiv kartları indirilir; kaldırılan bölümlerin eski önbelleği silinir', () async {
-      expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json', 'archive/cards.json']);
+    test('haberler, özet, arşiv kartları ve açık bülteni indirilir; kaldırılan bölümlerin eski önbelleği silinir', () async {
+      expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json', 'archive/cards.json', 'cves.json']);
       await store.writeCache('news', fixture('news.json'));
       await store.writeCache('weekly', fixture('weekly.json'));
-      for (final old in ['models', 'papers', 'security', 'cves', 'releases', 'datasets', 'incidents', 'games']) {
+      for (final old in ['models', 'papers', 'security', 'releases', 'datasets', 'incidents', 'games']) {
         await store.writeCache(old, '{"items":[]}');
       }
       await store.pruneCache({for (final e in Endpoint.values) e.name});
@@ -565,6 +566,71 @@ void main() {
       expect(await store.readCache('models'), isNull);
       expect(await store.readCache('games'), isNull);
       expect(await store.cacheBytes(), fixture('news.json').length + fixture('weekly.json').length);
+    });
+  });
+
+  group('Güvenlik açığı bülteni', () {
+    final cves = CveInfo.parse(fixture('cves.json'));
+
+    test('cves.json okunur; bozuk kayıt atlanır, yapay zekâ metni kalıp metnin önüne geçer', () {
+      expect(cves.map((c) => c.id), ['CVE-2026-142748', 'CVE-2026-22222', 'CVE-2026-33333', 'CVE-2026-44444']);
+      final iis = cves.first;
+      expect(iis.name, '.NET Framework ve IIS uzaktan kod çalıştırma açığı');
+      expect(iis.intro, startsWith('Microsoft tarafından 2 Aralık 2026'));
+      expect(iis.actions, hasLength(2));
+      expect(iis.attackPath, startsWith('Ağ üzerinden'));
+      expect(iis.technology, 'Microsoft .NET Framework');
+      expect(iis.riskLabel, 'Kritik (CVSS 9.8/10)');
+      expect(iis.patchLabel, 'Yayımlandı');
+      expect(iis.headline, 'Kritik Güvenlik Uyarısı');
+      expect(iis.advisoryUrl, startsWith('https://msrc.microsoft.com/'));
+
+      final forti = cves[1];
+      expect(forti.name, 'Fortinet FortiOS bellek taşması açığı', reason: 'yapay zekâ metni yoksa kalıp metin');
+      expect(forti.headline, 'Aktif İstismar Uyarısı');
+      expect(forti.patchLabel, 'Yayımlandı (düzeltilmiş sürüm: 7.4.6)');
+      expect(forti.kevDueDate, DateTime(2026, 12, 15));
+      expect(forti.ransomware, isTrue);
+
+      expect(cves[2].technology, 'Belirtilmemiş');
+      expect(cves[2].patchLabel, startsWith('Doğrulanmadı'), reason: 'CVE.org kaydı okunmadıysa yama durumu bilinmez');
+      // Bülten metni olmayan eski kayıt: özgün açıklama ve CWE gösterilir.
+      expect(cves[3].name, 'CVE-2026-44444');
+      expect(cves[3].intro, 'Stored XSS in Example CMS.');
+      expect(cves[3].weakness, 'CWE-79');
+      expect(cves[3].patchLabel, 'Henüz yayımlanmadı');
+      expect(() => CveInfo.parse('<html>'), throwsFormatException);
+    });
+
+    test('eşik süzgeci: varsayılan 7.0+, aktif istismar edilenler üstte, sonra en yeniler', () {
+      expect(cveBulletinList(cves, 7).map((c) => c.id), ['CVE-2026-22222', 'CVE-2026-33333', 'CVE-2026-142748']);
+      expect(cveBulletinList(cves, 9).map((c) => c.id), ['CVE-2026-142748']);
+      expect(cveBulletinList(cves, 4), hasLength(4));
+      expect(CvssSeverity.of(9), CvssSeverity.critical);
+      expect(CvssSeverity.of(8.9), CvssSeverity.high);
+      expect(CvssSeverity.of(4), CvssSeverity.medium);
+      expect(CvssSeverity.of(3.9), CvssSeverity.low);
+    });
+
+    test('seçilen eşik telefonda saklanır; geçersiz değer varsayılana döner', () async {
+      SharedPreferences.setMockInitialValues({});
+      var prefs = await SharedPreferences.getInstance();
+      var container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+      expect(container.read(cvssMinProvider), 7);
+      container.read(cvssMinProvider.notifier).set(9);
+      expect(container.read(cvssMinProvider), 9);
+      container.read(cvssMinProvider.notifier).set(5);
+      expect(container.read(cvssMinProvider), 9, reason: 'seçenek dışı eşik yok sayılır');
+      container.dispose();
+      container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+      expect(container.read(cvssMinProvider), 9);
+      container.dispose();
+
+      SharedPreferences.setMockInitialValues({PrefKeys.cvssMin: 6});
+      prefs = await SharedPreferences.getInstance();
+      container = ProviderContainer(overrides: [sharedPreferencesProvider.overrideWithValue(prefs)]);
+      expect(container.read(cvssMinProvider), 7);
+      container.dispose();
     });
   });
 

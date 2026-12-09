@@ -148,7 +148,7 @@ describe('güvenlik açığı uyarıları', () => {
     // Giriş paragrafı bülten üslubunda.
     assert.match(
       exchange.content!.simple.overview,
-      /^Microsoft tarafından 25 Kasım 2026 tarihinde, Microsoft Exchange Server 2019 Cumulative Update 15 ürününü etkileyen CVE-2026-30001 kimlikli kritik bir güvenlik açığı duyurulmuştur\. CVSS 9\.8\/10 risk puanına sahip bu açık, saldırganların ağ üzerinden, uzaktan, kimlik doğrulaması gerekmeden, kullanıcı etkileşimi olmadan uzaktan kod çalıştırma yapmasına olanak tanıyabilmektedir\.$/,
+      /^Microsoft tarafından 25 Kasım 2026 tarihinde, Microsoft Exchange Server 2019 Cumulative Update 15 ürününü etkileyen CVE-2026-30001 kimlikli kritik bir güvenlik açığı duyurulmuştur\. CVSS 9\.8\/10 risk puanına sahip bu açık, saldırganların ağ üzerinden, uzaktan, kimlik doğrulaması gerekmeden, kullanıcı etkileşimi olmadan uzaktan kod çalıştırmasına olanak tanıyabilmektedir\.$/,
     );
     const sections = Object.fromEntries(exchange.content!.simple.sections.map((s) => [s.heading, s.paragraphs.join('\n')]));
     assert.deepEqual(Object.keys(sections), ['Açık Bilgileri', 'Önerilen Önlemler', 'Teknik Ayrıntılar']);

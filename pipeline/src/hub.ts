@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AREA_INFO, isSubtopicOf } from './areas.ts';
-import { applyCveRecord, carryCve, cvePriority, fetchCveRecord, normalizeCve, type CveRecord } from './alerts.ts';
+import { applyCveRecord, carryCve, cveBulletin, cvePriority, fetchCveRecord, normalizeCve, type CveRecord } from './alerts.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/releases.ts';
 import { fetchPopularGames, type Game } from './sources/games.ts';
@@ -152,6 +152,7 @@ export async function collectHub(
     });
     if (todo.length > 0) log.info(`CVE.org: ${todo.length - failedRecords}/${todo.length} kayıt okundu, ${cves.filter((c) => !c.enriched).length} sırada.`);
   }
+  for (const cve of cves) cve.bulletin = cveBulletin(cve, kevById.get(cve.id)?.nameTr ?? null);
 
   // Trend veri setleri
   const oldDatasets = new Map(previous.datasets.map((d) => [d.id, d]));

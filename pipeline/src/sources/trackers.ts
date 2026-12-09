@@ -37,6 +37,17 @@ export interface Cve {
   patch: boolean;
   /** CVE.org kaydı okundu mu? (Okunmamışsa sonraki çalışmalarda sırayla okunur.) */
   enriched: boolean;
+  /** Uygulamadaki bülten sayfasının kalıp metni (her çalışmada bilgilerden yeniden kurulur). */
+  bulletin?: CveBulletin | null;
+}
+
+/** Bülten sayfası: Açık Adı, giriş paragrafı, önerilen önlemler ve teknik ayrıntılar (Türkçe). */
+export interface CveBulletin {
+  name: string;
+  intro: string;
+  actions: string[];
+  attackPath: string | null;
+  weakness: string | null;
 }
 
 interface NvdResponse {

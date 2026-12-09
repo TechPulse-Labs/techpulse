@@ -1,7 +1,7 @@
 import { finalizeContent } from './content.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import { kevNameTr } from './translate.ts';
-import type { Cve } from './sources/trackers.ts';
+import type { Cve, CveBulletin } from './sources/trackers.ts';
 import type { ArticleContent, ContentSection, NewsItem, State, Term, Vulnerability } from './types.ts';
 import { NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
 import { cleanText, errorMessage, fetchJson, log, mapLimit, truncate } from './util.ts';
@@ -397,6 +397,14 @@ function impactOf(text: string, cwes: string[]): string | null {
   return cwes.map((c) => CWE_TR[c]).find(Boolean) ?? null;
 }
 
+/** "uzaktan kod çalıştırma" → "uzaktan kod çalıştırmasına"; "kimlik doğrulamanın atlatılması" → "kimlik doğrulamayı atlatmasına". */
+function impactClause(impact: string): string {
+  if (impact === 'kimlik doğrulamanın atlatılması') return 'kimlik doğrulamayı atlatmasına';
+  if (impact === 'güvenlik özelliğinin atlatılması') return 'güvenlik özelliklerini atlatmasına';
+  if (/m[ae]$/.test(impact)) return `${impact}${impact.endsWith('a') ? 'sına' : 'sine'}`;
+  return `${impact} gerçekleştirmesine`;
+}
+
 function vectorParts(vector: string | null): Record<string, string> {
   const parts: Record<string, string> = {};
   for (const p of (vector ?? '').split('/')) {
@@ -477,7 +485,7 @@ export function templateText(f: AlertFacts): AlertTextTr {
   const impact = impactOf(`${f.nameOriginal} ${f.descriptionOriginal}`, f.cwes);
   const risk =
     f.score !== null
-      ? `CVSS ${f.score.toFixed(1)}/10 risk puanına sahip bu açık${path ? `, saldırganların ${path}` : ''}${impact ? ` ${impact} yapmasına` : ' sisteme zarar vermesine'} olanak tanıyabilmektedir.`
+      ? `CVSS ${f.score.toFixed(1)}/10 risk puanına sahip bu açık${path ? `, saldırganların ${path}` : ''}${impact ? ` ${impactClause(impact)}` : ' sisteme zarar vermesine'} olanak tanıyabilmektedir.`
       : '';
   const kev = f.kev ? ' CISA, açığın saldırılarda aktif olarak kullanıldığını doğrulamış ve bilinen istismar edilen açıklar kataloğuna eklemiştir.' : '';
   return { name: capitalize(name), title: bulletinTitle(f, name), summary: `${announced} ${risk}${kev}`.replace(/\s+/g, ' ').trim(), explanation: '', actions: [] };
@@ -485,7 +493,7 @@ export function templateText(f: AlertFacts): AlertTextTr {
 
 function defaultActions(f: AlertFacts): string[] {
   const p = vectorParts(f.vector);
-  const out: string[] = [`${productName(f)} kullanan sistemlerin envanterinin çıkarılması ve etkilenen sürümlerin belirlenmesi,`];
+  const out: string[] = [`${f.product ? `${productName(f)} kullanan` : 'Etkilenen ürünü kullanan'} sistemlerin envanterinin çıkarılması ve etkilenen sürümlerin belirlenmesi,`];
   if (f.fixedVersion) out.push(`Ürünün gecikmeden ${f.fixedVersion} ya da daha yeni bir sürüme güncellenmesi,`);
   else if (f.patch) out.push('Üreticinin yayımladığı güvenlik güncellemelerinin gecikmeden uygulanması,');
   else out.push('Yama yayımlanana kadar üreticinin önerdiği geçici önlemlerin uygulanması ve güvenlik duyurularının takip edilmesi,');
@@ -499,6 +507,50 @@ function defaultActions(f: AlertFacts): string[] {
       : 'Sistem ve güvenlik kayıtlarının olası saldırı girişimlerine karşı incelenmesi.',
   );
   return out;
+}
+
+/**
+ * Bültendeki her açığın kalıp metni (uygulamadaki bülten sayfası). Üretici ve ürün biliniyorsa giriş maildeki
+ * bülten üslubundadır; bilinmiyorsa (CVE.org kaydı henüz okunmadı) genel bir giriş yazılır.
+ */
+export function cveBulletin(c: Cve, kevName: string | null = null): CveBulletin {
+  const f: AlertFacts = {
+    cveId: c.id,
+    publishedAt: c.publishedAt,
+    score: c.score,
+    vector: c.vector,
+    cwes: c.cwes,
+    vendor: c.vendor ?? '',
+    product: c.product ?? '',
+    nameOriginal: c.title ?? '',
+    descriptionOriginal: c.descriptionOriginal,
+    versions: c.versions,
+    fixedVersion: c.fixedVersion,
+    advisoryUrl: c.advisoryUrl,
+    patch: c.patch,
+    kev: c.kev ? { dateAdded: '', dueDate: c.kevDueDate, ransomware: c.ransomware, action: '', nameTr: kevName } : null,
+  };
+  const path = attackPath(c.vector);
+  const weakness = c.cwes.map((w) => (CWE_TR[w] ? `${w} (${CWE_TR[w]})` : w)).join(', ') || null;
+  const actions = defaultActions(f).map((a) => a.replace(/[,.]$/, ''));
+  if (c.vendor && c.product) {
+    const text = templateText(f);
+    return { name: text.name, intro: text.summary, actions, attackPath: path ? capitalize(path) : null, weakness };
+  }
+  const impact = impactOf(`${f.nameOriginal} ${f.descriptionOriginal}`, c.cwes);
+  const sev = severityTr(c.score).toLocaleLowerCase('tr');
+  const intro = [
+    `${trDate(c.publishedAt)} tarihinde ${c.id} kimlikli ${sev} seviyeli bir güvenlik açığı yayımlanmıştır.`,
+    `CVSS ${c.score.toFixed(1)}/10 risk puanına sahip bu açık${path ? `, saldırganların ${path}` : ''}${impact ? ` ${impactClause(impact)}` : ' sisteme zarar vermesine'} olanak tanıyabilmektedir.`,
+    c.kev ? 'CISA, açığın saldırılarda aktif olarak kullanıldığını doğrulamıştır.' : '',
+  ].filter(Boolean).join(' ');
+  return {
+    name: kevName ?? capitalize(impact ? `${impact} açığı` : 'güvenlik açığı'),
+    intro,
+    actions,
+    attackPath: path ? capitalize(path) : null,
+    weakness,
+  };
 }
 
 function paragraphsOf(lines: (string | null | false)[]): string[] {
