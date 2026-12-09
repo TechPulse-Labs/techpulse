@@ -591,6 +591,8 @@ void main() {
       expect(forti.patchLabel, 'Yayımlandı (düzeltilmiş sürüm: 7.4.6)');
       expect(forti.kevDueDate, DateTime(2026, 12, 15));
       expect(forti.ransomware, isTrue);
+      expect(forti.descriptionTr, startsWith('FortiOS SSL-VPN bileşenindeki'));
+      expect(iis.descriptionTr, isNull);
 
       expect(cves[2].technology, 'Belirtilmemiş');
       expect(cves[2].patchLabel, startsWith('Doğrulanmadı'), reason: 'CVE.org kaydı okunmadıysa yama durumu bilinmez');

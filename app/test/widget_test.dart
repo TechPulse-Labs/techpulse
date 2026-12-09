@@ -737,6 +737,9 @@ void main() {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect(find.text('Ürünün gecikmeden 7.4.6 ya da daha yeni bir sürüme güncellenmesi'), findsOneWidget);
+    // Çevrilmiş açıklama gösterilir, İngilizcesi gösterilmez.
+    expect(find.textContaining('FortiOS SSL-VPN bileşenindeki'), findsOneWidget);
+    expect(find.text('Kayıttaki özgün açıklama (İngilizce)'), findsNothing);
     await tapText(tester, 'Kapat');
     expect(find.text('Açık Bilgileri'), findsNothing);
     // Bülten kartına inilince sekmeler görünümden çıktı: sayfanın başına dönülür.

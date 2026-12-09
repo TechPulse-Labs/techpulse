@@ -754,7 +754,13 @@ List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> i
                 !notified.contains(n.id),
           )
           .toList()
-        ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+        // Kritik güvenlik açığı uyarıları (Siber Güvenlik'i seçenlere) önce bildirilir; sonra en yeni haberler.
+        ..sort((a, b) {
+          final alertA = a.id.startsWith('cve-');
+          final alertB = b.id.startsWith('cve-');
+          if (alertA != alertB) return alertA ? -1 : 1;
+          return b.publishedAt.compareTo(a.publishedAt);
+        });
   if (fresh.isEmpty) {
     if (firstRun) unawaited(prefs.setStringList(PrefKeys.notifiedIds, const []));
     return const [];

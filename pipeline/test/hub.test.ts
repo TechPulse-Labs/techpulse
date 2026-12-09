@@ -3,6 +3,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { carryCve, translateCves } from '../src/alerts.ts';
 import { classifyAreaExcept, enforceCyberArea, isCyberSecurity } from '../src/areas.ts';
 import { collectHub, emptyHub, EXTRAS_SCHEMA, looksTurkish, writeExtras, type HubFetchers } from '../src/hub.ts';
 import type { LlmClient, LlmRequest } from '../src/llm.ts';
@@ -150,6 +151,35 @@ function cve(id: string, extra: Partial<Cve> = {}): Cve {
 }
 
 const emptyState = (): State => ({ news: [], models: [], papers: [], repos: [], security: [] });
+
+describe('bülten çevirisi', () => {
+  it('7.0+ açıkların açıklamasını önem sırasıyla toplu çevirir, çevrilmişi yeniden istemez ve sonraki yayına taşır', async () => {
+    const list = [
+      cve('CVE-2026-10', { score: 7.5 }),
+      cve('CVE-2026-11', { score: 9.8, kev: true }),
+      cve('CVE-2026-12', { score: 5.0 }),
+    ];
+    const llm = fakeLlm((request) => ({
+      items: [...request.user.matchAll(/^### (CVE-\S+)/gm)].map((m) => ({
+        id: m[1]!.toLowerCase(),
+        name: 'örnek ürün uzaktan kod çalıştırma açığı',
+        description: 'Örnek üründe uzaktan kod çalıştırılmasına yol açan güvenlik açığı.',
+      })),
+    }));
+    assert.equal(await translateCves(list, llm.client, { maxRequests: 2 }), 2);
+    assert.equal(llm.requests.length, 1);
+    assert.match(llm.requests[0]!.user, /^### CVE-2026-11[\s\S]*### CVE-2026-10/, 'KEV önce');
+    assert.doesNotMatch(llm.requests[0]!.user, /CVE-2026-12/, '7.0 altı çevrilmez');
+    assert.equal(list[0]!.descriptionTr, 'Örnek üründe uzaktan kod çalıştırılmasına yol açan güvenlik açığı.');
+    assert.equal(list[0]!.titleTr, 'Örnek ürün uzaktan kod çalıştırma açığı');
+    assert.equal(await translateCves(list, llm.client, { maxRequests: 2 }), 0);
+    assert.equal(llm.requests.length, 1, 'çevrilmiş açık yeniden istenmez');
+    const carried = carryCve(cve('CVE-2026-10', { score: 7.5 }), list[0]);
+    assert.equal(carried.descriptionTr, list[0]!.descriptionTr);
+    const changed = carryCve(cve('CVE-2026-10', { descriptionOriginal: 'Updated text.' }), list[0]);
+    assert.equal(changed.descriptionTr, undefined, 'açıklama değişince yeniden çevrilir');
+  });
+});
 
 describe('veri sekmeleri', () => {
   it('okunamayan kaynakta önceki kayıtları korur, CVE çevirisini taşır ve KEV işaretler', async () => {

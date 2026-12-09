@@ -312,7 +312,12 @@ class CveBulletinSheet extends ConsumerWidget {
         gap,
         heading('Teknik Ayrıntılar'),
         for (final (label, value) in technical) field(label, value),
-        if (c.description.isNotEmpty) ...[
+        if (c.descriptionTr != null) ...[
+          SizedBox(height: t.rem(0.375)),
+          Text('Kayıttaki açıklama', style: t.mono(10, color: t.c.textMuted)),
+          SizedBox(height: t.rem(0.25)),
+          Text(c.descriptionTr!, style: body),
+        ] else if (c.description.isNotEmpty) ...[
           SizedBox(height: t.rem(0.375)),
           Text('Kayıttaki özgün açıklama (İngilizce)', style: t.mono(10, color: t.c.textMuted)),
           SizedBox(height: t.rem(0.25)),

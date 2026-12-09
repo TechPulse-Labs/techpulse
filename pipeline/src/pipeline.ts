@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addSecurityAlerts, fetchCveRecord, isAlert, recordFromCve, type CveRecord } from './alerts.ts';
+import { addSecurityAlerts, fetchCveRecord, isAlert, recordFromCve, translateCves, type CveRecord } from './alerts.ts';
 import { mergeKev, mergeModels, mergeNews, mergePapers, mergeRepos } from './merge.ts';
 import { FEEDS, findSource, HACKER_NEWS } from './sources/feeds.ts';
 import { fetchTrendingRepos } from './sources/github.ts';
@@ -284,6 +284,10 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       feedContent,
       fetchPage: fetchers.page,
     });
+    // Bülten açıklamalarının çevirisi haberlerden sonra: kota dolmadıysa, haber kuyruğu boşsa daha çok istekle.
+    if (editor.note === null && hub.cves.length > 0) {
+      await translateCves(hub.cves, options.llm, { maxRequests: editor.pending === 0 ? 6 : 2 });
+    }
   } else {
     await fetchNewImages(state, fetchers, now);
   }
