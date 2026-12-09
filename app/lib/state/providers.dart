@@ -577,6 +577,7 @@ class AppNotification {
     required this.title,
     required this.publishedAt,
     required this.unread,
+    this.summary,
   });
 
   /// Haber kimliği.
@@ -586,15 +587,39 @@ class AppNotification {
   final DateTime publishedAt;
   final bool unread;
 
+  /// Haberin Türkçe kısa özeti (yoksa ya da önceki sürümlerden kalan kayıtta null).
+  final String? summary;
+
+  /// Bildirim metninin en fazla uzunluğu (tek satır).
+  static const bodyLimit = 120;
+
   /// Kritik güvenlik açığı uyarısı mı (veri hattının "cve-" kimlikli haberleri)?
   bool get isSecurityAlert => id.startsWith('cve-') && title.contains(' | ');
 
-  /// Telefon bildiriminin başlığı: haberlerde alanın adı; güvenlik uyarılarında "Kritik Güvenlik Uyarısı",
+  /// Telefon bildiriminin başlığı: haberlerde haberin başlığı; güvenlik uyarılarında "Kritik Güvenlik Uyarısı",
   /// "Aktif İstismar Uyarısı" gibi uyarı türü.
-  String get heading => isSecurityAlert ? title.substring(0, title.indexOf(' | ')).trim() : area.label;
+  String get heading => isSecurityAlert ? title.substring(0, title.indexOf(' | ')).trim() : title;
 
-  /// Telefon bildiriminin metni: güvenlik uyarılarında uyarı türü başlıkta olduğu için yalnızca açık adı ve CVE.
-  String get body => isSecurityAlert ? title.substring(title.indexOf(' | ') + 3).trim() : title;
+  /// Telefon bildiriminin metni: güvenlik uyarılarında uyarı türü başlıkta olduğu için yalnızca açık adı ve CVE;
+  /// haberlerde "ne oldu" özeti tek satıra (en fazla [bodyLimit] karakter) kısaltılır, özet yoksa alanın adı.
+  String get body {
+    if (isSecurityAlert) return title.substring(title.indexOf(' | ') + 3).trim();
+    final text = (summary ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (text.isEmpty) return area.label;
+    if (text.length <= bodyLimit) return text;
+    // Kelime ortasından kesilmesin diye son boşlukta kesilir (çok gerideyse olduğu yerde).
+    var cut = text.substring(0, bodyLimit - 1);
+    final space = cut.lastIndexOf(' ');
+    if (space > bodyLimit ~/ 2) cut = cut.substring(0, space);
+    return '${cut.trimRight()}…';
+  }
+
+  /// Android bildiriminin küçük yazılı ek bilgisi: haberlerde alanın adı; güvenlik uyarılarında yok.
+  String? get subText => isSecurityAlert ? null : area.label;
+
+  /// Okundu durumu değişmiş kopya.
+  AppNotification read() =>
+      AppNotification(id: id, area: area, title: title, publishedAt: publishedAt, unread: false, summary: summary);
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -602,6 +627,7 @@ class AppNotification {
     'title': title,
     'publishedAt': publishedAt.toUtc().toIso8601String(),
     'unread': unread,
+    if (summary != null) 'summary': summary,
   };
 
   static AppNotification? fromJson(Object? json) {
@@ -615,6 +641,7 @@ class AppNotification {
       title: json['title'] as String,
       publishedAt: date,
       unread: json['unread'] == true,
+      summary: json['summary'] is String ? json['summary'] as String : null,
     );
   }
 }
@@ -644,15 +671,12 @@ class NotificationsController extends Notifier<List<AppNotification>> {
 
   void markRead(String id) => _save([
     for (final n in state)
-      n.id == id
-          ? AppNotification(id: n.id, area: n.area, title: n.title, publishedAt: n.publishedAt, unread: false)
-          : n,
+      n.id == id ? n.read() : n,
   ]);
 
   /// "Hepsi okundu".
   void markAllRead() => _save([
-    for (final n in state)
-      AppNotification(id: n.id, area: n.area, title: n.title, publishedAt: n.publishedAt, unread: false),
+    for (final n in state) n.read(),
   ]);
 
   void clearRead() => _save(state.where((n) => n.unread).toList());
@@ -777,7 +801,16 @@ List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> i
   }
   final added = fresh
       .take(firstRun ? 5 : 30)
-      .map((n) => AppNotification(id: n.id, area: n.area!, title: n.title, publishedAt: n.publishedAt, unread: true))
+      .map(
+        (n) => AppNotification(
+          id: n.id,
+          area: n.area!,
+          title: n.title,
+          publishedAt: n.publishedAt,
+          unread: true,
+          summary: n.summaryTr,
+        ),
+      )
       .toList();
   // İlk denetimde eklenmeyen eski haberler de "bildirildi" sayılır; sonraki denetimde topluca gelmezler.
   final seen = firstRun ? fresh.map((n) => n.id) : added.map((n) => n.id);

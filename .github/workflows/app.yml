@@ -102,29 +102,39 @@ jobs:
           path: app/test/screenshots/goldens
           if-no-files-found: ignore
 
-      # Yayın anahtarı GitHub sırlarında durur (depoda değil). Sır yoksa APK eskisi gibi sabit debug anahtarıyla imzalanır.
+      # Yayın anahtarı GitHub sırlarında durur (depoda değil). Anahtar dosyası yalnızca bu adımda $RUNNER_TEMP'e
+      # çözülür; şifreler GITHUB_ENV'e yazılmaz, yalnızca "Yayın APK'sı" adımına adım düzeyinde verilir.
+      #  - Pull request: adım çalışmaz, APK depodaki herkese açık debug anahtarıyla imzalanır (deneme derlemesi;
+      #    emülatör denemesi APK'yı temiz kurduğu için imzadan etkilenmez).
+      #  - main (push ya da elle başlatma): APK "latest" sürümüne yayımlanır. Sır yoksa iş durur; debug anahtarı
+      #    herkese açık olduğundan onunla imzalı bir APK'yı başkası da "güncelleme" diye imzalayabilirdi.
+      #  - Başka daldan elle başlatma: yayın yoktur; sır yoksa yalnızca uyarı verilir.
       - name: Yayın imza anahtarı
+        if: github.event_name != 'pull_request'
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          HAS_SIGNING_SECRETS: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' && secrets.RELEASE_STORE_PASSWORD != '' && secrets.RELEASE_KEY_ALIAS != '' && secrets.RELEASE_KEY_PASSWORD != '' }}
+          PUBLISHES_RELEASE: ${{ github.ref == 'refs/heads/main' }}
         run: |
-          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "::warning::RELEASE_KEYSTORE_BASE64 sırrı yok; APK debug anahtarıyla imzalanacak."
+          if [ "$HAS_SIGNING_SECRETS" != "true" ]; then
+            if [ "$PUBLISHES_RELEASE" = "true" ]; then
+              echo "::error::Yayın imza sırları eksik (RELEASE_KEYSTORE_BASE64, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD). main derlemesi \"latest\" sürümüne yayımlanır; herkese açık debug anahtarıyla imzalı APK yayımlanmaz."
+              exit 1
+            fi
+            echo "::warning::Yayın imza sırları eksik; bu derleme yayımlanmaz, APK debug anahtarıyla imzalanacak."
             exit 0
           fi
-          KS="$RUNNER_TEMP/release.jks"
-          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KS"
-          {
-            echo "TP_RELEASE_STORE_FILE=$KS"
-            echo "TP_RELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD"
-            echo "TP_RELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS"
-            echo "TP_RELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "Yayın anahtarı hazır."
 
+      # Gradle (android/app/build.gradle.kts) yayın imzasını yalnızca TP_RELEASE_STORE_FILE dosyası varsa kullanır;
+      # dosya yoksa (pull request ya da sırsız dal derlemesi) debug anahtarına düşer. Şifreler pull request'lerde boş geçer.
       - name: Yayın APK'sı
+        env:
+          TP_RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
+          TP_RELEASE_STORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.RELEASE_STORE_PASSWORD || '' }}
+          TP_RELEASE_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEY_ALIAS || '' }}
+          TP_RELEASE_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEY_PASSWORD || '' }}
         run: |
           API="https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/v1/"
           echo "Veri adresi: $API"
