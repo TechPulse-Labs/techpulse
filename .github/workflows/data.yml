@@ -111,6 +111,9 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # Kod değişikliğiyle (push) başlayan çalışmalar deneme niteliğindedir: az sayıda kayıt yazılır, yayımlanmaz.
           AI_MAX_ITEMS: ${{ github.event_name == 'push' && '6' || inputs.ai_max }}
+          # Gemini'nin ücretsiz günlük kotası (model başına ~500 istek, gece yarısı Pasifik saatinde yenilenir) günün
+          # bütün çalışmalarına yaysın diye her çalışma en fazla bu kadar istek gönderir (~45 dakikada bir çalışma).
+          AI_MAX_REQUESTS: "35"
           MAX_TRANSLATION_TEXTS: ${{ inputs.max_texts || '600' }}
           MT_PYTHON: python
           HF_HUB_DISABLE_TELEMETRY: "1"
@@ -166,3 +169,39 @@ jobs:
       - id: retry
         if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
+
+  # GitHub zamanlanmış çalışmaları yoğunlukta saatlerce geciktiriyor (cron 15 dakikada bir olduğu hâlde günde 2-3
+  # çalışma oluyordu; haberler 8-10 saat bekliyordu). Her çalışma bittiğinde, başladığı andan 45 dakika sonra bir
+  # sonrakini kendisi başlatır; cron yalnızca zincir koparsa yedek olarak kalır. Sırada bekleyen başka bir çalışma
+  # varsa yeni çalışma başlatılmaz (zincir tek kalır). Zinciri durdurmak için depo değişkeni VERI_ZINCIRI=kapali yapılır.
+  next:
+    name: Sonraki çalışmayı başlat
+    needs: [build, deploy]
+    if: ${{ always() && github.event_name != 'push' && !inputs.dry_run && needs.build.result != 'cancelled' && vars.VERI_ZINCIRI != 'kapali' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      INTERVAL_SECONDS: "2700"
+    steps:
+      - name: Bekle ve sonraki çalışmayı başlat
+        run: |
+          started=$(gh run view "$GITHUB_RUN_ID" --json createdAt --jq .createdAt)
+          elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          wait=$(( INTERVAL_SECONDS - elapsed ))
+          if [ "$wait" -gt 0 ]; then
+            echo "Çalışma $started saatinde başladı; $wait saniye bekleniyor."
+            sleep "$wait"
+          fi
+          # Sırada zamanlanmış ya da elle başlatılmış bir çalışma varsa zinciri o sürdürür. (Sıradaki bir push
+          # çalışması zinciri sürdürmez; yeni çalışma onun yerine geçer, push denemeleri PR testlerinde de koşuyor.)
+          waiting=$(gh run list --workflow data.yml --limit 20 --json databaseId,status,event --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID and .event != \"push\" and (.status == \"queued\" or .status == \"pending\" or .status == \"waiting\" or .status == \"requested\"))] | length")
+          if [ "$waiting" -gt 0 ]; then
+            echo "Sırada bekleyen başka bir veri hattı çalışması var; yeni çalışma başlatılmadı."
+            exit 0
+          fi
+          gh workflow run data.yml --ref "$GITHUB_REF_NAME"
+          echo "Sonraki çalışma başlatıldı."

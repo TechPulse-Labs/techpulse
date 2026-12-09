@@ -363,7 +363,24 @@ describe('yapay zekâ editörü', () => {
     const news = await readEnvelope<NewsItem>(out, 'news');
     // Yazım sırası (editorQueue) ayrı sınanıyor; burada yalnızca sınırda durulduğu denetlenir.
     assert.equal(news.items.filter((n) => n.writer === 'ai').length, 3);
-    assert.equal(meta.editor.pending, news.items.filter((n) => n.writer !== 'ai').length);
+    // Kota önce yeni haberlere gider: üçünün Temel anlatımı yazıldı, Teknik anlatımları sonraki çalışmaya kaldı.
+    assert.ok(news.items.filter((n) => n.writer === 'ai').every((n) => n.writerVersion === NEWS_WRITER_VERSION - 1 && n.content !== null));
+    assert.ok(budget.requests.every((r) => r.schema !== DEEP_SCHEMA));
+    assert.equal(meta.editor.pending, news.items.length);
+
+    // Sonraki çalışmada önce kalan yeni haberler yazılır; Temel anlatımı yayımlanmış haberlere yalnızca Teknik istenir.
+    const writtenTitles = news.items.filter((n) => n.writer === 'ai').map((n) => n.titleOriginal);
+    const next = fakeEditor();
+    const nextOut = await mkdtemp(join(tmpdir(), 'tp-ai-'));
+    const second = await runPipeline({ outDir: nextOut, previousDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: next.client, aiConcurrency: 1 });
+    const newsRequests = next.requests.filter((r) => r.schema === NEWS_SCHEMA);
+    assert.ok(writtenTitles.every((t) => newsRequests.every((r) => !r.user.includes(t))), 'yayımlanmış Temel anlatım yeniden yazılmamalı');
+    const firstDeep = next.requests.findIndex((r) => r.schema === DEEP_SCHEMA);
+    const lastNews = next.requests.findLastIndex((r) => r.schema === NEWS_SCHEMA);
+    assert.ok(firstDeep > lastNews, 'Teknik anlatımlar yeni haberlerden sonra');
+    assert.equal(second.meta.editor.pending, 0);
+    const done = await readEnvelope<NewsItem>(nextOut, 'news');
+    assert.ok(done.items.every((n) => n.writerVersion === NEWS_WRITER_VERSION));
 
     const fatal = fakeEditor({ fatalAfter: 1 });
     const result = await runPipeline({
@@ -374,8 +391,9 @@ describe('yapay zekâ editörü', () => {
       llm: fatal.client,
       aiConcurrency: 1,
     });
-    // İlk haberin Temel anlatımı yazıldı ama Teknik anlatımı ölümcül hataya takıldı: haber sonraki çalışmada yeniden yazılır.
-    assert.equal(result.meta.editor.written, 0);
+    // İlk haberin Temel anlatımı yazıldı ve yayına girdi; ikinci istek ölümcül hataya takıldı. Teknik anlatım sonraki
+    // çalışmada yazılır.
+    assert.equal(result.meta.editor.written, 1);
     assert.match(result.meta.editor.note ?? '', /kota/);
     assert.equal(fatal.requests.length, 2, 'ölümcül hatadan sonra yeni istek gönderilmemeli');
     const first = result.state.news.find((n) => n.writer === 'ai')!;
