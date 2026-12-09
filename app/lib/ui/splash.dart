@@ -46,7 +46,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       child: Material(
         color: kSplashBackground,
         child: Semantics(
-          label: 'TechPulse — Teknoloji Dünyasının Nabzı Burada',
+          label: 'TechPulse, Teknoloji Dünyasının Nabzı Burada',
           child: LayoutBuilder(
             builder: (context, constraints) => Stack(
               fit: StackFit.expand,

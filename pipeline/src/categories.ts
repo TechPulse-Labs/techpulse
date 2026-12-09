@@ -17,8 +17,8 @@ export interface CategoryInfo {
 export const CATEGORY_INFO: readonly CategoryInfo[] = [
   {
     id: 'ai',
-    label: 'Yapay Zekâ',
-    scope: 'Yapay zekâ modelleri, büyük dil modelleri, üretken yapay zekâ ürünleri, yapay zekâ şirketleri ve araştırmaları, YZ ajanları.',
+    label: 'Yapay Zeka',
+    scope: 'Yapay zeka modelleri, büyük dil modelleri, üretken yapay zeka ürünleri, yapay zeka şirketleri ve araştırmaları, YZ ajanları.',
     keywords: [
       'AI', 'A.I.', 'artificial intelligence', 'machine learning', 'deep learning', 'LLM', 'LLMs', 'large language model',
       'language model', 'GPT', 'ChatGPT', 'OpenAI', 'Gemini', 'Claude', 'Anthropic', 'Llama', 'Mistral', 'DeepSeek', 'Qwen',
@@ -65,7 +65,7 @@ export const CATEGORY_INFO: readonly CategoryInfo[] = [
   {
     id: 'hardware',
     label: 'Donanım ve Çip Teknolojileri',
-    scope: 'İşlemciler, ekran kartları, yapay zekâ çipleri, yarı iletken üretimi, bilgisayarlar, akıllı cihazlar, bellek ve depolama donanımı.',
+    scope: 'İşlemciler, ekran kartları, yapay zeka çipleri, yarı iletken üretimi, bilgisayarlar, akıllı cihazlar, bellek ve depolama donanımı.',
     keywords: [
       'chip', 'chips', 'chipmaker', 'semiconductor', 'semiconductors', 'CPU', 'GPU', 'GPUs', 'NPU', 'TPU', 'processor',
       'processors', 'Nvidia', 'AMD', 'Intel', 'Qualcomm', 'TSMC', 'RISC-V', 'Snapdragon', 'Ryzen', 'Xeon', 'GeForce',

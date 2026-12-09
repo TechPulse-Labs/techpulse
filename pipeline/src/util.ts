@@ -64,6 +64,50 @@ export function cleanText(input: unknown): string {
   return text;
 }
 
+const CIRCUMFLEX: Record<string, string> = { â: 'a', Â: 'A', î: 'i', Î: 'I', û: 'u', Û: 'U' };
+const TERM_MARK = /\[\[([^\[\]|\n]{1,80})\|([^\[\]|\n]{1,120})\]\]/g;
+const DASH = '\u0001';
+
+function plainSegment(text: string): string {
+  let out = text.replace(/[âÂîÎûÛ]/g, (ch) => CIRCUMFLEX[ch]!);
+  if (!/[—–]/.test(out)) return out;
+  // Sayı ve sürüm aralıkları ("1.2–1.5", "2024 – 2026", "v1.2–v1.5") kısa çizgiyle yazılır.
+  out = out.replace(/(\d)[ \t]*–[ \t]*(?=v?\d)/gi, '$1-').replace(/(\d)—(?=\d)/g, '$1-');
+  // Satır ya da madde başındaki çizgi yalnızca silinir.
+  out = out.replace(/^([ \t]*)[—–]+[ \t]*/gm, '$1');
+  // Cümle arasındaki çizgi virgüle döner; yanındaki noktalama işaretiyle çift işaret oluşmaz.
+  out = out
+    .replace(/[ \t]*[—–]+[ \t]*/g, DASH)
+    .replace(new RegExp(`${DASH}+`, 'g'), DASH)
+    .replace(new RegExp(`${DASH}$`, 'gm'), '')
+    .replace(new RegExp(`([(\\[“"'‘])${DASH}`, 'g'), '$1')
+    .replace(new RegExp(`([,;:.!?…])${DASH}`, 'g'), '$1 ')
+    .replace(new RegExp(`${DASH}([,;:.!?…)\\]])`, 'g'), '$1')
+    .replace(new RegExp(DASH, 'g'), ', ');
+  return out;
+}
+
+/**
+ * Uygulamada gösterilen Türkçe metni sadeleştirir: şapkalı harfler (â, î, û) şapkasız yazılır, uzun çizgiler (—, –)
+ * virgüle, sayı aralığındaki kısa çizgi tireye döner. Kavram işaretlerinde ([[anahtar|etiket]]) yalnızca etiket
+ * değişir, anahtar korunur. Tekrar uygulanabilir.
+ */
+export function plainTr(text: string): string;
+export function plainTr(text: string | null): string | null;
+export function plainTr(text: string | null): string | null {
+  if (typeof text !== 'string' || !/[âÂîÎûÛ—–]/.test(text)) return text;
+  const marks: string[] = [];
+  const masked = text.replace(TERM_MARK, (_m, key: string, label: string) => {
+    marks.push(`[[${key}|${plainSegment(label).trim() || label}]]`);
+    return `\u0002${marks.length - 1}\u0002`;
+  });
+  return plainSegment(masked).replace(/\u0002(\d+)\u0002/g, (_m, i: string) => marks[Number(i)]);
+}
+
+/** Türkçe metin yazan her istemin kuralı: şapkalı harf ve uzun çizgi yok (yayında plainTr de temizler). */
+export const PLAIN_TR_RULE =
+  'Şapkalı harf (â, î, û) kullanma: "yapay zeka", "kar", "hala", "resmi" gibi şapkasız yaz. Uzun çizgi (— ya da –) kullanma; onun yerine virgül koy ya da yeni cümleye geç. Sayı ve sürüm aralıklarında kısa çizgi (-) kullan (ör. 2024-2026).';
+
 /** Metni kelime sınırında keser ve sonuna üç nokta ekler. */
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;

@@ -199,7 +199,7 @@ export function sharePage(item: NewsItem, options: ShareOptions): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(title)} — TechPulse</title>
+<title>${escapeHtml(title)} | TechPulse</title>
 <meta name="description" content="${escapeHtml(summary)}">
 <meta name="theme-color" content="#121833">
 <link rel="canonical" href="${escapeHtml(url)}">

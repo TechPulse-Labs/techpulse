@@ -54,7 +54,7 @@ void main() {
       await settle(tester, frames: 20);
       await shot(tester, '01_onboarding');
       await tapIn(tester, find.text('Anladım'));
-      await tester.tap(find.text('Yapay Zekâ'));
+      await tester.tap(find.text('Yapay Zeka'));
       await tester.tap(find.text('Veri Bilimi'));
       await tester.enterText(find.byType(TextField).first, 'Esma');
       await settle(tester);
@@ -149,7 +149,7 @@ void main() {
       await settle(tester);
       await shot(tester, '12_explore_weekly_open');
 
-      await tester.tap(find.text('Yapay Zekâ').first);
+      await tester.tap(find.text('Yapay Zeka').first);
       await settle(tester);
       await shot(tester, '13_hub_all');
       await tapIn(tester, find.text('Modeller'));

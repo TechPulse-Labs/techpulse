@@ -134,7 +134,7 @@ describe('güvenlik açığı uyarıları', () => {
   it('CVE.org kaydından etkilenen sürümleri, düzeltilmiş sürümü ve üretici duyurusunu okur', () => {
     const r = parseCveRecord(exchangeRecord as never);
     assert.equal(r.vendor, 'Microsoft');
-    assert.deepEqual(r.versions, ['15.02.0 – 15.02.1748.039 öncesi']);
+    assert.deepEqual(r.versions, ['15.02.0-15.02.1748.039 öncesi']);
     assert.equal(r.fixedVersion, '15.02.1748.039');
     assert.equal(r.advisoryUrl, 'https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-30001');
     assert.equal(r.patch, true);
@@ -171,7 +171,7 @@ describe('güvenlik açığı uyarıları', () => {
     assert.deepEqual(Object.keys(sections), ['Açık Bilgileri', 'Önerilen Önlemler', 'Teknik Ayrıntılar']);
     assert.match(sections['Açık Bilgileri'], /^CVE Kodu: CVE-2026-30001\nAçık Adı: Microsoft Exchange/);
     assert.match(sections['Açık Bilgileri'], /Risk Seviyesi: Kritik \(\[\[cvss\|CVSS\]\] 9\.8\/10\)/);
-    assert.match(sections['Açık Bilgileri'], /Etkilenen Sürümler: 15\.02\.0 – 15\.02\.1748\.039 öncesi/);
+    assert.match(sections['Açık Bilgileri'], /Etkilenen Sürümler: 15\.02\.0-15\.02\.1748\.039 öncesi/);
     assert.match(sections['Açık Bilgileri'], /Güvenlik Yaması: Yayımlandı \(düzeltilmiş sürüm: 15\.02\.1748\.039\)/);
     assert.match(sections['Önerilen Önlemler'], /• Ürünün gecikmeden 15\.02\.1748\.039 ya da daha yeni bir sürüme güncellenmesi,/);
     assert.match(sections['Önerilen Önlemler'], /İnternet erişimine açık sunuculara öncelik verilmesi/);

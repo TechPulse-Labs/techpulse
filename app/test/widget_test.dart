@@ -109,7 +109,7 @@ void main() {
     await tapText(tester, 'Anladım');
     expect(exposed('İlgilendiğiniz alanlar'), isTrue);
     expect(exposed(home), isFalse);
-    await tapText(tester, 'Yapay Zekâ');
+    await tapText(tester, 'Yapay Zeka');
     await tapText(tester, 'Kaydet ve Başla');
     expect(exposed(home), isTrue);
 
@@ -707,10 +707,10 @@ void main() {
     expect(find.text('En üste dönüldü ve akış güncellendi.'), findsOneWidget);
   });
 
-  testWidgets('yapay zekâ ve siber güvenlik: sekmelerde veri bölümü yok; OWASP sekmesi ve yıl seçimi', (tester) async {
+  testWidgets('yapay zeka ve siber güvenlik: sekmelerde veri bölümü yok; OWASP sekmesi ve yıl seçimi', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
-    await tapText(tester, 'Yapay Zekâ');
+    await tapText(tester, 'Yapay Zeka');
     await tapText(tester, 'Modeller');
     for (final gone in ['Öne Çıkan Modeller', 'Son Sürümler', 'Günün Makaleleri', 'Öne Çıkan Veri Setleri']) {
       expect(find.text(gone), findsNothing, reason: gone);
@@ -878,7 +878,7 @@ void main() {
     expect(find.text('Tüm kayıtlar, notlar, okuma geçmişi ve tercihler sıfırlandı.'), findsOneWidget);
     expect(find.text('Normal ›'), findsOneWidget);
     expect(find.text('0 haber ›'), findsOneWidget);
-    expect(find.text('Yapay Zekâ, Siber Güvenlik, Web & Yazılım'), findsOneWidget);
+    expect(find.text('Yapay Zeka, Siber Güvenlik, Web & Yazılım'), findsOneWidget);
 
     await tapText(tester, 'Akış', last: true);
     expect(find.text('İyi günler'), findsOneWidget);

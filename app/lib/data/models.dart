@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../core/areas.dart';
+import '../core/format.dart';
 
 /// Veri hattının ürettiği JSON'un Dart karşılıkları (pipeline/src/types.ts ile aynı alan adları).
 /// Ayrıştırma hoşgörülüdür: eksik veya hatalı bir alan uygulamayı çökertmez, varsayılan değer alır;
@@ -28,6 +29,9 @@ DateTime? _date(Object? value) => value is String ? DateTime.tryParse(value)?.to
 List<String> _strings(Object? value) =>
     value is List<dynamic> ? value.whereType<String>().where((s) => s.trim().isNotEmpty).toList() : const [];
 
+/// Türkçe metin listesi ([plainTr] uygulanmış).
+List<String> _trTexts(Object? value) => _strings(value).map(plainTr).toList();
+
 String _required(Map<String, dynamic> json, String key) {
   final value = _strOrNull(json[key]);
   if (value == null) throw FormatException('Eksik alan: $key');
@@ -39,11 +43,11 @@ class Term {
   const Term({required this.tag, required this.title, required this.desc, required this.example, this.tr});
 
   factory Term.fromJson(Map<String, dynamic> json) => Term(
-    tag: _strOrNull(json['tag']) ?? 'KAVRAM REHBERİ',
-    title: _str(json['title']),
-    desc: _str(json['desc']),
-    example: _str(json['example']),
-    tr: _strOrNull(json['tr']),
+    tag: plainTr(_strOrNull(json['tag']) ?? 'KAVRAM REHBERİ'),
+    title: plainTr(_str(json['title'])),
+    desc: plainTr(_str(json['desc'])),
+    example: plainTr(_str(json['example'])),
+    tr: plainTrOrNull(_strOrNull(json['tr'])),
   );
 
   final String tag;
@@ -63,7 +67,7 @@ class ContentSection {
   const ContentSection({required this.heading, required this.paragraphs});
 
   factory ContentSection.fromJson(Map<String, dynamic> json) =>
-      ContentSection(heading: _str(json['heading']).trim(), paragraphs: _strings(json['paragraphs']));
+      ContentSection(heading: plainTr(_str(json['heading']).trim()), paragraphs: _trTexts(json['paragraphs']));
 
   final String heading;
   final List<String> paragraphs;
@@ -77,7 +81,7 @@ class ModeText {
 
   static ModeText? fromJson(Object? value) {
     if (value is! Map<String, dynamic>) return null;
-    final overview = _str(value['overview']).trim();
+    final overview = plainTr(_str(value['overview']).trim());
     final sections = (value['sections'] is List<dynamic> ? value['sections'] as List<dynamic> : const [])
         .whereType<Map<String, dynamic>>()
         .map(ContentSection.fromJson)
@@ -124,14 +128,14 @@ class ArticleContent {
     final terms = <String, Term>{};
     if (rawTerms is Map<String, dynamic>) {
       for (final entry in rawTerms.entries) {
-        if (entry.value is Map<String, dynamic>) terms[entry.key] = Term.fromJson(entry.value as Map<String, dynamic>);
+        if (entry.value is Map<String, dynamic>) terms[plainTr(entry.key)] = Term.fromJson(entry.value as Map<String, dynamic>);
       }
     }
     return ArticleContent(
       basis: _str(value['basis'], 'full'),
       simple: simple,
       technical: ModeText.fromJson(value['technical']),
-      background: _str(value['background']).trim(),
+      background: plainTr(_str(value['background']).trim()),
       terms: terms,
     );
   }
@@ -178,11 +182,11 @@ class NewsItem {
     return NewsItem(
       id: _required(json, 'id'),
       url: _str(json['url']),
-      sourceName: _str(json['sourceName'], 'Kaynak'),
+      sourceName: plainTr(_str(json['sourceName'], 'Kaynak')),
       publishedAt: _date(json['publishedAt']) ?? DateTime.fromMillisecondsSinceEpoch(0),
       titleOriginal: _str(json['titleOriginal']).trim(),
-      titleTr: _strOrNull(json['titleTr']),
-      summaryTr: _strOrNull(json['summaryTr']),
+      titleTr: plainTrOrNull(_strOrNull(json['titleTr'])),
+      summaryTr: plainTrOrNull(_strOrNull(json['summaryTr'])),
       excerptOriginal: _str(json['excerptOriginal']).trim(),
       area: Area.fromId(json['area']),
       subtopic: _strOrNull(json['subtopic']),
@@ -292,8 +296,8 @@ class Weekly {
         final area = Area.fromId(entry.key);
         final value = entry.value;
         if (area == null || value is! Map<String, dynamic>) continue;
-        final badge = _str(value['badge']).trim();
-        final detail = _str(value['detail']).trim();
+        final badge = plainTr(_str(value['badge']).trim());
+        final detail = plainTr(_str(value['detail']).trim());
         if (badge.isNotEmpty && detail.isNotEmpty) areas[area] = AreaBrief(badge: badge, detail: detail);
       }
     }
@@ -302,7 +306,7 @@ class Weekly {
     if (rawTopics is Map<String, dynamic>) {
       for (final entry in rawTopics.entries) {
         final summary = _strOrNull(entry.value);
-        if (summary != null) topics[entry.key] = summary;
+        if (summary != null) topics[entry.key] = plainTr(summary);
       }
     }
     return Weekly(generatedAt: _date(decoded['generatedAt']), areas: areas, topics: topics);

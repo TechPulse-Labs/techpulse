@@ -7,7 +7,7 @@ import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/re
 import { fetchPopularGames, type Game } from './sources/games.ts';
 import { fetchCves, fetchIncidents, fetchTrendingDatasets, type Cve, type Dataset, type Incident } from './sources/trackers.ts';
 import { SCHEMA_VERSION, SUBTOPIC_VERSION, type Envelope, type SourceStatus, type State } from './types.ts';
-import { errorMessage, fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
+import { errorMessage, fetchJson, log, mapLimit, PLAIN_TR_RULE, previousReadFailed } from './util.ts';
 
 /**
  * Veri dosyaları: son sürümler (GitHub/endoflife.date), güvenlik açığı bülteni (NVD, CVE.org, CISA KEV), trend veri
@@ -218,6 +218,7 @@ export const EXTRAS_SYSTEM = `Sen TechPulse adlı Türkçe teknoloji uygulaması
 
 Kurallar:
 - Kusursuz Türkçe yaz; ç, ğ, ı, İ, ö, ş, ü harflerini mutlaka doğru kullan.
+- ${PLAIN_TR_RULE}
 - Ürün, şirket, model, kütüphane ve CVE adlarını çevirme. Yerleşik teknik terimlerin Türkçesini kullan; gerekirse özgün terimi parantez içinde bir kez ver.
 - Verilmeyen bilgiyi uydurma, tahmin yürütme, pazarlama dili kullanma.
 - Her kaydın kimliğini (id) aynen döndür; istenmeyen alanı boş metin ("") bırak.`;

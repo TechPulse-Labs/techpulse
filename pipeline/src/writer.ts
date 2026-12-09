@@ -18,7 +18,7 @@ import { LlmFatalError, reserveRequests, type LlmClient, type LlmUsage } from '.
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
 import { NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
-import { errorMessage, log, mapLimit, truncate } from './util.ts';
+import { errorMessage, log, mapLimit, PLAIN_TR_RULE, truncate } from './util.ts';
 
 /**
  * Yapay zekâ editörü. Her haber için kaynağı okuyup TechPulse okuruna özgün, doğru ve akıcı bir Türkçe
@@ -48,19 +48,20 @@ const STYLE_RULES = `## Doğruluk kuralları (en önemli)
 - Özel adları çevirme: şirket, ürün, model, programlama dili, kütüphane, işletim sistemi ve CVE adları aynen kalır (ör. Rust, llama.cpp, Windows 11, GPT-5, CVE-2026-1234).
 - Yerleşmiş Türkçe karşılığı olan terimleri Türkçe kullan: vulnerability → güvenlik açığı, exploit → istismar etmek, data breach → veri ihlali, ransomware → fidye yazılımı, open source → açık kaynak, release → sürüm, inference → çıkarım, fine-tuning → ince ayar, benchmark → kıyaslama testi. Yerleşmemiş terimlerde İngilizcesini koru.
 - Türkçe harfleri (ç, ğ, ı, İ, ö, ş, ü) her zaman doğru kullan; metni asla bu harfler olmadan ("guvenlik", "sifreleme" gibi) yazma.
-- "Yapay zekâ" yaz. Yüzdeleri "%40", ondalıkları "1,5", büyük sayıları "2,3 milyar dolar", tarihleri "25 Kasım" biçiminde yaz.
+- ${PLAIN_TR_RULE}
+- Yüzdeleri "%40", ondalıkları "1,5", büyük sayıları "2,3 milyar dolar", tarihleri "25 Kasım" biçiminde yaz.
 - Markdown, madde işareti, emoji, yıldız veya diyez kullanma; düz metin yaz. Abartı, tık tuzağı, ünlem ve soru biçiminde başlık yok.
 
 ## Bölüm başlıkları
 Uygulama "Özet" başlığını kendisi koyar; sen "Özet:", "Sade Özet:" ya da "Teknik Analiz:" gibi etiketler yazma. Ayrıntı bölümlerine içeriğe özgü, okura o bölümde ne öğreneceğini söyleyen kısa başlıklar yaz (en fazla 70 karakter). "Ne oldu?", "Neden önemli?", "Arka plan", "Detaylar", "Sonuç", "Giriş", "Kimler etkileniyor?", "Teknik ayrıntılar" gibi her yazıya uyan kalıp başlıkları KULLANMA.
   Kalıp (yasak): "Ne oldu?"   Özgün: "Saldırganlar kaynak koduna nasıl ulaştı?"
-  Kalıp (yasak): "Teknik ayrıntılar"   Özgün: "Parola özetleri neden hâlâ risk altında?"`;
+  Kalıp (yasak): "Teknik ayrıntılar"   Özgün: "Parola özetleri neden hala risk altında?"`;
 
 const MARKUP_RULES = `## Kavram işaretleme (çok önemli)
 Uygulamada okur işaretli bir kavrama dokununca açıklama kartı açılır. İşaretleyeceğin kavramları özenle seç: okurun gerçekten takılacağı ve haberi anlamak için bilmesi gereken kavramlar.
-- Biçim: [[anahtar|metindeki hâli]]. "anahtar" küçük harfli, Türkçe karakter ve boşluk içermeyen kısa bir kimliktir (ör. lean4, bicimsel-dogrulama, sifir-gun-acigi, cvss, kv-onbellegi). "metindeki hâli" kavramın o cümlede geçtiği biçimdir ve ekleriyle birlikte olabilir (ör. [[kubernetes|Kubernetes'in]], [[ince-ayar|ince ayarla]]). İşaretler kaldırıldığında cümle kusursuz okunmalı.
+- Biçim: [[anahtar|metindeki hali]]. "anahtar" küçük harfli, Türkçe karakter ve boşluk içermeyen kısa bir kimliktir (ör. lean4, bicimsel-dogrulama, sifir-gun-acigi, cvss, kv-onbellegi). "metindeki hali" kavramın o cümlede geçtiği biçimdir ve ekleriyle birlikte olabilir (ör. [[kubernetes|Kubernetes'in]], [[ince-ayar|ince ayarla]]). İşaretler kaldırıldığında cümle kusursuz okunmalı.
 - Neyi işaretle: HABERE ÖZGÜ ve teknolojiye uzak bir okurun büyük olasılıkla bilmediği kavramlar: teknoloji, protokol, standart, mimari, algoritma, yöntem, saldırı tekniği, araç, kütüphane, dosya biçimi, ölçüt adları ve kısaltmalar (ör. RCE, CVSS, KV önbelleği, eBPF, WebGPU, sıfır gün açığı, teorem ispatlayıcı).
-- Neyi işaretleme: herkesin bildiği kelimeler (yapay zekâ, internet, uygulama, yazılım, veri, şirket, kullanıcı, telefon, bulut, model, güncelleme, sunucu); kişi, kurum, şirket, ülke ve şehir adları (AMD, DigitalOcean, Sensor Tower gibi); oyun, film ve ürün markaları (bir teknoloji olarak anlaşılması gerekmiyorsa); cümlede zaten açıkladığın gündelik ifadeler.
+- Neyi işaretleme: herkesin bildiği kelimeler (yapay zeka, internet, uygulama, yazılım, veri, şirket, kullanıcı, telefon, bulut, model, güncelleme, sunucu); kişi, kurum, şirket, ülke ve şehir adları (AMD, DigitalOcean, Sensor Tower gibi); oyun, film ve ürün markaları (bir teknoloji olarak anlaşılması gerekmiyorsa); cümlede zaten açıkladığın gündelik ifadeler.
 - Aynı kavramı iki farklı anahtarla işaretleme (ör. "verim" ve "throughput" aynı kavramsa tek anahtar). Her kavramı bu metinde yalnızca İLK geçtiği yerde işaretle. Bir paragrafta en fazla 3 işaret. title, summary, background ve terms alanlarında işaret kullanma.
 - Az ama isabetli seç: okurun gerçekten takılacağı kavramlar. Şüphedeysen işaretleme.
 - terms listesinde metinde işaretlediğin HER anahtar için bir kayıt olmalı (anahtarlar birebir aynı):
@@ -88,9 +89,9 @@ ${MARKUP_RULES}
 
 ## Alanlar
 - relevant: Haber aşağıdaki sekiz alandan birine giriyorsa true. Teknolojiyle ilgili olsa bile bu alanların hiçbirine girmiyorsa false: uzay bilimi (gökbilim, keşif görevleri), biyoloji, sağlık, enerji (füzyon, batarya, güneş enerjisi), elektrikli araç pazarı ve satışları; tüketici ürünü incelemesi; indirim, kampanya ve alışveriş önerisi; dizi ve film eleştirisi, yalnızca puan veren oyun incelemesi; spor; reklam, kurs ya da hizmet tanıtımı, SEO amaçlı ya da özgün bilgi içermeyen yazılar; teknik özü olmayan şirket, yatırım, dava ve yönetici haberleri; teknolojiyle ilgisi olmayan siyaset. Şirket ve düzenleme haberleri yalnızca bir alanın teknolojisini, ürünlerini ya da geliştiricilerini doğrudan etkiliyorsa true. false ise diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
-- promotional: Reklam ve tanıtım denetimi. TechPulse'ta reklam ASLA haber olarak yayımlanmaz. İçeriğin asıl amacı bir ürünü, hizmeti, uygulamayı, aracı, kursu, etkinliği ya da şirketi tanıtmak, satmak veya okuru indirmeye, denemeye, kaydolmaya, satın almaya yönlendirmekse true. Şunların hepsi true: sponsorlu ya da ücretli içerik (Sponsored, Partner content, advertorial); indirim, kampanya, fiyat listesi, fiyat duyurusu ve satın alma rehberleri; yazarın kendi uygulamasını, aracını, şablonunu, oyununu, hizmetini ya da şirketini tanıttığı yazılar ("X'ten bıktım, Y'yi yaptım", "uygulamamın yeni sürümü"), teknik ayrıntı içerse bile; ajans, danışmanlık ve yazılım firması pazarlaması ("doğru geliştirme ortağını seçmek", "uygulama geliştirme maliyeti"); kurs, eğitim programı, webinar, konferans ve etkinlik duyuruları; kumar ve bahis; basın bülteni tadında ürün övgüsü; bir ürünü öven, rakipsiz ve eleştirisiz "en iyi araçlar" listeleri. Bağımsız bir yayıncının sektörü ilgilendiren bir ürün ya da sürüm duyurusunu (ör. yeni bir yapay zekâ modeli, işletim sistemi sürümü, çip, oyun motoru güncellemesi) haber olarak aktarması tanıtım değildir: false. Kaynak bir geliştirici topluluğu (DEV, Medium) ise ve şüphedeysen true. true ise relevant da false olmalı; diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
-- area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zekâ modelinin güvenlik açığı "security", bir oyun motorunun yapay zekâ özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci, ekran kartı ya da RAM "embedded" alanına girer. Savunma sanayii, havacılık, uydu, otomotiv elektroniği, otonom sürüş ve robotik sistemlerindeki donanım ve gömülü yazılım "embedded"; yeni çıkan ya da çok satan bir oyunun çıkışı, satışı ve oyuncu ilgisi "gamedev" alanına girer.
-- subtopic: Seçtiğin alanın alt başlıklarından haberin konusunun girdiği alt başlık (adı birebir yaz). Haberin ana konusu bir alt başlığın kapsamına giriyorsa (o sekmeyi takip eden okurun ilgisini çekecekse) o alt başlığı seç; birden çoğuna uyuyorsa en yakın olanı seç. Yalnızca haber hiçbir alt başlığın kapsamına girmiyorsa (ör. bir yapay zekâ şirketinin yatırım turu "Modeller" değildir, bir oyunun hikâye incelemesi ya da bölüm rehberi "Mağaza" değildir) boş metin ("") yaz; haber yalnızca alanın "Tümü" sekmesinde görünür.
+- promotional: Reklam ve tanıtım denetimi. TechPulse'ta reklam ASLA haber olarak yayımlanmaz. İçeriğin asıl amacı bir ürünü, hizmeti, uygulamayı, aracı, kursu, etkinliği ya da şirketi tanıtmak, satmak veya okuru indirmeye, denemeye, kaydolmaya, satın almaya yönlendirmekse true. Şunların hepsi true: sponsorlu ya da ücretli içerik (Sponsored, Partner content, advertorial); indirim, kampanya, fiyat listesi, fiyat duyurusu ve satın alma rehberleri; yazarın kendi uygulamasını, aracını, şablonunu, oyununu, hizmetini ya da şirketini tanıttığı yazılar ("X'ten bıktım, Y'yi yaptım", "uygulamamın yeni sürümü"), teknik ayrıntı içerse bile; ajans, danışmanlık ve yazılım firması pazarlaması ("doğru geliştirme ortağını seçmek", "uygulama geliştirme maliyeti"); kurs, eğitim programı, webinar, konferans ve etkinlik duyuruları; kumar ve bahis; basın bülteni tadında ürün övgüsü; bir ürünü öven, rakipsiz ve eleştirisiz "en iyi araçlar" listeleri. Bağımsız bir yayıncının sektörü ilgilendiren bir ürün ya da sürüm duyurusunu (ör. yeni bir yapay zeka modeli, işletim sistemi sürümü, çip, oyun motoru güncellemesi) haber olarak aktarması tanıtım değildir: false. Kaynak bir geliştirici topluluğu (DEV, Medium) ise ve şüphedeysen true. true ise relevant da false olmalı; diğer metin alanlarını birer kısa cümleyle doldur, listeleri boş bırak.
+- area: Haberin ait olduğu alan; listedeki kimliklerden biri. Haberin özüne bak: bir yapay zeka modelinin güvenlik açığı "security", bir oyun motorunun yapay zeka özelliği "gamedev", veri merkezi yatırımı "cloud", yeni bir işlemci, ekran kartı ya da RAM "embedded" alanına girer. Savunma sanayii, havacılık, uydu, otomotiv elektroniği, otonom sürüş ve robotik sistemlerindeki donanım ve gömülü yazılım "embedded"; yeni çıkan ya da çok satan bir oyunun çıkışı, satışı ve oyuncu ilgisi "gamedev" alanına girer.
+- subtopic: Seçtiğin alanın alt başlıklarından haberin konusunun girdiği alt başlık (adı birebir yaz). Haberin ana konusu bir alt başlığın kapsamına giriyorsa (o sekmeyi takip eden okurun ilgisini çekecekse) o alt başlığı seç; birden çoğuna uyuyorsa en yakın olanı seç. Yalnızca haber hiçbir alt başlığın kapsamına girmiyorsa (ör. bir yapay zeka şirketinin yatırım turu "Modeller" değildir, bir oyunun hikaye incelemesi ya da bölüm rehberi "Mağaza" değildir) boş metin ("") yaz; haber yalnızca alanın "Tümü" sekmesinde görünür.
 - format: "article" ya da "news". Kaynak bir olayı, duyuruyu ya da gelişmeyi bildiriyorsa "news". Bir yazarın konuyu anlattığı blog yazısı, rehber (tutorial), inceleme, analiz, görüş ya da mühendislik yazısıysa (ör. "X'i nasıl ölçekledik", "Y'ye giriş", "Z neden önemli") "article".
 - title: En fazla 90 karakterlik Türkçe başlık. Haberin özünü söylesin; doğru ve dikkat çekici olsun ama yanıltıcı olmasın. Soru biçiminde olmasın.
 - summary: Kartta başlığın altında görünen spot; 1-2 cümle, en fazla 200 karakter. Başlığı tekrar etmesin, okuru habere çeksin.
@@ -106,7 +107,7 @@ ${AREA_LIST}`;
 
 export const DEEP_SYSTEM = `${PERSONA}
 
-TechPulse uygulamasında her haber iki modda okunur: Temel ve Teknik. Bu istekte haberin TEKNİK anlatımını hazırlıyorsun: konuyu bilen yazılımcı, mühendis ve araştırmacılar için, saygın bir mühendislik dergisinde yayımlanacak nitelikte bir inceleme. Temel anlatım ayrıca yazıldı (özeti ve bölüm başlıkları istekte); olayın hikâyesini baştan anlatma, konuyu bir mühendisin gözünden incele. Okur yazıyı bitirdiğinde konuyu bir meslektaşına ayrıntısıyla anlatabilmeli; yine de dolgu ve tekrar yok.
+TechPulse uygulamasında her haber iki modda okunur: Temel ve Teknik. Bu istekte haberin TEKNİK anlatımını hazırlıyorsun: konuyu bilen yazılımcı, mühendis ve araştırmacılar için, saygın bir mühendislik dergisinde yayımlanacak nitelikte bir inceleme. Temel anlatım ayrıca yazıldı (özeti ve bölüm başlıkları istekte); olayın hikayesini baştan anlatma, konuyu bir mühendisin gözünden incele. Okur yazıyı bitirdiğinde konuyu bir meslektaşına ayrıntısıyla anlatabilmeli; yine de dolgu ve tekrar yok.
 
 ## İçerik
 Habere uyanları seç ve derinlemesine işle:
@@ -394,7 +395,7 @@ async function askLong<T>(
 // Kullanıcı mesajları
 
 function kindLabel(kind: string): string {
-  return kind === 'official' ? 'resmî blog' : kind === 'community' ? 'geliştirici topluluğu' : 'haber sitesi';
+  return kind === 'official' ? 'resmi blog' : kind === 'community' ? 'geliştirici topluluğu' : 'haber sitesi';
 }
 
 /** Editöre verilecek haber metni: sayfadan ya da akıştan okunan en uzun metin. */

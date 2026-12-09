@@ -1,7 +1,9 @@
+import 'format.dart';
+
 /// Uygulamanın sekiz alanı ve her alanın alt başlıkları (Keşfet → alan sayfasındaki sekmeler).
 /// Kimlikler veri hattıyla (pipeline/src/areas.ts) aynıdır.
 enum Area {
-  ai('Yapay Zekâ'),
+  ai('Yapay Zeka'),
   security('Siber Güvenlik'),
   software('Web & Yazılım'),
   mobile('Mobil Geliştirme'),
@@ -16,7 +18,12 @@ enum Area {
 
   static Area? fromId(Object? id) => Area.values.where((a) => a.name == id).firstOrNull;
 
-  static Area? fromLabel(Object? label) => Area.values.where((a) => a.label == label).firstOrNull;
+  /// Yedek dosyalarındaki alan adından alan. Eski yedeklerde ad düzeltme işaretlidir ("Yapay Zekâ"); ikisi de tanınır.
+  static Area? fromLabel(Object? label) {
+    if (label is! String) return null;
+    final plain = plainTr(label.trim());
+    return Area.values.where((a) => a.label == plain).firstOrNull;
+  }
 
   /// İlgi alanı seçimi, filtre ve bildirim sırası (prototipteki `allTopics`).
   static const List<Area> topicOrder = [ai, security, software, mobile, embedded, cloud, data, gamedev];
@@ -41,7 +48,7 @@ const Map<Area, List<Subtopic>> kSubtopics = {
   Area.ai: [
     Subtopic(
       'Modeller',
-      'Yeni yapay zekâ modellerinin duyuruları, sürümleri, yetenekleri, fiyatları ve erişim koşulları.',
+      'Yeni yapay zeka modellerinin duyuruları, sürümleri, yetenekleri, fiyatları ve erişim koşulları.',
     ),
     Subtopic(
       "Benchmark'lar",
@@ -49,15 +56,15 @@ const Map<Area, List<Subtopic>> kSubtopics = {
     ),
     Subtopic(
       'Veri Setleri',
-      'Yapay zekâ eğitimi ve değerlendirmesi için yayımlanan veri setleri ve eğitim verisi tartışmaları.',
+      'Yapay zeka eğitimi ve değerlendirmesi için yayımlanan veri setleri ve eğitim verisi tartışmaları.',
     ),
     Subtopic(
       'Araçlar',
-      'Kod asistanları, ajanlar, SDK’lar, yapay zekâ uygulamaları ve yerelde model çalıştırma araçları.',
+      'Kod asistanları, ajanlar, SDK’lar, yapay zeka uygulamaları ve yerelde model çalıştırma araçları.',
     ),
     Subtopic(
       'Araştırmalar',
-      'Araştırma makaleleri, laboratuvarlardan yeni yöntemler ve yapay zekâ alanındaki akademik bulgular.',
+      'Araştırma makaleleri, laboratuvarlardan yeni yöntemler ve yapay zeka alanındaki akademik bulgular.',
     ),
   ],
   Area.security: [
@@ -148,7 +155,7 @@ const Map<Area, List<Subtopic>> kSubtopics = {
   Area.data: [
     Subtopic(
       'Veri Kaynakları',
-      'Yeni yayımlanan açık veri setleri, açık veri portalları, resmî istatistikler ve veri API’leri.',
+      'Yeni yayımlanan açık veri setleri, açık veri portalları, resmi istatistikler ve veri API’leri.',
     ),
     Subtopic(
       'Veri Mühendisliği',
@@ -175,7 +182,7 @@ const Map<Area, List<Subtopic>> kSubtopics = {
     ),
     Subtopic(
       'Fizik ve AI',
-      'Fizik motorları, çarpışma ve simülasyon; NPC davranışı, yol bulma ve oyunlarda yapay zekâ.',
+      'Fizik motorları, çarpışma ve simülasyon; NPC davranışı, yol bulma ve oyunlarda yapay zeka.',
     ),
     Subtopic(
       'Asset ve Araçlar',

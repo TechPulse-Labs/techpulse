@@ -1,3 +1,41 @@
+final RegExp _plainTrNeeded = RegExp('[\u00e2\u00c2\u00ee\u00ce\u00fb\u00db\u2013\u2014]');
+final RegExp _dashBetweenDigits = RegExp(r'(\d)[ \t]*[\u2013\u2014][ \t]*(?=\d)');
+final RegExp _enDashInWord = RegExp(r'(?<=[^\s\d\p{P}])\u2013(?=[^\s\d\p{P}])', unicode: true);
+final RegExp _leadingDash = RegExp(r'^[ \t]*[\u2013\u2014][ \t]*', multiLine: true);
+final RegExp _otherDash = RegExp(r'[ \t]*[\u2013\u2014][ \t]*');
+final RegExp _commaBeforePunct = RegExp(r',[ \t]*(?=[,.;:!?)\]])');
+final RegExp _commaAfterPunct = RegExp(r'([.;:!?(\[])[ \t]*,[ \t]*');
+final RegExp _trailingComma = RegExp(r',[ \t]*$', multiLine: true);
+
+/// Sunucudan gelen Türkçe metni uygulamanın yazım biçimine getirir: düzeltme işaretli harfler (â, î, û) düz harfe,
+/// uzun tireler (—, –) virgüle döner; iki sayı arasındaki tire "-" olur ("2020–2024" → "2020-2024"), kelime içindeki
+/// kısa tire de "-" olur ("Rivest–Shamir" → "Rivest-Shamir"). Satır başındaki tire silinir, çift noktalama oluşmaz.
+/// Değiştirilecek karakter yoksa metin olduğu gibi döner (kopyalanmaz). Adres, kimlik ve özgün İngilizce metne
+/// uygulanmaz.
+String plainTr(String text) {
+  if (!_plainTrNeeded.hasMatch(text)) return text;
+  var s = text
+      .replaceAll('\u00e2', 'a')
+      .replaceAll('\u00c2', 'A')
+      .replaceAll('\u00ee', 'i')
+      .replaceAll('\u00ce', '\u0130')
+      .replaceAll('\u00fb', 'u')
+      .replaceAll('\u00db', 'U');
+  if (!s.contains('\u2013') && !s.contains('\u2014')) return s;
+  s = s
+      .replaceAllMapped(_dashBetweenDigits, (m) => '${m[1]}-')
+      .replaceAll(_enDashInWord, '-')
+      .replaceAll(_leadingDash, '')
+      .replaceAll(_otherDash, ', ')
+      .replaceAll(_commaBeforePunct, '')
+      .replaceAllMapped(_commaAfterPunct, (m) => m[1] == '(' || m[1] == '[' ? m[1]! : '${m[1]} ')
+      .replaceAll(_trailingComma, '');
+  return s;
+}
+
+/// [plainTr]'ın boş olabilen sürümü.
+String? plainTrOrNull(String? text) => text == null ? null : plainTr(text);
+
 /// Türkçe zaman, boyut ve selam biçimleri (prototipteki metinlerle aynı).
 abstract final class Fmt {
   /// Göreli zamanların hesaplandığı saat; testler sabit bir "şimdi" verir.
