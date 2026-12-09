@@ -44,9 +44,9 @@ final newsProvider = StreamProvider<Snapshot<Feed<NewsItem>>>(
   (ref) => ref.watch(repositoryProvider).watch(Endpoint.news, parseNews),
 );
 
-/// Güvenlik açığı bülteni; yalnızca "CVE ve Exploit" sekmesi açılınca indirilir.
+/// Güvenlik açığı bülteni; yalnızca "CVE ve Exploit" sekmesi açılınca indirilir. Büyük dosya arka planda ayrıştırılır.
 final cvesProvider = StreamProvider<Snapshot<List<CveInfo>>>(
-  (ref) => ref.watch(repositoryProvider).watch(Endpoint.cves, CveInfo.parse),
+  (ref) => ref.watch(repositoryProvider).watch(Endpoint.cves, CveInfo.parseInBackground),
 );
 
 /// Bültende gösterilecek en düşük CVSS puanı (telefonda saklanır): 9.0+ kritik, 7.0+ yüksek (varsayılan), 4.0+ orta.
@@ -253,7 +253,7 @@ Future<AppException?> refreshFeeds(WidgetRef ref) async {
   // Bülten yalnızca daha önce açıldıysa yenilenir.
   if (ref.read(cvesProvider.exists)) {
     try {
-      await repo.refresh(Endpoint.cves, CveInfo.parse);
+      await repo.refresh(Endpoint.cves, CveInfo.parseInBackground);
       ref.invalidate(cvesProvider);
     } catch (_) {
       // Bülten alınamazsa akış yine günceldir.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../core/config.dart';
 import 'data_source.dart';
 import 'local_store.dart';
@@ -41,6 +43,9 @@ class Snapshot<T> {
 /// 2. Önbellek çok yeniyse (2 dakika) ağa gidilmez.
 /// 3. Ağdan yeni veri gelirse önce doğrulanır, sonra önbelleğe yazılıp gösterilir.
 /// 4. Ağ hatasında önbellekteki veri, hata bilgisiyle birlikte gösterilmeye devam eder.
+///
+/// Ayrıştırıcı eşzamanlı ya da eşzamansız olabilir: büyük dosyalar (ör. cves.json) arka planda (ayrı isolate)
+/// ayrıştırılıp arayüz takılmaz.
 class TechPulseRepository {
   TechPulseRepository(this._source, this._store, {Duration? freshFor, DateTime Function()? clock})
     : _freshFor = freshFor ?? AppConfig.cacheFreshness,
@@ -51,12 +56,12 @@ class TechPulseRepository {
   final Duration _freshFor;
   final DateTime Function() _clock;
 
-  Stream<Snapshot<T>> watch<T>(Endpoint endpoint, T Function(String body) parse) async* {
+  Stream<Snapshot<T>> watch<T>(Endpoint endpoint, FutureOr<T> Function(String body) parse) async* {
     final cached = await _readCache(endpoint);
     T? cachedData;
     if (cached != null) {
       try {
-        cachedData = parse(cached.body);
+        cachedData = await parse(cached.body);
       } catch (_) {
         cachedData = null; // bozuk önbellek: yok say, ağdan iste
       }
@@ -68,7 +73,7 @@ class TechPulseRepository {
 
     try {
       final body = await _source.getText(endpoint.path);
-      final fresh = parse(body); // önce doğrula: bozuk veri önbelleğe yazılmaz
+      final fresh = await parse(body); // önce doğrula: bozuk veri önbelleğe yazılmaz
       await _writeCache(endpoint, body);
       yield Snapshot(fresh, savedAt: _clock(), fromCache: false);
     } catch (error) {
@@ -82,9 +87,9 @@ class TechPulseRepository {
   }
 
   /// Kullanıcı aşağı çekip yenilediğinde çağrılır: ağdan indirir, doğrular, önbelleğe yazar.
-  Future<void> refresh<T>(Endpoint endpoint, T Function(String body) parse) async {
+  Future<void> refresh<T>(Endpoint endpoint, FutureOr<T> Function(String body) parse) async {
     final body = await _source.getText(endpoint.path);
-    parse(body);
+    await parse(body);
     await _writeCache(endpoint, body);
   }
 

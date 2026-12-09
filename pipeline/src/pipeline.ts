@@ -288,9 +288,13 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
       feedContent,
       fetchPage: fetchers.page,
     });
-    // Bülten açıklamalarının çevirisi haberlerden sonra: kota dolmadıysa, haber kuyruğu boşsa daha çok istekle.
-    if (editor.note === null && hub.cves.length > 0) {
-      await translateCves(hub.cves, options.llm, { maxRequests: editor.pending === 0 ? 6 : 2 });
+    // Bülten açıklamalarının çevirisi haberlerden sonra: editör ölümcül hatayla (kota, istek sınırı) durmadıysa;
+    // haber kuyruğu boşsa daha çok istekle. Bekleyen haber olması (neredeyse her çalışmada) çeviriyi durdurmaz.
+    if (!editor.fatal && hub.cves.length > 0) {
+      const wanted = editor.pending === 0 ? 6 : 2;
+      const left = options.llm.requestsLeft;
+      const maxRequests = left === undefined ? wanted : Math.min(wanted, left);
+      if (maxRequests > 0) await translateCves(hub.cves, options.llm, { maxRequests });
     }
   } else {
     await fetchNewImages(state, fetchers, now);

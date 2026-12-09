@@ -107,7 +107,8 @@ class CveInfo {
   String get technology {
     final v = vendor;
     final p = product;
-    if (p == null) return v ?? 'Belirtilmemiş';
+    // CVE.org kaydı henüz okunmadıysa ürün bilinmiyor değil, bekleniyor.
+    if (p == null) return v ?? (enriched ? 'Belirtilmemiş' : 'Ürün bilgisi bekleniyor');
     if (v == null) return p;
     String first(String s) => s.split(RegExp(r'\s+')).first.toLowerCase();
     return first(p) == first(v) ? p : '$v $p';
@@ -171,6 +172,18 @@ class CveInfo {
       throw const FormatException('cves.json beklenen biçimde değil');
     }
     return (decoded['items'] as List<dynamic>).whereType<Map<String, dynamic>>().map(CveInfo.fromJson).whereType<CveInfo>().toList();
+  }
+
+  /// Bu boyutun (karakter) altındaki gövde arayüz isolate'inde ayrıştırılır: isolate başlatmanın maliyeti küçük
+  /// dosyada kazançtan büyüktür; test verileri de böylece eşzamanlı kalır (flutter_test'in sahte zamanında gerçek
+  /// isolate'in sonucu beklenemez).
+  static const backgroundThreshold = 200 * 1024;
+
+  /// [parse]'ın arayüzü dondurmayan sürümü: cves.json (~3 MB, ~1800 kayıt) ayrı isolate'te ayrıştırılır.
+  /// Sonuç ve hatalar (ör. FormatException) [parse] ile aynıdır.
+  static Future<List<CveInfo>> parseInBackground(String body) async {
+    if (body.length < backgroundThreshold) return parse(body);
+    return compute(parse, body, debugLabel: 'cves.json');
   }
 }
 
