@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { addSecurityAlerts, fetchCveRecord, isAlert, type CveRecord } from './alerts.ts';
 import { mergeKev, mergeModels, mergeNews, mergePapers, mergeRepos } from './merge.ts';
 import { FEEDS, findSource, HACKER_NEWS } from './sources/feeds.ts';
 import { fetchTrendingRepos } from './sources/github.ts';
@@ -54,6 +55,11 @@ export interface PipelineOptions {
   fetchers?: Partial<Fetchers>;
   /** Veri dosyaları (sürümler, CVE, veri setleri, kesintiler, oyunlar); testlerde sahteleri verilir. */
   hubFetchers?: Partial<HubFetchers>;
+  /**
+   * Kritik açık uyarıları için CVE.org kaydı. Kaynak toplayıcıları dışarıdan verilen (test) çalışmalarda verilmezse
+   * uyarı eklenmez.
+   */
+  cveRecord?: (cveId: string) => Promise<CveRecord>;
   /** Haberlerin alt başlık ve reklam denetimi için bir çalışmada en fazla istek. */
   extrasMaxRequests?: number;
   /** Paylaşım sayfalarının kök adresi ve Android kurulum dosyası. */
@@ -228,7 +234,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // yakalayamadığı tanıtımları) o belirler (hidden).
   const before = state.news.length;
   removePromotions(state);
-  if (!options.llm) state.news = state.news.filter((n) => isRelevant(n.titleOriginal, n.excerptOriginal, findSource(n.sourceId)));
+  if (!options.llm) state.news = state.news.filter((n) => isAlert(n) || isRelevant(n.titleOriginal, n.excerptOriginal, findSource(n.sourceId)));
   if (state.news.length !== before) log.info(`Reklam, tanıtım ya da ilgisiz bulunan ${before - state.news.length} haber ayıklandı.`);
 
   // 3) Yeni modellerin kartını oku (parametre sayısı, lisans, kısa açıklama).
@@ -252,6 +258,15 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   const weekly = await buildWeekly(state.news, previousWeekly, options.llm, now);
   let editor: EditorSummary | null = null;
   let extras: ExtrasSummary | null = null;
+  // Kritik güvenlik açığı uyarıları (NVD, CISA KEV, CVE.org): editörden önce, en fazla birkaç toplu istekle.
+  const cveRecord = options.cveRecord ?? (options.fetchers ? null : fetchCveRecord);
+  if (cveRecord) {
+    try {
+      await addSecurityAlerts(state, { cves: hub.cves, kev: state.security, now, llm: options.llm ?? null, fetchRecord: cveRecord });
+    } catch (error) {
+      log.warn(`Güvenlik uyarıları: ${errorMessage(error)}`);
+    }
+  }
   if (options.llm) {
     // Haberlerin alt başlık ve reklam denetimi editörden önce yapılır (az sayıda toplu istek).
     extras = await writeExtras(state, options.llm, { maxRequests: options.extrasMaxRequests ?? 12 });

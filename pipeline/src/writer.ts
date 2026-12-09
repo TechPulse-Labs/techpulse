@@ -484,8 +484,29 @@ export interface EditorSummary {
 }
 
 export function needsNews(item: NewsItem): boolean {
+  // Güvenlik açığı uyarılarını editör yazmaz (bkz. alerts.ts).
+  if (item.id.startsWith('cve-')) return false;
   if (item.hidden && item.writer === 'ai' && item.writerVersion >= NEWS_WRITER_VERSION) return false;
   return item.writer !== 'ai' || item.writerVersion < NEWS_WRITER_VERSION || item.content === null;
+}
+
+/** Henüz hiç yazılmamış haber: Türkçe metni olmadığı için uygulamada görünmez; editör önce bunları yazar. */
+export function needsFirstWrite(item: NewsItem): boolean {
+  return needsNews(item) && (item.writer !== 'ai' || item.content === null) && !item.hidden;
+}
+
+/**
+ * Temel anlatımı yayımlanmış, Teknik anlatımı bekleyen haber (Teknik istek başarısız olduysa ya da kota yeni
+ * haberlere ayrıldıysa). Yalnızca Teknik anlatım istenir; Temel anlatım yeniden yazılmaz.
+ */
+export function needsDeepOnly(item: NewsItem): boolean {
+  return (
+    item.writer === 'ai' &&
+    item.writerVersion === NEWS_WRITER_VERSION - 1 &&
+    item.content !== null &&
+    item.content.technical === null &&
+    !item.hidden
+  );
 }
 
 /**
@@ -513,7 +534,12 @@ export function editorQueue(items: NewsItem[]): NewsItem[] {
   return newest.sort((a, b) => key.get(a)! - key.get(b)! || time(b) - time(a));
 }
 
-/** Bekleyen haberleri editorQueue sırasıyla yazar: önce Temel anlatım ve künye, sonra Teknik anlatım. */
+/**
+ * Bekleyen haberleri üç aşamada yazar. Ücretsiz katmanın günlük kotası gelen haberlerin hepsine yetmeyebildiği
+ * için önce uygulamada hiç görünmeyen yeni haberlerin Temel anlatımı ve künyesi yazılır (editorQueue sırasıyla;
+ * haber böylece hemen yayına girer). Kota kalırsa Teknik anlatımı bekleyen haberler (en yeniler önce), en son da
+ * eski biçim sürümüyle yazılmış haberler yeniden yazılır.
+ */
 export async function runEditor(state: State, llm: LlmClient, options: EditorOptions = {}): Promise<EditorSummary> {
   const maxItems = options.maxItems ?? 150;
   const deadline = Date.now() + (options.deadlineMs ?? 25 * 60_000);
@@ -536,7 +562,9 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     }
   }
 
-  async function write(item: NewsItem): Promise<boolean> {
+  type Step = 'simple' | 'deep' | 'full';
+
+  async function write(item: NewsItem, step: Step): Promise<boolean> {
     let page: ArticlePage | null = null;
     try {
       page = await fetchPage(item.url);
@@ -549,6 +577,7 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     const feed = options.feedContent?.get(item.id);
     const source = truncate(sourceText(page, feed), NEWS_SOURCE_LIMIT);
     const basis = source.length >= 300 ? 'full' : 'excerpt';
+    if (step === 'deep' && item.content) return writeDeep(item, item.content, source);
     const prompt = newsPrompt(item, page, feed);
     let out = await askLong<NewsOut>(
       (user) => ask<NewsOut>(NEWS_SYSTEM, user, NEWS_SCHEMA, 12_000),
@@ -564,9 +593,18 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     }
     if (!out || !applyNews(item, out, basis)) return false;
     if (item.hidden || !item.content) return true;
-    // Teknik anlatım ayrı istekte yazılır: uzun yazı tek yanıtta Temel anlatımı kısaltmasın.
-    const target = deepTarget(basis, item.importance);
-    const deepUser = deepPrompt(item, item.content, source || item.excerptOriginal);
+    if (step === 'simple') {
+      // Teknik anlatım, yeni haberlerin hepsi yazıldıktan sonra kota kalırsa yazılır (needsDeepOnly).
+      item.writerVersion = NEWS_WRITER_VERSION - 1;
+      return true;
+    }
+    return writeDeep(item, item.content, source);
+  }
+
+  /** Teknik anlatım ayrı istekte yazılır: uzun yazı tek yanıtta Temel anlatımı kısaltmasın. */
+  async function writeDeep(item: NewsItem, content: ArticleContent, source: string): Promise<boolean> {
+    const target = deepTarget(content.basis, item.importance);
+    const deepUser = deepPrompt(item, content, source || item.excerptOriginal);
     let deep = await askLong<DeepOut>(
       (user) => ask<DeepOut>(DEEP_SYSTEM, user, DEEP_SCHEMA, 16_000),
       deepUser,
@@ -584,24 +622,38 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
       item.writerVersion = NEWS_WRITER_VERSION - 1;
       return false;
     }
-    item.content = applyDeep(item.content, deep);
+    item.content = applyDeep(content, deep);
+    item.writerVersion = NEWS_WRITER_VERSION;
     return true;
   }
 
-  const pending = editorQueue(state.news.filter(needsNews));
-  const selected = pending.slice(0, maxItems);
-  let written = 0;
-  await mapLimit(selected, options.concurrency ?? 4, async (item) => {
-    if (fatal || Date.now() > deadline) return;
-    const ok = await write(item).catch((error) => {
-      log.warn(`haber ${item.id}: ${errorMessage(error)}`);
-      return false;
+  const time = (item: NewsItem) => Date.parse(item.publishedAt) || 0;
+  let budget = maxItems;
+  // Bu çalışmada yayına giren ya da tamamlanan haberler (aynı haber iki aşamada da yazılabilir).
+  const done = new Set<string>();
+  async function phase(items: NewsItem[], step: Step): Promise<void> {
+    const selected = items.slice(0, Math.max(0, budget));
+    budget -= selected.length;
+    await mapLimit(selected, options.concurrency ?? 4, async (item) => {
+      if (fatal || Date.now() > deadline) return;
+      const ok = await write(item, step).catch((error) => {
+        log.warn(`haber ${item.id}: ${errorMessage(error)}`);
+        return false;
+      });
+      if (ok) done.add(item.id);
+      else failed++;
     });
-    if (ok) written++;
-    else failed++;
-  });
+  }
 
-  const left = pending.length - written;
+  // 1) Uygulamada henüz görünmeyen haberler (yalnızca Temel anlatım ve künye).
+  await phase(editorQueue(state.news.filter(needsFirstWrite)), 'simple');
+  // 2) Teknik anlatımı bekleyenler (bu çalışmada yeni yazılanlar dahil), en yeniler önce.
+  await phase(state.news.filter(needsDeepOnly).sort((a, b) => time(b) - time(a)), 'deep');
+  // 3) Eski biçim sürümüyle yazılmış haberler baştan yazılır.
+  await phase(editorQueue(state.news.filter((n) => needsNews(n) && !needsFirstWrite(n) && !needsDeepOnly(n))), 'full');
+
+  const written = done.size;
+  const left = state.news.filter(needsNews).length;
   const note = fatal ?? (left > 0 ? `${left} haber sonraki çalışmalarda yazılacak` : null);
   if (fatal) log.error(`Yapay zekâ editörü durdu: ${fatal}`);
   log.info(
