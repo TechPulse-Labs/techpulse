@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { addSecurityAlerts, fetchCveRecord, isAlert, recordFromCve, translateCves, type CveRecord } from './alerts.ts';
+import { addSecurityAlerts, CVE_TRANSLATE_RESERVE, fetchCveRecord, isAlert, recordFromCve, translateCves, type CveRecord } from './alerts.ts';
 import { mergeKev, mergeModels, mergeNews, mergePapers, mergeRepos } from './merge.ts';
 import { FEEDS, findSource, HACKER_NEWS } from './sources/feeds.ts';
 import { fetchTrendingRepos } from './sources/github.ts';
@@ -257,7 +257,14 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   // Editörden önceki işler çalışmanın istek sınırının en fazla yarısını kullanır; diğer yarısı editöre kalır
   // (yoğunlukta yeniden denemeler de istek sayıldığından ön işler bütçenin tamamını tüketebiliyordu).
   const left = options.llm?.requestsLeft;
-  const early = options.llm && left !== undefined ? reserveRequests(options.llm, Math.ceil(left / 2)) : options.llm;
+  const early =
+    options.llm && left !== undefined
+      ? reserveRequests(
+          options.llm,
+          Math.ceil(left / 2),
+          (n) => `Kalan ${n} Gemini isteği yapay zekâ editörüne ayrıldı; kalan kayıtlar sonraki çalışmada yazılacak.`,
+        )
+      : options.llm;
   // Haftalık özet editörden önce yazılır: editör isteği sınırını doldursa da günde bir kez güncellenir.
   const weekly = await buildWeekly(state.news, previousWeekly, early, now);
   let editor: EditorSummary | null = null;
@@ -281,17 +288,19 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
     // Haberlerin alt başlık ve reklam denetimi editörden önce yapılır (az sayıda toplu istek).
     extras = await writeExtras(state, early, { maxRequests: options.extrasMaxRequests ?? 12 });
     const feedContent = new Map(freshNews.filter((n) => n.content).map((n) => [n.id, n.content!]));
-    editor = await runEditor(state, options.llm, {
+    // Editör her çalışmada istek sınırına ulaştığı için bülten çevirisine CVE_TRANSLATE_RESERVE istek ayrılır;
+    // ayrılan paya inen editör, çalışmanın istek sınırına ulaşmış gibi durur (aynı not).
+    editor = await runEditor(state, reserveRequests(options.llm, CVE_TRANSLATE_RESERVE), {
       maxItems: options.aiMaxItems,
       concurrency: options.aiConcurrency,
       deadlineMs: options.aiDeadlineMs,
       feedContent,
       fetchPage: fetchers.page,
     });
-    // Bülten açıklamalarının çevirisi haberlerden sonra: editör ölümcül hatayla (kota, istek sınırı) durmadıysa;
-    // haber kuyruğu boşsa daha çok istekle. Bekleyen haber olması (neredeyse her çalışmada) çeviriyi durdurmaz.
-    if (!editor.fatal && hub.cves.length > 0) {
-      const wanted = editor.pending === 0 ? 6 : 2;
+    // Bülten açıklamalarının çevirisi haberlerden sonra, ayrılan istekle (haber kuyruğu boşsa daha çok). Editörün
+    // çalışmanın istek sınırında durması çeviriyi durdurmaz; günlük kota, anahtar ya da bakiye hatası durdurur.
+    if (!editor.providerStop && hub.cves.length > 0) {
+      const wanted = editor.pending === 0 ? 6 : CVE_TRANSLATE_RESERVE;
       const left = options.llm.requestsLeft;
       const maxRequests = left === undefined ? wanted : Math.min(wanted, left);
       if (maxRequests > 0) await translateCves(hub.cves, options.llm, { maxRequests });

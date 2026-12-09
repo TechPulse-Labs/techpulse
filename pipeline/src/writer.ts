@@ -481,8 +481,13 @@ export interface EditorSummary {
   inputTokens: number;
   outputTokens: number;
   note: string | null;
-  /** Editör ölümcül hatayla (kota, istek sınırı, anahtar) durdu mu? Durduysa sonraki işler istek göndermez. */
+  /** Editör ölümcül hatayla (kota, istek sınırı, anahtar) durdu mu? */
   fatal: boolean;
+  /**
+   * Durma nedeni sağlayıcı tarafında mı (günlük kota, anahtar, bakiye)? Öyleyse sonraki işler istek göndermez.
+   * Yalnızca çalışmanın istek sınırına (ya da ayrılmış paya) ulaşıldıysa `false`'tur.
+   */
+  providerStop: boolean;
 }
 
 export function needsNews(item: NewsItem): boolean {
@@ -550,6 +555,7 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
   const fetchPage = options.fetchPage ?? ((url: string) => fetchArticle(url));
   const usage: LlmUsage = { inputTokens: 0, outputTokens: 0 };
   let fatal: string | null = null;
+  let providerStop = false;
   let failed = 0;
 
   async function ask<T>(system: string, user: string, schema: Record<string, unknown>, maxTokens: number): Promise<T | null> {
@@ -560,8 +566,13 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
       usage.outputTokens += res.usage.outputTokens;
       return res.data;
     } catch (error) {
-      if (error instanceof LlmFatalError) fatal = error.message;
-      else log.warn(`Yapay zekâ editörü: ${errorMessage(error)}`);
+      if (error instanceof LlmFatalError) {
+        // Eşzamanlı isteklerde sağlayıcı hatasının (kota, anahtar) notu istek sınırı notunun önüne geçer.
+        if (!error.runLimit) {
+          providerStop = true;
+          fatal = error.message;
+        } else if (!providerStop) fatal = error.message;
+      } else log.warn(`Yapay zekâ editörü: ${errorMessage(error)}`);
       return null;
     }
   }
@@ -665,7 +676,7 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     `Yapay zekâ editörü (${llm.model}): ${written} haber yazıldı, ${failed} başarısız, ${left} bekliyor; ` +
       `${usage.inputTokens} girdi, ${usage.outputTokens} çıktı belirteci.`,
   );
-  return { model: llm.model, written, failed, pending: left, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, note, fatal: fatal !== null };
+  return { model: llm.model, written, failed, pending: left, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, note, fatal: fatal !== null, providerStop };
 }
 
 /** Testler ve günlük için: içerikte işaretli olup açıklaması olmayan anahtar kalmadığını denetler. */

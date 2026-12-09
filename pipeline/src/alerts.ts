@@ -463,7 +463,7 @@ function vectorParts(vector: string | null): Record<string, string> {
 
 function attackPath(vector: string | null): string | null {
   const p = vectorParts(vector);
-  const where = { N: 'ağ üzerinden', A: 'aynı yerel ağdan', L: 'sisteme yerel erişimle', P: 'cihaza fiziksel erişimle' }[p['AV'] ?? ''];
+  const where = { N: 'ağ üzerinden', A: 'aynı yerel ağdan', L: 'yerel erişimle', P: 'cihaza fiziksel erişimle' }[p['AV'] ?? ''];
   if (!where) return null;
   const who = { N: 'kimlik doğrulaması gerekmeden', L: 'düşük yetkili bir hesapla', H: 'yönetici yetkisiyle' }[p['PR'] ?? ''];
   const user = { N: 'kullanıcı etkileşimi olmadan', R: 'kullanıcının bir bağlantıyı açması ya da dosya çalıştırması gibi bir etkileşimle', P: 'kullanıcı etkileşimiyle', A: 'kullanıcının etkin katılımıyla' }[p['UI'] ?? ''];
@@ -836,6 +836,8 @@ export async function writeAlertTexts(facts: AlertFacts[], llm: LlmClient): Prom
 // Bülten açıklamalarının çevirisi
 
 export const CVE_TRANSLATE_BATCH = 20;
+/** Editörün her çalışmada bülten çevirisine bıraktığı istek sayısı (bkz. pipeline.ts). */
+export const CVE_TRANSLATE_RESERVE = 2;
 
 export const CVE_TRANSLATE_SCHEMA = {
   type: 'object',

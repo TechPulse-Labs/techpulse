@@ -627,7 +627,8 @@ describe('Claude API istemcisi', () => {
       await client.complete(request);
       assert.match(calls[1].url, /gemini-3\.1-flash-lite/);
       assert.equal(client.model, 'gemini-3.1-flash-lite');
-      await assert.rejects(client.complete(request), LlmFatalError);
+      // Günlük kota sağlayıcı tarafında bir durmadır: çalışmanın istek sınırı (runLimit) sayılmaz.
+      await assert.rejects(client.complete(request), (e: unknown) => e instanceof LlmFatalError && !e.runLimit);
     });
 
     it('yoğunlukta (503) diğer modele geçer, yeniden denemeler istek sınırından düşer', async () => {
@@ -674,6 +675,21 @@ describe('Claude API istemcisi', () => {
       await client.complete(request);
       await client.complete(request);
       await assert.rejects(client.complete(request), LlmFatalError);
+    });
+
+    it('ayrılan paya inen görünüm çalışmanın istek sınırındaki hatayı verir', async () => {
+      const { impl } = fakeFetch(Array.from({ length: 3 }, () => ({ status: 200, body: ok() })));
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 3 });
+      const editor = reserveRequests(client, 2);
+      await editor.complete(request);
+      const reserved = await editor.complete(request).catch((e: unknown) => e);
+      assert.ok(reserved instanceof LlmFatalError && reserved.runLimit);
+      assert.match(reserved.message, /^Bu çalışmanın Gemini istek sınırına ulaşıldı; kalan kayıtlar sonraki çalışmada yazılacak\.$/);
+      await client.complete(request);
+      await client.complete(request);
+      const limit = await client.complete(request).catch((e: unknown) => e);
+      assert.ok(limit instanceof LlmFatalError && limit.runLimit);
+      assert.match(limit.message, /^Bu çalışmanın Gemini istek sınırına \(3\) ulaşıldı;/);
     });
 
     it('çalışma başına istek sınırını aşmaz', async () => {
