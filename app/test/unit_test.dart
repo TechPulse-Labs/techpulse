@@ -570,6 +570,29 @@ void main() {
   });
 
   group('Güvenlik açığı bülteni', () {
+    test('uyarı bildiriminde başlık uyarı türü, metin açığın adı; haberlerde alan adı ve başlık', () {
+      final alert = AppNotification(
+        id: 'cve-2026-30001',
+        area: Area.security,
+        title: 'Kritik Güvenlik Uyarısı | Adobe ColdFusion uzaktan kod çalıştırma açığı (CVE-2026-30001)',
+        publishedAt: DateTime(2026, 12, 9),
+        unread: true,
+      );
+      expect(alert.isSecurityAlert, isTrue);
+      expect(alert.heading, 'Kritik Güvenlik Uyarısı');
+      expect(alert.body, 'Adobe ColdFusion uzaktan kod çalıştırma açığı (CVE-2026-30001)');
+      final news = AppNotification(
+        id: 'n1',
+        area: Area.security,
+        title: 'Yeni fidye yazılımı kampanyası',
+        publishedAt: DateTime(2026, 12, 9),
+        unread: true,
+      );
+      expect(news.isSecurityAlert, isFalse);
+      expect(news.heading, Area.security.label);
+      expect(news.body, 'Yeni fidye yazılımı kampanyası');
+    });
+
     final cves = CveInfo.parse(fixture('cves.json'));
 
     test('cves.json okunur; bozuk kayıt atlanır, yapay zekâ metni kalıp metnin önüne geçer', () {

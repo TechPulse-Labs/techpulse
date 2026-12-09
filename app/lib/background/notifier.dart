@@ -123,13 +123,18 @@ abstract final class PhoneNotifications {
 
   /// En yeni [maxSingle] haber ayrı ayrı; fazlası varsa grup özeti ("N yeni haber daha") de gösterilir.
   static Future<void> _showBatch(List<AppNotification> list) async {
-    final sorted = [...list]..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    // Güvenlik uyarıları ayrı bildirim olarak önce gösterilir; sonra en yeni haberler.
+    final sorted = [...list]
+      ..sort((a, b) {
+        if (a.isSecurityAlert != b.isSecurityAlert) return a.isSecurityAlert ? -1 : 1;
+        return b.publishedAt.compareTo(a.publishedAt);
+      });
     for (final n in sorted.take(maxSingle).toList().reversed) {
       await _plugin.show(
         id: n.id.hashCode & 0x7fffffff,
-        title: n.area.label,
-        body: n.title,
-        notificationDetails: NotificationDetails(android: _android(style: BigTextStyleInformation(n.title))),
+        title: n.heading,
+        body: n.body,
+        notificationDetails: NotificationDetails(android: _android(style: BigTextStyleInformation(n.body))),
         payload: n.id,
       );
     }
