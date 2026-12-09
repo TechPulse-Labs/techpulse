@@ -160,7 +160,7 @@ describe('bülten çevirisi', () => {
       cve('CVE-2026-12', { score: 5.0 }),
     ];
     const llm = fakeLlm((request) => ({
-      items: [...request.user.matchAll(/^### (CVE-\S+)/gm)].map((m) => ({
+      items: [...request.user.matchAll(/<kayit id="(CVE-[^"]+)">/g)].map((m) => ({
         id: m[1]!.toLowerCase(),
         name: 'örnek ürün uzaktan kod çalıştırma açığı',
         description: 'Örnek üründe uzaktan kod çalıştırılmasına yol açan güvenlik açığı.',
@@ -168,7 +168,7 @@ describe('bülten çevirisi', () => {
     }));
     assert.equal(await translateCves(list, llm.client, { maxRequests: 2 }), 2);
     assert.equal(llm.requests.length, 1);
-    assert.match(llm.requests[0]!.user, /^### CVE-2026-11[\s\S]*### CVE-2026-10/, 'KEV önce');
+    assert.match(llm.requests[0]!.user, /^<kayit id="CVE-2026-11">[\s\S]*<kayit id="CVE-2026-10">/, 'KEV önce');
     assert.doesNotMatch(llm.requests[0]!.user, /CVE-2026-12/, '7.0 altı çevrilmez');
     assert.equal(list[0]!.descriptionTr, 'Örnek üründe uzaktan kod çalıştırılmasına yol açan güvenlik açığı.');
     assert.equal(list[0]!.titleTr, 'Örnek ürün uzaktan kod çalıştırma açığı');

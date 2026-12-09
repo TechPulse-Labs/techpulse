@@ -481,6 +481,8 @@ export interface EditorSummary {
   inputTokens: number;
   outputTokens: number;
   note: string | null;
+  /** Editör ölümcül hatayla (kota, istek sınırı, anahtar) durdu mu? Durduysa sonraki işler istek göndermez. */
+  fatal: boolean;
 }
 
 export function needsNews(item: NewsItem): boolean {
@@ -501,6 +503,8 @@ export function needsFirstWrite(item: NewsItem): boolean {
  */
 export function needsDeepOnly(item: NewsItem): boolean {
   return (
+    // Güvenlik açığı uyarılarını editör yazmaz (bkz. needsNews); sürüm artışında kota harcanmasın.
+    !item.id.startsWith('cve-') &&
     item.writer === 'ai' &&
     item.writerVersion === NEWS_WRITER_VERSION - 1 &&
     item.content !== null &&
@@ -661,7 +665,7 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     `Yapay zekâ editörü (${llm.model}): ${written} haber yazıldı, ${failed} başarısız, ${left} bekliyor; ` +
       `${usage.inputTokens} girdi, ${usage.outputTokens} çıktı belirteci.`,
   );
-  return { model: llm.model, written, failed, pending: left, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, note };
+  return { model: llm.model, written, failed, pending: left, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, note, fatal: fatal !== null };
 }
 
 /** Testler ve günlük için: içerikte işaretli olup açıklaması olmayan anahtar kalmadığını denetler. */

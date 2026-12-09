@@ -617,7 +617,9 @@ void main() {
       expect(forti.descriptionTr, startsWith('FortiOS SSL-VPN bileşenindeki'));
       expect(iis.descriptionTr, isNull);
 
-      expect(cves[2].technology, 'Belirtilmemiş');
+      expect(cves[2].technology, 'Ürün bilgisi bekleniyor', reason: 'CVE.org kaydı henüz okunmadı');
+      final unknown = CveInfo.fromJson({'id': 'CVE-2026-55555', 'publishedAt': '2026-12-08T10:00:00Z', 'score': 5.0, 'enriched': true});
+      expect(unknown!.technology, 'Belirtilmemiş', reason: 'kayıt okundu ama ürün yazılmamış');
       expect(cves[2].patchLabel, startsWith('Doğrulanmadı'), reason: 'CVE.org kaydı okunmadıysa yama durumu bilinmez');
       // Bülten metni olmayan eski kayıt: özgün açıklama ve CWE gösterilir.
       expect(cves[3].name, 'CVE-2026-44444');
@@ -625,6 +627,35 @@ void main() {
       expect(cves[3].weakness, 'CWE-79');
       expect(cves[3].patchLabel, 'Henüz yayımlanmadı');
       expect(() => CveInfo.parse('<html>'), throwsFormatException);
+    });
+
+    test('büyük cves.json arka planda ayrıştırılır; sonuç eşzamanlı ayrıştırmayla aynıdır', () async {
+      // Küçük gövde (test verisi) eşzamanlı yoldan geçer.
+      expect((await CveInfo.parseInBackground(fixture('cves.json'))).map((c) => c.id), cves.map((c) => c.id));
+
+      // Eşiği aşan gövde: kayıtları çoğaltıp ayrı isolate yolunu zorla.
+      final decoded = jsonDecode(fixture('cves.json')) as Map<String, dynamic>;
+      final items = decoded['items'] as List<dynamic>;
+      final big = <dynamic>[];
+      var copy = 0;
+      while (jsonEncode({'items': big}).length < CveInfo.backgroundThreshold) {
+        for (final item in items) {
+          big.add(item is Map<String, dynamic> && item['id'] is String ? {...item, 'id': '${item['id']}-$copy'} : item);
+        }
+        copy++;
+      }
+      final body = jsonEncode({...decoded, 'items': big});
+      expect(body.length, greaterThanOrEqualTo(CveInfo.backgroundThreshold));
+
+      final inline = CveInfo.parse(body);
+      final background = await CveInfo.parseInBackground(body);
+      String summary(CveInfo c) => [
+        c.id, c.publishedAt.toIso8601String(), c.score, c.vector, c.cwes, c.technology, c.descriptionTr, c.url, c.kev,
+        c.kevDueDate, c.ransomware, c.versions, c.patchLabel, c.enriched, c.name, c.intro, c.actions, c.attackPath, c.weakness,
+      ].join('|');
+      expect(background, hasLength(inline.length));
+      expect(background.map(summary).toList(), inline.map(summary).toList());
+      await expectLater(CveInfo.parseInBackground('<html>${' ' * CveInfo.backgroundThreshold}'), throwsA(anything));
     });
 
     test('eşik süzgeci: varsayılan 7.0+, aktif istismar edilenler üstte, sonra en yeniler', () {

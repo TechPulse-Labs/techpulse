@@ -63,8 +63,9 @@ class _CveBulletinPanelState extends ConsumerState<CveBulletinPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(height: t.rem(0.5)),
+            // 7.0 ve üstü son 3 günden, orta seviye (4.0-6.9) yalnızca son 2 günden gelir.
             Text(
-              'Son 3 günde CVSS $min.0 ve üstü ${items.length} açık · aktif istismar edilenler üstte',
+              '${min < 7 ? 'Son 2-3 günde' : 'Son 3 günde'} CVSS $min.0 ve üstü ${items.length} açık · aktif istismar edilenler üstte',
               style: t.mono(10, color: t.c.textMuted),
             ),
             for (final c in visible) ...[SizedBox(height: t.rem(0.625)), CveCard(cve: c)],

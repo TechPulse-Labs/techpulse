@@ -1,5 +1,5 @@
 import type { FeedSource } from '../types.ts';
-import { cleanText, fetchJson, fetchText, stableId, truncate } from '../util.ts';
+import { cleanText, fetchJson, fetchText, httpsUrl, stableId, truncate } from '../util.ts';
 import { parseFeed } from './rss.ts';
 
 // ---------------------------------------------------------------------------
@@ -86,7 +86,8 @@ export function parseNvd(data: NvdResponse, minScore: number): Cve[] {
   const out: Cve[] = [];
   for (const entry of data.vulnerabilities ?? []) {
     const cve = entry.cve;
-    if (!cve?.id || !cve.published) continue;
+    // Kimlik bağlantılarda ve uyarı kimliğinde kullanıldığı için biçimi denetlenir.
+    if (!cve?.id || !/^CVE-\d{4}-\d{4,}$/.test(cve.id) || !cve.published) continue;
     if (cve.vulnStatus === 'Rejected') continue;
     const description = cve.descriptions?.find((d) => d.lang === 'en')?.value ?? '';
     const metric =
@@ -116,7 +117,7 @@ export function parseNvd(data: NvdResponse, minScore: number): Cve[] {
       title: null,
       versions: [],
       fixedVersion: null,
-      advisoryUrl: patchRef?.url?.startsWith('https://') ? patchRef.url : null,
+      advisoryUrl: httpsUrl(patchRef?.url),
       patch: Boolean(patchRef),
       enriched: false,
     });

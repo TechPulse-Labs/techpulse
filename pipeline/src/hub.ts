@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AREA_INFO, isSubtopicOf } from './areas.ts';
-import { applyCveRecord, carryCve, cveBulletin, cvePriority, fetchCveRecord, normalizeCve, type CveRecord } from './alerts.ts';
+import { applyCveRecord, carryCve, cveBulletin, cvePriority, fetchCveRecord, isAlert, normalizeCve, type CveRecord } from './alerts.ts';
 import { LlmFatalError, type LlmClient } from './llm.ts';
 import { RELEASE_PROJECTS, fetchLatestRelease, type Release } from './sources/releases.ts';
 import { fetchPopularGames, type Game } from './sources/games.ts';
@@ -84,7 +84,7 @@ export async function loadPreviousHub(options: { previousBaseUrl?: string; previ
 
 const WEEK_MS = 7 * 86_400_000;
 /** Bir çalışmada CVE.org'dan okunacak en fazla kayıt. */
-export const CVE_ENRICH_PER_RUN = 150;
+export const CVE_ENRICH_PER_RUN = 500;
 
 /** Veri dosyalarını toplar. Bir kaynak okunamazsa önceki yayındaki kayıtlar korunur. */
 export async function collectHub(
@@ -288,7 +288,8 @@ export async function writeExtras(state: State, llm: LlmClient, options: { maxRe
         instruction: `Her kayıt "${area.label}" alanında bir haber. title: haberin konusunun girdiği alt başlığın adını aşağıdaki listeden birebir yaz. Haberin ana konusu bir alt başlığın kapsamına giriyorsa (o sekmeyi takip eden okurun ilgisini çekecekse) o alt başlığı seç; birden çoğuna uyuyorsa en yakın olanı seç. Yalnızca haber hiçbir alt başlığın kapsamına girmiyorsa (ör. bir oyunun bölüm rehberi, bir şirketin yatırım turu, bir telefonun satış haberi) boş metin ("") yaz. summary: kayıt bir reklam ya da tanıtımsa "REKLAM", değilse "". Reklam ve tanıtım: sponsorlu içerik; indirim, fiyat listesi ve satın alma rehberi; yazarın kendi uygulamasını, aracını, oyununu, hizmetini ya da şirketini tanıttığı yazı; ajans ve yazılım firması pazarlaması; kurs, webinar ve etkinlik duyurusu; kumar. Bağımsız bir yayıncının önemli bir ürün ya da sürüm duyurusunu haber olarak aktarması reklam değildir.\nAlt başlıklar:\n${area.subtopics.map((sub) => `- ${sub.name}: ${sub.desc}`).join('\n')}`,
         batch: 30,
         items: state.news
-          .filter((n) => n.area === area.id && !n.hidden && n.titleTr && n.subtopicVersion < SUBTOPIC_VERSION)
+          // Güvenlik açığı uyarılarının alt başlığı sabittir (CVE ve Exploit); sürüm artışında yeniden sorulmaz.
+          .filter((n) => n.area === area.id && !isAlert(n) && !n.hidden && n.titleTr && n.subtopicVersion < SUBTOPIC_VERSION)
           .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
           .map((n) => ({ id: n.id, input: `${n.titleTr}\n${n.summaryTr ?? ''}\n(Özgün başlık: ${n.titleOriginal}; kaynak: ${n.sourceName})` })),
         apply: (id, title, summary) => {

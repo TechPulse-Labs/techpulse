@@ -33,7 +33,13 @@ export function canonicalUrl(raw: string): string | null {
   return url.toString();
 }
 
-const INLINE_TAG_RE = /<\/?(?:a|b|strong|em|i|u|span|code|small|sup|sub|mark|abbr|time)(?:\s[^>]*)?>/gi;
+/** Ayrıştırılabilen ve https ile başlayan bağlantıyı olduğu gibi döndürür; değilse null (dış kaynaklı bağlantılar için). */
+export function httpsUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !URL.canParse(raw)) return null;
+  return new URL(raw).protocol === 'https:' ? raw : null;
+}
+
+const INLINE_TAG_RE =/<\/?(?:a|b|strong|em|i|u|span|code|small|sup|sub|mark|abbr|time)(?:\s[^>]*)?>/gi;
 const TAG_RE = /<[^>]*>/g;
 const FEED_FOOTERS = [
   /The post .{1,200}? appeared first on .{1,120}?\.?$/i,
