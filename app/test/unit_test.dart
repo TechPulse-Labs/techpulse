@@ -570,7 +570,7 @@ void main() {
   });
 
   group('Güvenlik açığı bülteni', () {
-    test('uyarı bildiriminde başlık uyarı türü, metin açığın adı; haberlerde alan adı ve başlık', () {
+    test('uyarı bildiriminde başlık uyarı türü, metin açığın adı; haberlerde başlık, özet ve alan adı', () {
       final alert = AppNotification(
         id: 'cve-2026-30001',
         area: Area.security,
@@ -581,16 +581,66 @@ void main() {
       expect(alert.isSecurityAlert, isTrue);
       expect(alert.heading, 'Kritik Güvenlik Uyarısı');
       expect(alert.body, 'Adobe ColdFusion uzaktan kod çalıştırma açığı (CVE-2026-30001)');
+      expect(alert.subText, isNull);
+      final kev = AppNotification(
+        id: 'cve-2026-22222',
+        area: Area.security,
+        title: 'Aktif İstismar Uyarısı | Fortinet FortiOS bellek taşması açığı (CVE-2026-22222)',
+        publishedAt: DateTime(2026, 12, 9),
+        unread: true,
+        summary: 'Özet uyarı bildiriminde kullanılmaz.',
+      );
+      expect(kev.heading, 'Aktif İstismar Uyarısı');
+      expect(kev.body, 'Fortinet FortiOS bellek taşması açığı (CVE-2026-22222)');
+      expect(kev.subText, isNull);
+
       final news = AppNotification(
         id: 'n1',
         area: Area.security,
         title: 'Yeni fidye yazılımı kampanyası',
         publishedAt: DateTime(2026, 12, 9),
         unread: true,
+        summary: 'Saldırganlar hastanelerin\nyedeklerini   şifreledi.',
       );
       expect(news.isSecurityAlert, isFalse);
-      expect(news.heading, Area.security.label);
-      expect(news.body, 'Yeni fidye yazılımı kampanyası');
+      expect(news.heading, 'Yeni fidye yazılımı kampanyası');
+      expect(news.body, 'Saldırganlar hastanelerin yedeklerini şifreledi.', reason: 'tek satıra indirilir');
+      expect(news.subText, Area.security.label);
+
+      // Özet yoksa (ya da boşsa) metin alanın adı olur; bildirim metni boş kalmaz.
+      for (final summary in [null, '  ']) {
+        final bare = AppNotification(
+          id: 'n2',
+          area: Area.security,
+          title: 'Başlık',
+          publishedAt: DateTime(2026, 12, 9),
+          unread: true,
+          summary: summary,
+        );
+        expect(bare.heading, 'Başlık');
+        expect(bare.body, Area.security.label);
+      }
+
+      // Uzun özet kelime sınırında kısaltılır ve "…" ile biter.
+      final long = AppNotification(
+        id: 'n3',
+        area: Area.security,
+        title: 'Başlık',
+        publishedAt: DateTime(2026, 12, 9),
+        unread: true,
+        summary: List.filled(40, 'kelime').join(' '),
+      );
+      expect(long.body.length, lessThanOrEqualTo(AppNotification.bodyLimit));
+      expect(long.body, endsWith('kelime…'));
+
+      // Özet kaydedilip geri okunur, okundu yapılınca da korunur; eski kayıtlarda (özetsiz) null'dır.
+      final restored = AppNotification.fromJson(news.toJson())!;
+      expect(restored.summary, news.summary);
+      expect(restored.read().summary, news.summary);
+      expect(restored.read().unread, isFalse);
+      final legacy = news.toJson()..remove('summary');
+      expect(AppNotification.fromJson(legacy)!.summary, isNull);
+      expect(AppNotification.fromJson(legacy)!.body, Area.security.label);
     });
 
     final cves = CveInfo.parse(fixture('cves.json'));

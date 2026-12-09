@@ -13,9 +13,11 @@ import '../state/providers.dart';
 /// Telefon bildirimleri. Seçili alanlara gelen her yeni haber ve yazı, uygulamadaki bildirim listesine eklenir ve
 /// telefona da SMS gibi bildirim olarak gelir: uygulama açıkken akış yenilenince, uygulama kapalıyken de yarım saatte
 /// bir (Android'in uygun gördüğü zamanda, internet varken) arka planda denetlenir. Bir denetimde çok haber gelirse en
-/// yeni üçü ayrı ayrı, kalanı "N yeni haber daha" özetiyle tek grupta gösterilir. İzin, tanıtım ve tercihler
-/// bitince bir kez istenir; Ayarlar → "Telefon bildirimleri" satırından ve telefonun ayarlarından da açılıp kapatılır.
-/// Bildirimler kilit ekranında da görünür (telefonun kilit ekranı ayarı izin veriyorsa; kullanıcı orada gizleyebilir).
+/// yeni üçü ayrı ayrı, kalanı "N yeni haber daha" özetiyle tek grupta gösterilir. Haber bildiriminin başlığı haberin
+/// başlığı, metni tek satırlık özeti; alanın adı küçük yazıyla (Android `subText`) üstte görünür. İzin, tanıtım ve
+/// tercihler bitince bir kez istenir; Ayarlar → "Telefon bildirimleri" satırından ve telefonun ayarlarından da açılıp
+/// kapatılır. Bildirimler kilit ekranında da görünür (telefonun kilit ekranı ayarı izin veriyorsa; kullanıcı orada
+/// gizleyebilir).
 ///
 /// Not: Bildirim simgesi (`ic_notification`) Dart kodunda yalnızca adıyla geçtiği için yayın derlemesindeki kaynak
 /// küçültme onu silebilir; silinirse eklenti başlatılamaz ve hiçbir bildirim gelmez. Bu yüzden simge
@@ -39,7 +41,8 @@ abstract final class PhoneNotifications {
   /// Bir denetimde tek tek gösterilen en fazla bildirim; fazlası özet bildirimde toplanır.
   static const maxSingle = 3;
 
-  static AndroidNotificationDetails _android({StyleInformation? style, bool summary = false}) =>
+  /// [subText]: bildirimin üst satırında küçük yazıyla gösterilen ek bilgi (haberin alanı).
+  static AndroidNotificationDetails _android({StyleInformation? style, bool summary = false, String? subText}) =>
       AndroidNotificationDetails(
         _channelId,
         'Yeni haberler',
@@ -51,6 +54,7 @@ abstract final class PhoneNotifications {
         groupKey: _groupKey,
         setAsGroupSummary: summary,
         styleInformation: style,
+        subText: subText,
         visibility: NotificationVisibility.public,
       );
 
@@ -134,7 +138,9 @@ abstract final class PhoneNotifications {
         id: n.id.hashCode & 0x7fffffff,
         title: n.heading,
         body: n.body,
-        notificationDetails: NotificationDetails(android: _android(style: BigTextStyleInformation(n.body))),
+        notificationDetails: NotificationDetails(
+          android: _android(style: BigTextStyleInformation(n.body), subText: n.subText),
+        ),
         payload: n.id,
       );
     }
@@ -147,6 +153,7 @@ abstract final class PhoneNotifications {
         notificationDetails: NotificationDetails(
           android: _android(
             summary: true,
+            // Satırlarda haberin başlığı (güvenlik uyarısında uyarı türü ve açığın adı) gösterilir, alan adı değil.
             style: InboxStyleInformation(
               [for (final n in sorted.take(6)) n.title],
               contentTitle: '${sorted.length} yeni haber',
