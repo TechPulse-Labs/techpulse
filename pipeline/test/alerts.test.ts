@@ -21,7 +21,7 @@ import {
   type CveRecord,
 } from '../src/alerts.ts';
 import { writeExtras } from '../src/hub.ts';
-import { LlmFatalError, type LlmClient, type LlmRequest } from '../src/llm.ts';
+import { LlmFatalError, runLimitError, type LlmClient, type LlmRequest } from '../src/llm.ts';
 import { runPipeline } from '../src/pipeline.ts';
 import { parseKev } from '../src/sources/kev.ts';
 import { parseNvd, type Cve } from '../src/sources/trackers.ts';
@@ -309,6 +309,10 @@ function grammarProblems(text: string): string[] {
   if (/hatalı [^.]*(?:sına|sine)(?![\p{L}])/u.test(text)) out.push('"hatalı …sına"');
   if (/bu açık,? sisteme/.test(text)) out.push('öznesiz "bu açık sisteme"');
   if ((text.match(/uzaktan/g) ?? []).length > 1) out.push('iki kez "uzaktan"');
+  // "sisteme yerel erişimle … sisteme zarar vermesine" gibi tekrarlar: her cümlede en fazla bir "sisteme".
+  for (const sentence of text.split(/(?<=\.)\s+/)) {
+    if ((sentence.match(/sisteme/g) ?? []).length > 1) out.push(`iki kez "sisteme": ${sentence}`);
+  }
   return out;
 }
 
@@ -607,7 +611,7 @@ describe('bülten çevirisinin zamanlaması', () => {
     assert.ok(requests.some((r) => r.schema === CVE_TRANSLATE_SCHEMA), 'bülten çevirisi istendi');
   });
 
-  it('editör kota ya da istek sınırıyla durduysa bülten çevirisi istek göndermez', async () => {
+  it('editör günlük kotayla durduysa bülten çevirisi istek göndermez', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-alert-'));
     const { client, requests } = fakeEditor({ fatalAfter: 0 });
     await runPipeline({
@@ -620,5 +624,59 @@ describe('bülten çevirisinin zamanlaması', () => {
       llm: client,
     });
     assert.ok(!requests.some((r) => r.schema === CVE_TRANSLATE_SCHEMA));
+  });
+
+  it('editör istek sınırına kadar yazsa da bülten çevirisine ayrılan 2 istek kalır ve açıklamalar yazılır', async () => {
+    // Canlı yayında editör her çalışmada istek sınırına (AI_MAX_REQUESTS) ulaşıyordu; bu ölümcül sayıldığı için çeviri
+    // hiç çalışmadı (1800 kayıtta 0 descriptionTr).
+    const out = await mkdtemp(join(tmpdir(), 'tp-alert-'));
+    const inner = fakeEditor();
+    let left = 12;
+    let leftAtTranslate: number | null = null;
+    const translateRequests: LlmRequest[] = [];
+    const client: LlmClient = {
+      model: 'test/gemini',
+      get requestsLeft() {
+        return left;
+      },
+      async complete<T>(request: LlmRequest) {
+        if (left <= 0) throw runLimitError(12);
+        if (request.schema === CVE_TRANSLATE_SCHEMA) {
+          leftAtTranslate ??= left;
+          left--;
+          translateRequests.push(request);
+          const items = [...request.user.matchAll(/<kayit id="(CVE-[^"]+)">/g)].map((m) => ({
+            id: m[1],
+            name: 'Örnek üründe uzaktan kod çalıştırma açığı',
+            description: 'Örnek üründe uzaktan kod çalıştırılmasına yol açan güvenlik açığı.',
+          }));
+          return { data: { items } as T, usage: { inputTokens: 100, outputTokens: 100 } };
+        }
+        left--;
+        return inner.client.complete<T>(request);
+      },
+    };
+    // İki toplu çeviri isteği gerektirecek kadar (CVE_TRANSLATE_BATCH = 20) yüksek puanlı açık.
+    const many = Array.from({ length: 25 }, (_, i) => ({ ...cve(`CVE-2026-4${String(i).padStart(4, '0')}`, 8.1, 2), descriptionTr: undefined }));
+    const { meta } = await runPipeline({
+      outDir: out,
+      now: NOW,
+      fetchers: fetchers(),
+      hubFetchers: { cves: async () => many },
+      cveRecord: fetchRecord,
+      extrasMaxRequests: 0,
+      aiConcurrency: 1,
+      llm: client,
+    });
+    assert.ok(meta.editor.pending > 0, 'editör payını bitirip kuyrukta haber bıraktı');
+    assert.match(meta.editor.note ?? '', /^Bu çalışmanın Gemini istek sınırına ulaşıldı; kalan kayıtlar sonraki çalışmada yazılacak\.$/);
+    assert.equal(meta.editor.failed, 0);
+    assert.equal(leftAtTranslate, 2, 'editör ayrılan 2 isteğe dokunmadı');
+    assert.equal(translateRequests.length, 2);
+    assert.equal(left, 0);
+    const cves = (JSON.parse(await readFile(join(out, 'v1', 'cves.json'), 'utf8')) as Envelope<Cve>).items;
+    const translated = cves.filter((c) => c.descriptionTr);
+    assert.equal(translated.length, 25, 'iki toplu istekle bütün açıklamalar çevrildi');
+    assert.equal(translated[0]!.descriptionTr, 'Örnek üründe uzaktan kod çalıştırılmasına yol açan güvenlik açığı.');
   });
 });

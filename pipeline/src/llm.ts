@@ -31,16 +31,40 @@ export interface LlmClient {
   complete<T>(request: LlmRequest): Promise<LlmResponse<T>>;
 }
 
-/** Anahtar geçersizse veya hesapta bakiye yoksa tekrar denemenin anlamı yoktur; bütün iş durur. */
-export class LlmFatalError extends Error {}
+/**
+ * Anahtar geçersizse veya hesapta bakiye yoksa tekrar denemenin anlamı yoktur; bütün iş durur.
+ * `runLimit`: yalnızca bu çalışmanın istek bütçesi (istek sınırı ya da başka bir işe ayrılmış istekler) bitti;
+ * sağlayıcı tarafında sorun yoktur, ayrılmış isteklerle sonraki işler sürebilir. Günlük kota, anahtar ve bakiye
+ * hatalarında `false`'tur: o çalışmada başka istek gönderilmez.
+ */
+export class LlmFatalError extends Error {
+  readonly runLimit: boolean;
+  constructor(message: string, options: { runLimit?: boolean } = {}) {
+    super(message);
+    this.name = 'LlmFatalError';
+    this.runLimit = options.runLimit ?? false;
+  }
+}
+
+/** Çalışmanın istek sınırına ulaşıldı (sağlayıcının istek sayacı ya da reserveRequests'in ayırdığı pay). */
+export function runLimitError(limit?: number): LlmFatalError {
+  return new LlmFatalError(
+    `Bu çalışmanın Gemini istek sınırına${limit === undefined ? '' : ` (${limit})`} ulaşıldı; kalan kayıtlar sonraki çalışmada yazılacak.`,
+    { runLimit: true },
+  );
+}
 
 /**
- * Editörden önceki işler (haftalık özet, güvenlik uyarıları, alt başlıklar) için istemci görünümü: asıl istemcinin
- * kalan istekleri `keep` sayısına inince yeni istek göndermez, LlmFatalError fırlatır; asıl istemci (editör) bu
- * istekleri kullanmaya devam eder. Yoğunlukta (HTTP 503) yeniden denemeler de istek sayıldığı için ön işler
- * bütün bütçeyi tüketip editörü hiç çalıştırmamaya varabiliyordu.
+ * Sonraki işlere istek ayıran istemci görünümü: asıl istemcinin kalan istekleri `keep` sayısına inince yeni istek
+ * göndermez, `runLimit` işaretli LlmFatalError fırlatır; asıl istemci ayrılan istekleri kullanmaya devam eder.
+ * Editörden önceki işler (haftalık özet, güvenlik uyarıları, alt başlıklar) bütçenin yarısını editöre bırakır:
+ * yoğunlukta (HTTP 503) yeniden denemeler de istek sayıldığı için ön işler bütün bütçeyi tüketip editörü hiç
+ * çalıştırmamaya varabiliyordu. Editör de bülten çevirisine birkaç istek bırakır.
+ * `message` verilmezse hata metni çalışmanın istek sınırıyla aynıdır (ör. editörün notu için).
+ * Not: denetim istek gönderilmeden önce yapılır; eşzamanlı istekler ya da bir isteğin yeniden denemeleri payın
+ * birkaç istek altına inebilir.
  */
-export function reserveRequests(llm: LlmClient, keep: number): LlmClient {
+export function reserveRequests(llm: LlmClient, keep: number, message?: (left: number) => string): LlmClient {
   return {
     get model() {
       return llm.model;
@@ -50,7 +74,7 @@ export function reserveRequests(llm: LlmClient, keep: number): LlmClient {
     },
     async complete<T>(request: LlmRequest): Promise<LlmResponse<T>> {
       if (llm.requestsLeft !== undefined && llm.requestsLeft <= keep) {
-        throw new LlmFatalError(`Kalan ${llm.requestsLeft} Gemini isteği yapay zekâ editörüne ayrıldı; kalan kayıtlar sonraki çalışmada yazılacak.`);
+        throw message ? new LlmFatalError(message(llm.requestsLeft), { runLimit: true }) : runLimitError();
       }
       return llm.complete<T>(request);
     },
@@ -248,7 +272,7 @@ export function geminiClient(options: GeminiOptions): LlmClient {
   /** İstekleri en az minInterval aralıkla başlatır (eşzamanlı işler sıraya girer). */
   async function slot(): Promise<void> {
     if (sent >= maxRequests) {
-      throw new LlmFatalError(`Bu çalışmanın Gemini istek sınırına (${maxRequests}) ulaşıldı; kalan kayıtlar sonraki çalışmada yazılacak.`);
+      throw runLimitError(maxRequests);
     }
     sent++;
     const now = Date.now();
