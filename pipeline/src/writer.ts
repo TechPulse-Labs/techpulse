@@ -14,7 +14,7 @@ import {
   wordCount,
 } from './content.ts';
 import { isOwnImage, knownImage } from './images.ts';
-import { LlmFatalError, type LlmClient, type LlmUsage } from './llm.ts';
+import { LlmFatalError, reserveRequests, type LlmClient, type LlmUsage } from './llm.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
 import { NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
@@ -544,10 +544,11 @@ export function editorQueue(items: NewsItem[]): NewsItem[] {
 }
 
 /**
- * Bekleyen haberleri üç aşamada yazar. Ücretsiz katmanın günlük kotası gelen haberlerin hepsine yetmeyebildiği
- * için önce uygulamada hiç görünmeyen yeni haberlerin Temel anlatımı ve künyesi yazılır (editorQueue sırasıyla;
- * haber böylece hemen yayına girer). Kota kalırsa Teknik anlatımı bekleyen haberler (en yeniler önce), en son da
- * eski biçim sürümüyle yazılmış haberler yeniden yazılır.
+ * Bekleyen haberleri aşamalar halinde yazar. Ücretsiz katmanın günlük kotası gelen haberlerin hepsine yetmediği için
+ * önce uygulamada hiç görünmeyen yeni haberlerin Temel anlatımı ve künyesi yazılır (editorQueue sırasıyla; haber
+ * böylece hemen yayına girer). İstek sınırı olan istemcide bu aşama, kalan isteklerin yaklaşık üçte birini (en az 2)
+ * Teknik anlatıma bırakır: ardından Teknik anlatımı bekleyen haberler (en yeniler önce) yazılır, artan istekler kalan
+ * yeni haberlere döner. En son eski biçim sürümüyle yazılmış haberler yeniden yazılır.
  */
 export async function runEditor(state: State, llm: LlmClient, options: EditorOptions = {}): Promise<EditorSummary> {
   const maxItems = options.maxItems ?? 150;
@@ -559,9 +560,9 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
   let failed = 0;
 
   async function ask<T>(system: string, user: string, schema: Record<string, unknown>, maxTokens: number): Promise<T | null> {
-    if (fatal || Date.now() > deadline) return null;
+    if (fatal || phaseStop || Date.now() > deadline) return null;
     try {
-      const res = await llm.complete<T>({ system, user, schema, maxTokens });
+      const res = await client.complete<T>({ system, user, schema, maxTokens });
       usage.inputTokens += res.usage.inputTokens;
       usage.outputTokens += res.usage.outputTokens;
       return res.data;
@@ -571,6 +572,9 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
         if (!error.runLimit) {
           providerStop = true;
           fatal = error.message;
+        } else if (client !== llm && llm.requestsLeft !== undefined && llm.requestsLeft > 0) {
+          // Aşamanın payı bitti ama editörün istekleri sürüyor (Teknik anlatım payı): yalnızca bu aşama durur.
+          phaseStop = true;
         } else if (!providerStop) fatal = error.message;
       } else log.warn(`Yapay zekâ editörü: ${errorMessage(error)}`);
       return null;
@@ -609,7 +613,7 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
     if (!out || !applyNews(item, out, basis)) return false;
     if (item.hidden || !item.content) return true;
     if (step === 'simple') {
-      // Teknik anlatım, yeni haberlerin hepsi yazıldıktan sonra kota kalırsa yazılır (needsDeepOnly).
+      // Teknik anlatım ayrı aşamada yazılır (needsDeepOnly): ayrılan payla en yeni haberler, kota kalırsa diğerleri.
       item.writerVersion = NEWS_WRITER_VERSION - 1;
       return true;
     }
@@ -646,26 +650,55 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
   let budget = maxItems;
   // Bu çalışmada yayına giren ya da tamamlanan haberler (aynı haber iki aşamada da yazılabilir).
   const done = new Set<string>();
-  async function phase(items: NewsItem[], step: Step): Promise<void> {
-    const selected = items.slice(0, Math.max(0, budget));
-    budget -= selected.length;
-    await mapLimit(selected, options.concurrency ?? 4, async (item) => {
-      if (fatal || Date.now() > deadline) return;
+  // Bu çalışmada yazımı denenmiş haberler (yeni haberlerin ikinci geçişinde yeniden denenmez).
+  const tried = new Set<string>();
+  // Aşamanın kullandığı istemci; Temel anlatım aşaması Teknik anlatıma ayrılan payı bırakan görünümü kullanır.
+  let client: LlmClient = llm;
+  // Aşama, kendisine ayrılan paya ulaştığı için durdu (çalışmanın istek sınırı ya da sağlayıcı hatası değil).
+  let phaseStop = false;
+  // Kalan istek, bekleyen yeni haberlerin hepsine yetmediğinde Teknik anlatımı hiç yazılamıyordu (her çalışmada
+  // yüzlerce yeni haber bekler). Bu yüzden istek sınırı olan istemcide payın yaklaşık üçte biri (en az 2) en yeni
+  // haberlerin Teknik anlatımına ayrılır; Temel anlatım aşaması bu payı bırakarak çalışır. Sınırsız istemcide
+  // (requestsLeft tanımsız) sıra eskisi gibidir.
+  const startLeft = llm.requestsLeft;
+  const deepPending = state.news.some(needsDeepOnly) || state.news.some(needsFirstWrite);
+  const deepShare =
+    startLeft === undefined || !deepPending ? 0 : Math.max(0, Math.min(Math.max(2, Math.floor(startLeft / 3)), startLeft - 2));
+  // Her Teknik anlatım en az bir istek olduğundan kayıt sınırından da (maxItems) en fazla bu kadar yer ayrılır.
+  const deepSlots = Math.min(deepShare, Math.floor(maxItems / 3));
+
+  async function phase(items: NewsItem[], step: Step, keepSlots = 0): Promise<void> {
+    await mapLimit(items, options.concurrency ?? 4, async (item) => {
+      if (fatal || phaseStop || Date.now() > deadline || budget - keepSlots <= 0) return;
+      // Kayıt sınırından yalnızca yazımı gerçekten denenen haber düşer.
+      budget--;
+      tried.add(item.id);
       const ok = await write(item, step).catch((error) => {
         log.warn(`haber ${item.id}: ${errorMessage(error)}`);
         return false;
       });
       if (ok) done.add(item.id);
-      // Editör durduğu (istek sınırı, kota) için yazılamayan haber başarısız değil, bekleyen sayılır.
+      else if (phaseStop && !fatal) {
+        // Aşamanın payına takılan haber denenmemiş sayılır: kayıt sınırına geri döner, sonraki geçişte yazılabilir.
+        budget++;
+        tried.delete(item.id);
+      }
+      // Editör durduğu (istek sınırı, kota, ayrılan pay) için yazılamayan haber başarısız değil, bekleyen sayılır.
       else if (!fatal) failed++;
     });
+    phaseStop = false;
+    client = llm;
   }
 
-  // 1) Uygulamada henüz görünmeyen haberler (yalnızca Temel anlatım ve künye).
-  await phase(editorQueue(state.news.filter(needsFirstWrite)), 'simple');
-  // 2) Teknik anlatımı bekleyenler (bu çalışmada yeni yazılanlar dahil), en yeniler önce.
+  // 1) Uygulamada henüz görünmeyen haberler (yalnızca Temel anlatım ve künye); Teknik anlatım payı bırakılır.
+  if (deepShare > 0) client = reserveRequests(llm, deepShare);
+  await phase(editorQueue(state.news.filter(needsFirstWrite)), 'simple', deepSlots);
+  // 2) Teknik anlatımı bekleyenler (bu çalışmada yeni yazılanlar dahil), en yeniler önce. Bu çalışmada Temel
+  //    anlatımı başarısız olan haber needsDeepOnly'ye girmez (içeriği yoktur).
   await phase(state.news.filter(needsDeepOnly).sort((a, b) => time(b) - time(a)), 'deep');
-  // 3) Eski biçim sürümüyle yazılmış haberler baştan yazılır.
+  // 3) Teknik anlatım payından artan istekler kalan yeni haberlere gider.
+  await phase(editorQueue(state.news.filter((n) => needsFirstWrite(n) && !tried.has(n.id))), 'simple');
+  // 4) Eski biçim sürümüyle yazılmış haberler baştan yazılır.
   await phase(editorQueue(state.news.filter((n) => needsNews(n) && !needsFirstWrite(n) && !needsDeepOnly(n))), 'full');
 
   const written = done.size;
