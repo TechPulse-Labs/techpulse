@@ -22,6 +22,8 @@ export interface Cve {
   url: string;
   /** CISA'nın aktif sömürülen açıklar listesinde (KEV) de varsa true. */
   kev: boolean;
+  /** Kaydı numaralandıran kurum (NVD sourceIdentifier, ör. "secure@microsoft.com", "cna@vuldb.com"). */
+  source?: string | null;
 }
 
 interface NvdResponse {
@@ -30,6 +32,7 @@ interface NvdResponse {
 
 interface NvdCve {
   id?: string;
+  sourceIdentifier?: string;
   published?: string;
   vulnStatus?: string;
   descriptions?: Array<{ lang?: string; value?: string }>;
@@ -77,6 +80,7 @@ function parseNvd(data: NvdResponse, minScore: number): Cve[] {
       summaryTr: null,
       url: `https://nvd.nist.gov/vuln/detail/${cve.id}`,
       kev: false,
+      source: cve.sourceIdentifier ?? null,
     });
   }
   return out;
@@ -90,15 +94,21 @@ export function severityOf(score: number): string {
   return 'LOW';
 }
 
+/** Süzgeçsiz taramada en fazla okunacak sayfa (sayfa başına 2.000 kayıt; Patch Tuesday günlerinde ~3.000 kayıt). */
+export const NVD_SCAN_PAGES = 4;
+
 /** Seviye başına sorgu: kaç günlük kayıt ve en fazla kaç tane (en yeniler). */
 export const CVE_QUERIES = [
-  { severity: 'CRITICAL', days: 7, limit: 100, minScore: 9 },
+  // NVD'nin cvssV3Severity süzgeci yeni yayımlanan kayıtların bir kısmını kaçırıyor (ör. 8 Aralık 2026'daki
+  // CVE-2026-142748 .NET/IIS RCE, CVSS 9.8, sorguda çıkmıyordu). Kritik açıklar bu yüzden süzgeçsiz okunur: son 3
+  // günde yayımlanan bütün kayıtlar sayfa sayfa taranır, puan burada denetlenir.
+  { severity: 'CRITICAL', days: 3, limit: 300, minScore: 9, scan: true },
   { severity: 'HIGH', days: 3, limit: 100, minScore: 7 },
   { severity: 'MEDIUM', days: 2, limit: 60, minScore: 4 },
 ] as const;
 
 /**
- * Son günlerde yayımlanan güvenlik açıkları: kritik (CVSS 9+, son 7 gün), yüksek (7-8.9, son 3 gün) ve orta
+ * Son günlerde yayımlanan güvenlik açıkları: kritik (CVSS 9+, son 3 gün, süzgeçsiz tarama), yüksek (7-8.9, son 3 gün) ve orta
  * (4-6.9, son 2 gün). NVD anahtarsız erişimde 30 saniyede 5 isteğe izin verir; istekler arasında beklenir.
  * Bir seviye okunamazsa diğerleri yine yayımlanır; hepsi okunamazsa hata fırlatılır.
  */
@@ -110,12 +120,18 @@ export async function fetchCves(now = new Date(), options: { delayMs?: number } 
   for (const [index, q] of CVE_QUERIES.entries()) {
     if (index > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
     const start = new Date(now.getTime() - q.days * 86_400_000);
-    const url =
-      `https://services.nvd.nist.gov/rest/json/cves/2.0?cvssV3Severity=${q.severity}&noRejected` +
+    const base =
+      `https://services.nvd.nist.gov/rest/json/cves/2.0?${'scan' in q ? '' : `cvssV3Severity=${q.severity}&`}noRejected` +
       `&pubStartDate=${nvdDate(start)}&pubEndDate=${nvdDate(now)}&resultsPerPage=2000`;
     try {
-      const data = await fetchJson<NvdResponse>(url, { retries: 2, timeoutMs: 60_000 });
-      const items = parseNvd(data, q.minScore).sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+      const found: Cve[] = [];
+      for (let page = 0; page < (('scan' in q) ? NVD_SCAN_PAGES : 1); page++) {
+        if (page > 0 && delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        const data = await fetchJson<NvdResponse & { totalResults?: number }>(`${base}&startIndex=${page * 2000}`, { retries: 2, timeoutMs: 90_000 });
+        found.push(...parseNvd(data, q.minScore));
+        if ((page + 1) * 2000 >= Number(data.totalResults ?? 0)) break;
+      }
+      const items = found.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
       all.push(...items.slice(0, q.limit));
     } catch (error) {
       failures++;

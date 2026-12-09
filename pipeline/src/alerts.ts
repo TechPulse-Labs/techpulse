@@ -27,10 +27,17 @@ const KEV_DAYS = 7;
 const NVD_DAYS = 3;
 const MIN_SCORE = 9;
 /** Bir çalışmada eklenecek en fazla yeni uyarı (akış bir anda dolmasın). */
-const MAX_NEW_PER_RUN = 12;
+const MAX_NEW_PER_RUN = 15;
 /** Bir istekte yazdırılacak en fazla uyarı. */
 const LLM_BATCH = 10;
 const DAY_MS = 86_400_000;
+
+/**
+ * Yaygın kullanılan ürünlerin üreticileri (NVD'deki numaralandıran kurumun adresi). Bunların kritik açıkları, aynı
+ * çalışmadaki daha yüksek puanlı ama az bilinen projelerin açıklarından önce gelir.
+ */
+const MAJOR_VENDORS =
+  /microsoft|adobe|cisco|oracle|google|chrome|apple|sap\b|vmware|broadcom|fortinet|ivanti|paloalto|citrix|juniper|ibm|atlassian|f5\.com|sonicwall|apache|kernel\.org|mozilla|gitlab|redhat|samsung|siemens|hpe|dell|zoom|jetbrains|android|qualcomm|intel|nvidia|amd/i;
 
 export function isAlert(item: Pick<NewsItem, 'id'>): boolean {
   return item.id.startsWith(ALERT_PREFIX);
@@ -178,11 +185,25 @@ export async function collectAlertFacts(
     .sort((a, b) => b.dateAdded.localeCompare(a.dateAdded));
   const critical = cves
     .filter((c) => c.score >= MIN_SCORE && now.getTime() - Date.parse(c.publishedAt) < NVD_DAYS * DAY_MS && !kevById.has(c.id))
+    // VulDB kayıtları CVE.org'a sorulmadan elenir (NVD'deki numaralandıran kurum).
+    .filter((c) => !/vuldb/i.test(c.source ?? ''))
     .filter((c) => needs(c.id))
-    .sort((a, b) => b.score - a.score || Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    .sort(
+      (a, b) =>
+        Number(MAJOR_VENDORS.test(b.source ?? '')) - Number(MAJOR_VENDORS.test(a.source ?? '')) ||
+        Number(wormable(b.vector)) - Number(wormable(a.vector)) ||
+        b.score - a.score ||
+        Date.parse(b.publishedAt) - Date.parse(a.publishedAt),
+    );
 
   const candidates = [...recentKev.map((v) => v.cveId), ...critical.map((c) => c.id)];
   const out: AlertFacts[] = [];
+  const recentProducts = new Set(
+    [...existing.values()]
+      .filter((n) => now.getTime() - Date.parse(n.firstSeenAt) < NVD_DAYS * DAY_MS)
+      .map((n) => (n.topics[2] ?? '').toLowerCase())
+      .filter(Boolean),
+  );
   // CVE.org kayıtları birkaç fazla okunur: VulDB kayıtları ve ürünü belirsiz olanlar elenecek.
   const records = await mapLimit(candidates.slice(0, MAX_NEW_PER_RUN * 3), 4, async (cveId) => {
     try {
@@ -201,6 +222,9 @@ export async function collectAlertFacts(
     const vendor = record?.vendor ?? k?.vendor ?? c?.vendor ?? null;
     const product = record?.product ?? k?.product ?? c?.product ?? null;
     if (!product || !vendor) continue;
+    const product3 = productName({ vendor, product }).toLowerCase();
+    if (!k && recentProducts.has(product3)) continue;
+    recentProducts.add(product3);
     const description = record?.description ?? c?.descriptionOriginal ?? k?.descriptionOriginal ?? '';
     if (!description) continue;
     const kevAction = k ? k.actionOriginal : '';
@@ -223,6 +247,11 @@ export async function collectAlertFacts(
     });
   }
   return out;
+}
+
+/** Ağ üzerinden, hesap ve kullanıcı etkileşimi gerekmeden istismar edilebilir mi (AV:N/PR:N/UI:N)? */
+function wormable(vector: string | null): boolean {
+  return /AV:N/.test(vector ?? '') && /PR:N/.test(vector ?? '') && /UI:N/.test(vector ?? '');
 }
 
 export function alertId(cveId: string): string {

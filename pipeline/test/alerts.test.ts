@@ -183,6 +183,40 @@ describe('güvenlik açığı uyarıları', () => {
     assert.equal(upgraded[0].firstSeenAt, firstSeen);
   });
 
+  it('büyük üreticilerin hesapsız uzaktan açıklarını önce alır, VulDB kayıtlarını CVE.org’a sormadan eler', async () => {
+    const asked: string[] = [];
+    const record = (vendor: string, product: string) => ({
+      cveMetadata: { assignerShortName: vendor.toLowerCase() },
+      containers: { cna: { descriptions: [{ lang: 'en', value: `${product} flaw.` }], affected: [{ vendor, product }] } },
+    });
+    const many: Record<string, unknown> = {};
+    const list: Cve[] = [];
+    for (let i = 0; i < 20; i++) {
+      const id = `CVE-2026-4${String(i).padStart(4, '0')}`;
+      many[id] = record('Small', `Tool ${i}`);
+      list.push({ ...cve(id, 10, 2), source: 'security-advisories@github.com' });
+    }
+    many['CVE-2026-50001'] = record('Microsoft', '.NET Framework');
+    list.push({ ...cve('CVE-2026-50001', 9.8, 3), source: 'secure@microsoft.com' });
+    list.push({ ...cve('CVE-2026-50002', 9.8, 3), source: 'secure@microsoft.com', vector: 'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H' });
+    many['CVE-2026-50002'] = record('Microsoft', 'SharePoint');
+    list.push({ ...cve('CVE-2026-50003', 10, 1), source: 'cna@vuldb.com' });
+    const state: State = { news: [], models: [], papers: [], repos: [], security: [] };
+    await addSecurityAlerts(state, {
+      cves: list,
+      kev: [],
+      now: NOW,
+      llm: null,
+      fetchRecord: async (id) => {
+        asked.push(id);
+        return parseCveRecord(many[id] as never);
+      },
+    });
+    assert.deepEqual(asked.slice(0, 2), ['CVE-2026-50001', 'CVE-2026-50002'], 'hesapsız uzaktan açık önce');
+    assert.ok(!asked.includes('CVE-2026-50003'));
+    assert.ok(state.news.some((n) => n.id === alertId('CVE-2026-50001')));
+  });
+
   it('veri hattında uyarılar news.json’a girer, editör onlar için istek göndermez', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-alert-'));
     const { client, requests } = fakeEditor();
