@@ -484,6 +484,8 @@ export interface EditorSummary {
 }
 
 export function needsNews(item: NewsItem): boolean {
+  // Güvenlik açığı uyarılarını editör yazmaz (bkz. alerts.ts).
+  if (item.id.startsWith('cve-')) return false;
   if (item.hidden && item.writer === 'ai' && item.writerVersion >= NEWS_WRITER_VERSION) return false;
   return item.writer !== 'ai' || item.writerVersion < NEWS_WRITER_VERSION || item.content === null;
 }

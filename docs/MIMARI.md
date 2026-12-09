@@ -7,7 +7,7 @@ Bu belge uygulamanın arka planda nasıl çalıştığını, kullanılan teknolo
 TechPulse'un ayrı bir sunucusu yoktur. GitHub Actions'ta zamanlanmış bir veri hattı içeriği hazırlar ve GitHub Pages'te statik JSON olarak yayımlar; uygulama bu dosyaları okur.
 
 ```
-Yayıncı akışları (RSS/Atom), Hacker News, Hugging Face, GitHub, NVD, CISA KEV,
+Yayıncı akışları (RSS/Atom), Hacker News, Hugging Face, GitHub, NVD, CISA KEV, CVE.org,
 Steam, bulut durum sayfaları, endoflife.date
         │  saatte bir
         ▼
@@ -26,6 +26,8 @@ Flutter uygulaması  (app/)
 ```
 
 **Yapay zekâ editörü.** Veri hattı her yeni haberde yayıncının sayfasını okur ve bir dil modelinden yapılandırılmış bir yanıt ister: Türkçe başlık, özet, metnin sade ve teknik sürümleri, olayın arka planı ve kavram kartları. Depoda hangi API anahtarı tanımlıysa ona göre Google Gemini ya da Anthropic Claude kullanılır. Anahtar yoksa akış durmaz; açık kaynaklı OPUS‑MT çeviri modeline geçilir. Her haber bir kez yazılır ve sonraki çalışmalarda yeniden kullanılır; doğrulamadan geçmeyen hiçbir kayıt uygulamaya ulaşmaz.
+
+**Kritik açık uyarıları.** Siber Güvenlik alanının "CVE ve Exploit" sekmesinde, son 7 günde CISA KEV kataloğuna eklenen (saldırılarda kullanıldığı doğrulanan) açıklar ve son 3 günde NVD'de yayımlanan CVSS 9.0+ açıklar haber kartı olarak yer alır. Etkilenen ürün, sürümler ve yama bilgisi CVE.org kaydından okunur; kart açığın künyesini, etkilenen teknolojiyi, yama durumunu ve önerilen adımları gösterir. Türkçe metni yapay zekâ editörü tek toplu istekle yazar; kota yoksa kalıp metin kullanılır (`pipeline/src/alerts.ts`).
 
 **Dayanıklılık.** Her kaynak ayrı ayrı okunur; bir akışın bozulması diğerlerini durdurmaz. Editör bir haberi yazamazsa haber kısa özetiyle yayımlanır ve bir sonraki saatlik çalışmada yeniden denenir. Telefonda son indirilen veriler bağlantı yokken de açılır.
 
