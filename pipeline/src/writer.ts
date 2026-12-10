@@ -19,6 +19,7 @@ import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
 import type { Area, ArticleContent, ModeText, NewsItem, State, Term } from './types.ts';
 import { NEWS_WRITER_VERSION, SUBTOPIC_VERSION } from './types.ts';
 import { errorMessage, log, mapLimit, PLAIN_TR_RULE, truncate } from './util.ts';
+import { droppedTurkish, turkishVocabulary } from './turkish.ts';
 
 /**
  * Yapay zekâ editörü. Her haber için kaynağı okuyup TechPulse okuruna özgün, doğru ve akıcı bir Türkçe
@@ -365,6 +366,15 @@ export function deepTarget(basis: ArticleContent['basis'], importance: number | 
 const TURKISH_NOTE =
   '\n\nÖnceki denemende metni Türkçe harfler (ç, ğ, ı, İ, ö, ş, ü) olmadan yazdın ("guvenlik", "sifreleme" gibi). Bu kabul edilemez: bütün metni Türkçe harfleri doğru kullanarak yeniden yaz.';
 
+const TITLE_TURKISH_NOTE =
+  '\n\nÖnceki denemende başlığı ya da spotu Türkçe harfler (ç, ğ, ı, İ, ö, ş, ü) olmadan yazdın ("acigi", "basladi" gibi). Bu kabul edilemez: başlığı ve spotu Türkçe harfleri doğru kullanarak yeniden yaz.';
+
+/** Başlık ya da spot, metindeki kelimelerin Türkçe harfleri düşürülerek mi yazılmış? (Bkz. turkish.ts.) */
+function titleWithoutTurkish(out: NewsOut): boolean {
+  const vocab = turkishVocabulary([modeText(cleanModeOut(out)), typeof out.background === 'string' ? out.background : '']);
+  return droppedTurkish([String(out.title ?? ''), String(out.summary ?? '')], vocab);
+}
+
 /** Yanıttaki metnin Türkçe harfleri olmadan yazılıp yazılmadığı. */
 function asciiOnly(out: { title?: unknown; summary?: unknown; overview?: unknown; sections?: unknown }): boolean {
   const text = [typeof out.title === 'string' ? out.title : '', typeof out.summary === 'string' ? out.summary : '', modeText(cleanModeOut(out))].join('\n');
@@ -615,6 +625,12 @@ export async function runEditor(state: State, llm: LlmClient, options: EditorOpt
       log.warn(`haber ${item.id}: Türkçe harfler olmadan yazıldı; yeniden isteniyor.`);
       const again = await ask<NewsOut>(NEWS_SYSTEM, prompt + TURKISH_NOTE, NEWS_SCHEMA, 12_000);
       out = again && !asciiOnly(again) ? again : null;
+    } else if (out && out.relevant !== false && out.promotional !== true && titleWithoutTurkish(out)) {
+      // Metin doğru ama başlık ya da spot Türkçe harfsiz: bir kez yeniden istenir; yine olursa kelimeler metindeki
+      // yazılışlarla düzeltilir (polishState).
+      log.warn(`haber ${item.id}: başlık ya da spot Türkçe harfler olmadan yazıldı; yeniden isteniyor.`);
+      const again = await ask<NewsOut>(NEWS_SYSTEM, prompt + TITLE_TURKISH_NOTE, NEWS_SCHEMA, 12_000);
+      if (again && again.relevant !== false && !asciiOnly(again) && !titleWithoutTurkish(again)) out = again;
     }
     if (!out || !applyNews(item, out, basis)) return false;
     if (item.hidden || !item.content) return true;

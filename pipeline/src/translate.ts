@@ -4,6 +4,7 @@ import { findSource } from './sources/feeds.ts';
 import type { Article, State, StoryVersion } from './types.ts';
 import { MODEL_SUMMARY_VERSION } from './types.ts';
 import { errorMessage, log, truncate } from './util.ts';
+import { restoreTurkish, turkishVocabulary } from './turkish.ts';
 
 /**
  * Çeviri planı: her kaydın Türkçeye çevrilecek alanları (başlık, kısa açıklamanın ilk cümleleri vb.)
@@ -176,8 +177,11 @@ export function polishState(state: State): void {
   const fixVersion = (v: StoryVersion | null): StoryVersion | null =>
     v ? { intro: polishTurkish(v.intro), sections: v.sections.map((s) => ({ heading: s.heading, body: polishTurkish(s.body) })) } : v;
   for (const n of state.news) {
-    n.titleTr = fix(n.titleTr);
-    n.summaryTr = fix(n.summaryTr);
+    // Başlık ya da spot Türkçe harfler olmadan yazıldıysa haberin metnindeki yazılışlarla düzeltilir (bkz. turkish.ts).
+    const vocab = n.content ? turkishVocabulary(n.content) : null;
+    const restore = (text: string | null) => (text && vocab ? restoreTurkish(text, vocab) : text);
+    n.titleTr = fix(restore(n.titleTr));
+    n.summaryTr = fix(restore(n.summaryTr));
     fixArticle(n.article);
     if (n.story) {
       n.story = {

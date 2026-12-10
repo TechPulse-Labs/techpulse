@@ -348,6 +348,33 @@ describe('yapay zekâ editörü', () => {
     assert.match(phi.content!.simple.overview, /Özet paragrafı/);
   });
 
+  it('başlığı Türkçe harfsiz yazılan yanıtı bir kez daha ister (canlı veride "acigi yayilmaya basladi")', async () => {
+    const { client, requests } = fakeEditor();
+    let first = true;
+    let firstTitle = '';
+    const wrapped: LlmClient = {
+      model: client.model,
+      async complete<T>(request: LlmRequest) {
+        const res = await client.complete<T>(request);
+        if (request.schema === NEWS_SCHEMA && first && request.user.includes('Introducing Phi-5')) {
+          first = false;
+          const data = res.data as Record<string, unknown>;
+          firstTitle = 'Kucuk model acigi kapatti';
+          const overview = `${String(data.overview)} Küçük model açığı kapattı ve küçük cihazlarda çalışıyor.`;
+          return { ...res, data: { ...data, title: firstTitle, overview } as T };
+        }
+        return res;
+      },
+    };
+    const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
+    await runPipeline({ outDir: out, now: NOW, fetchers: fetchers(), extrasMaxRequests: 0, llm: wrapped, aiConcurrency: 1 });
+    assert.ok(requests.some((r) => r.user.includes('başlığı ya da spotu Türkçe harfler')), 'başlık uyarısıyla yeniden istenmeli');
+    const news = await readEnvelope<NewsItem>(out, 'news');
+    const phi = news.items.find((n) => n.titleOriginal.startsWith('Introducing Phi-5'))!;
+    assert.notEqual(phi.titleTr, firstTitle);
+    assert.doesNotMatch(phi.titleTr!, /Kucuk|acigi/);
+  });
+
   it('teknolojiyle ilgisiz haberi gizler ve bir daha yazmaz', async () => {
     const out = await mkdtemp(join(tmpdir(), 'tp-ai-'));
     const { client } = fakeEditor({ irrelevant: (user) => user.includes('Show HN') });
