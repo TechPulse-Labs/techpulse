@@ -17,8 +17,13 @@ const fold = (word: string) => lowerTr(word).replace(/[çğıöşüâîû]/g, (c
 /** Haberin metnindeki kelimeler: Türkçe harfli olanların harfsiz yazılışı → doğru yazılış, ve harfsiz geçenler. */
 export interface TurkishVocabulary {
   forms: Map<string, string>;
-  /** Metinde Türkçe harf olmadan da geçen kelimeler ("ile", "acil"): bunlar düzeltilmez. */
-  plain: Set<string>;
+  /** Doğru yazılışın metinde kaç kez geçtiği. */
+  formCounts: Map<string, number>;
+  /**
+   * Metinde Türkçe harf olmadan geçen kelimeler ve sayıları. Harfsiz yazılış Türkçe harfli yazılış kadar ya da daha
+   * sık geçiyorsa ("ile" ↔ "ıle" yazım hatası, "acil" ↔ "açıl") kelime düzeltilmez.
+   */
+  plain: Map<string, number>;
 }
 
 function modeTexts(mode: ModeText | null | undefined): string[] {
@@ -32,13 +37,13 @@ export function turkishVocabulary(source: ArticleContent | string[]): TurkishVoc
     ? source
     : [...modeTexts(source.simple), ...modeTexts(source.technical), source.background];
   const counts = new Map<string, Map<string, number>>();
-  const plain = new Set<string>();
+  const plain = new Map<string, number>();
   for (const text of texts) {
     for (const match of (text ?? '').replace(/\[\[[^|\]]+\|([^\]]+)\]\]/g, '$1').matchAll(WORD)) {
       const word = lowerTr(match[0]);
       if (/['’]/.test(word)) continue;
       if (!TURKISH_LOWER.test(word)) {
-        plain.add(word);
+        plain.set(word, (plain.get(word) ?? 0) + 1);
         continue;
       }
       const key = fold(word);
@@ -48,8 +53,13 @@ export function turkishVocabulary(source: ArticleContent | string[]): TurkishVoc
     }
   }
   const forms = new Map<string, string>();
-  for (const [key, list] of counts) forms.set(key, [...list.entries()].sort((a, b) => b[1] - a[1])[0]![0]);
-  return { forms, plain };
+  const formCounts = new Map<string, number>();
+  for (const [key, list] of counts) {
+    const [form, count] = [...list.entries()].sort((a, b) => b[1] - a[1])[0]!;
+    forms.set(key, form);
+    formCounts.set(key, count);
+  }
+  return { forms, formCounts, plain };
 }
 
 function withCase(original: string, lower: string): string {
@@ -65,9 +75,11 @@ export function foldedWords(text: string, vocab: TurkishVocabulary): Map<string,
   for (const match of text.matchAll(WORD)) {
     const word = match[0];
     const lower = lowerTr(word);
-    if (/['’]/.test(word) || TURKISH_LOWER.test(lower) || word.includes('İ') || vocab.plain.has(lower)) continue;
-    const right = vocab.forms.get(fold(word));
-    if (right) fixes.set(word, withCase(word, right));
+    if (/['’]/.test(word) || TURKISH_LOWER.test(lower) || word.includes('İ')) continue;
+    const key = fold(word);
+    const right = vocab.forms.get(key);
+    if (!right || (vocab.plain.get(lower) ?? 0) >= (vocab.formCounts.get(key) ?? 0)) continue;
+    fixes.set(word, withCase(word, right));
   }
   return fixes;
 }

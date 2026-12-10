@@ -33,6 +33,11 @@ describe('Türkçe harfsiz başlık ve spot', () => {
     assert.equal(restoreTurkish('Intel yeni işlemcisini tanıttı', vocab), 'Intel yeni işlemcisini tanıttı', '"İ" farkı düzeltilmez');
   });
 
+  it('metinde harfsiz yazılışı daha sık geçen kelime düzeltilmez (metindeki yazım hatası yayılmaz)', () => {
+    const vocab = turkishVocabulary(content('Model ile veri, ile birlikte ile çalışır; bir yerde ıle yazılmış. Açığı kapattı, acigi de.', ['Açığı yamadı.']));
+    assert.equal(restoreTurkish('Yama ile acigi kapatti', vocab), 'Yama ile açığı kapattı');
+  });
+
   it('doğru yazılmış metindeki tek rastlantı düzeltilmez', () => {
     const vocab = turkishVocabulary(content('Kapı açıl dedi.'));
     assert.equal(restoreTurkish('Acil güncelleme çıktı', vocab), 'Acil güncelleme çıktı');
