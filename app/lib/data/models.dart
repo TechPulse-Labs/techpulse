@@ -128,7 +128,9 @@ class ArticleContent {
     final terms = <String, Term>{};
     if (rawTerms is Map<String, dynamic>) {
       for (final entry in rawTerms.entries) {
-        if (entry.value is Map<String, dynamic>) terms[plainTr(entry.key)] = Term.fromJson(entry.value as Map<String, dynamic>);
+        if (entry.value is Map<String, dynamic>) {
+          terms[plainTr(entry.key)] = Term.fromJson(entry.value as Map<String, dynamic>);
+        }
       }
     }
     return ArticleContent(
@@ -230,6 +232,14 @@ class NewsItem {
 
   /// Haber değil yazı mı (blog yazısı, rehber, inceleme)? Alan sayfasının "Yazılar" sekmesinde listelenir.
   bool get isArticle => raw['format'] == 'article';
+
+  /// Önemli haber mi? (Bildirimlerin "Önemli" düzeyi.) Yapay zekâ editörünün önem puanı 5 (sektörü etkileyen büyük
+  /// gelişme) ya da haber sitesi veya resmî kaynakta 4 (geniş kitleyi ilgilendiren haber). Topluluk yazıları (DEV,
+  /// Medium, kişisel bloglar) 4 puanla önemli sayılmaz.
+  bool get isImportant {
+    final score = importance ?? 0;
+    return score >= 5 || (score >= 4 && raw['sourceKind'] != 'community');
+  }
 
   /// Arşiv kartı mı? (Metni yok; açılınca o günün arşiv dosyasından okunur. Bkz. [archiveCardsProvider].)
   bool get isArchivedCard => raw['archived'] == true;

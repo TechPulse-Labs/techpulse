@@ -153,7 +153,7 @@ class OnboardingScreen extends ConsumerWidget {
                                     style: small,
                                     children: [
                                       const TextSpan(
-                                        text: 'Seçtiğiniz alanlardaki yeni haberler, uygulama kapalıyken de ',
+                                        text: 'Seçtiğiniz alanlardaki önemli haberler, uygulama kapalıyken de ',
                                       ),
                                       TextSpan(
                                         text: 'telefonunuza bildirim olarak',
@@ -161,7 +161,7 @@ class OnboardingScreen extends ConsumerWidget {
                                       ),
                                       const TextSpan(
                                         text:
-                                            ' gelir. Bunun için tercihlerinizi kaydedince sorulan bildirim iznine “İzin ver” deyin; bildirimleri sonradan Ayarlar’daki “Telefon bildirimleri” satırından açıp kapatabilirsiniz.',
+                                            ' gelir. Bunun için tercihlerinizi kaydedince sorulan bildirim iznine “İzin ver” deyin. Hangi haberlerin geleceğini (tümü, yalnızca önemliler ya da kritik açık uyarıları) Ayarlar’daki “Bildirimler” satırından seçebilirsiniz.',
                                       ),
                                     ],
                                   ),

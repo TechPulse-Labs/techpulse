@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
@@ -10,12 +11,13 @@ import '../core/config.dart';
 import '../data/data_source.dart';
 import '../state/providers.dart';
 
-/// Telefon bildirimleri. Seçili alanlara gelen her yeni haber ve yazı, uygulamadaki bildirim listesine eklenir ve
+/// Telefon bildirimleri. Seçili alanlara gelen yeni haberlerden bildirim tercihine uyanlar (alan başına Tümü / Önemli /
+/// Kapalı, Siber Güvenlik'te kritik açık uyarıları; bkz. NotificationPrefs), uygulamadaki bildirim listesine eklenir ve
 /// telefona da SMS gibi bildirim olarak gelir: uygulama açıkken akış yenilenince, uygulama kapalıyken de yarım saatte
 /// bir (Android'in uygun gördüğü zamanda, internet varken) arka planda denetlenir. Bir denetimde çok haber gelirse en
 /// yeni üçü ayrı ayrı, kalanı "N yeni haber daha" özetiyle tek grupta gösterilir. Haber bildiriminin başlığı haberin
 /// başlığı, metni tek satırlık özeti; alanın adı küçük yazıyla (Android `subText`) üstte görünür. İzin, tanıtım ve
-/// tercihler bitince bir kez istenir; Ayarlar → "Telefon bildirimleri" satırından ve telefonun ayarlarından da açılıp
+/// tercihler bitince bir kez istenir; Ayarlar → "Bildirimler" satırından ve telefonun ayarlarından da açılıp
 /// kapatılır. Bildirimler kilit ekranında da görünür (telefonun kilit ekranı ayarı izin veriyorsa; kullanıcı orada
 /// gizleyebilir).
 ///
@@ -213,6 +215,8 @@ abstract final class PhoneNotifications {
 void callbackDispatcher() {
   // Arka plan yalıtımında eklentilerin (ayarlar, bildirimler) kayıtlı olduğundan emin ol.
   DartPluginRegistrant.ensureInitialized();
+  // Arka plan yalıtımında da biçimler Türkçe (telefonun dilinden bağımsız; bkz. main.dart).
+  Intl.defaultLocale = 'tr';
   Workmanager().executeTask((task, inputData) async {
     try {
       await PhoneNotifications.runSync();

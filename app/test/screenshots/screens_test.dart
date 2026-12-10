@@ -218,6 +218,7 @@ void main() {
       await settle(tester);
       await shot(tester, '21_settings');
       for (final (label, name) in const [
+        ('Bildirimler', '21b_settings_notifications'),
         ('Okuma geçmişi', '22_history'),
         ('Yazı boyutu', '23_settings_font'),
         ('Tutulan veri', '24_settings_storage'),

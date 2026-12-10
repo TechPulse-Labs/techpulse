@@ -24,6 +24,7 @@ import 'package:techpulse/data/models.dart';
 import 'package:techpulse/data/repository.dart';
 import 'package:techpulse/state/feed_logic.dart';
 import 'package:techpulse/state/search.dart';
+import 'package:techpulse/state/notification_prefs.dart';
 import 'package:techpulse/state/providers.dart';
 
 import 'helpers.dart';
@@ -455,10 +456,11 @@ void main() {
     });
 
     test(
-      'bildirimler: seçili alanların bütün yeni haberleri; ilk açılışta en fazla 5, sonra yalnızca yeniler',
+      'bildirimler: "Tümü" seçili alanların bütün yeni haberleri; ilk açılışta en fazla 5, sonra yalnızca yeniler',
       () async {
         await setUpContainer({
           PrefKeys.interests: ['security', 'embedded'],
+          NotificationPrefs.levelsKey: ['security=all', 'embedded=all'],
         });
         final controller = container.read(notificationsProvider.notifier);
         final fresh = items
@@ -486,6 +488,66 @@ void main() {
         expect(container.read(notificationsProvider).any((n) => n.id == first.first.id), isFalse);
       },
     );
+
+    test('bildirim tercihleri: varsayılan "Önemli", alan kapatılabilir, kritik açık uyarıları ayrı', () async {
+      NewsItem news(String id, Area area, int importance, String kind) => NewsItem.fromJson({
+        'id': id,
+        'url': 'https://example.com/$id',
+        'sourceName': 'Kaynak',
+        'sourceKind': kind,
+        'publishedAt': testNow.subtract(const Duration(hours: 1)).toUtc().toIso8601String(),
+        'titleOriginal': id,
+        'titleTr': 'Başlık $id',
+        'summaryTr': 'Özet',
+        'area': area.name,
+        'importance': importance,
+        'content': items.first.raw['content'],
+      });
+      final list = [
+        news('lansman', Area.ai, 5, 'community'),
+        news('haber4', Area.ai, 4, 'news'),
+        news('resmi4', Area.ai, 4, 'official'),
+        news('blog4', Area.ai, 4, 'community'),
+        news('sira3', Area.ai, 3, 'news'),
+        news('guv3', Area.security, 3, 'news'),
+        news('cve-2026-1', Area.security, 4, 'official'),
+      ];
+      expect(list.where((n) => n.isImportant).map((n) => n.id), ['lansman', 'haber4', 'resmi4', 'cve-2026-1']);
+
+      // Varsayılan: haberlerde "Önemli", kritik açık uyarıları açık. İlk denetim değil (sınırsız ekler).
+      await setUpContainer({
+        PrefKeys.interests: ['ai', 'security'],
+        PrefKeys.notifiedIds: <String>[],
+      });
+      final controller = container.read(notificationsProvider.notifier);
+      expect(controller.sync(list, testNow).map((n) => n.id).toSet(), {'lansman', 'haber4', 'resmi4', 'cve-2026-1'});
+
+      // "Tümü"ye geçilince atlanan eski haberler topluca gelmez; yalnızca bundan sonrakiler.
+      container.read(notificationPrefsProvider.notifier).setLevel(Area.ai, NotifyLevel.all);
+      expect(controller.sync(list, testNow), isEmpty);
+      expect(controller.sync([...list, news('yeni3', Area.ai, 3, 'community')], testNow).map((n) => n.id), ['yeni3']);
+
+      // Alan kapalı, kritik açık uyarıları kapalı: hiçbiri gelmez; Siber Güvenlik "Tümü" ise haberleri gelir.
+      final prefs = container.read(notificationPrefsProvider.notifier)
+        ..setLevel(Area.ai, NotifyLevel.off)
+        ..setSecurityAlerts(false)
+        ..setLevel(Area.security, NotifyLevel.all);
+      final later = [
+        news('ai-yeni', Area.ai, 5, 'news'),
+        news('cve-2026-2', Area.security, 5, 'official'),
+        news('guv-yeni', Area.security, 2, 'community'),
+      ];
+      expect(controller.sync(later, testNow).map((n) => n.id), ['guv-yeni']);
+
+      // Tercihler telefonda saklanır (arka plan denetimi de aynı tercihleri okur) ve sıfırlanabilir.
+      final stored = NotificationPrefs.read(container.read(sharedPreferencesProvider));
+      expect(stored.levelOf(Area.ai), NotifyLevel.off);
+      expect(stored.levelOf(Area.security), NotifyLevel.all);
+      expect(stored.levelOf(Area.cloud), NotifyLevel.important);
+      expect(stored.securityAlerts, isFalse);
+      prefs.reset();
+      expect(NotificationPrefs.read(container.read(sharedPreferencesProvider)).levels, isEmpty);
+    });
 
     test('JSON yedeği geri yüklenir; prototip biçimindeki paragraf notları Temel sayılır', () async {
       await setUpContainer();
@@ -663,20 +725,23 @@ void main() {
       expect(await store.readCache('weekly'), isNull);
     });
 
-    test('haberler, özet, arşiv kartları ve açık bülteni indirilir; kaldırılan bölümlerin eski önbelleği silinir', () async {
-      expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json', 'archive/cards.json', 'cves.json']);
-      await store.writeCache('news', fixture('news.json'));
-      await store.writeCache('weekly', fixture('weekly.json'));
-      for (final old in ['models', 'papers', 'security', 'releases', 'datasets', 'incidents', 'games']) {
-        await store.writeCache(old, '{"items":[]}');
-      }
-      await store.pruneCache({for (final e in Endpoint.values) e.name});
-      expect(await store.readCache('news'), isNotNull);
-      expect(await store.readCache('weekly'), isNotNull);
-      expect(await store.readCache('models'), isNull);
-      expect(await store.readCache('games'), isNull);
-      expect(await store.cacheBytes(), fixture('news.json').length + fixture('weekly.json').length);
-    });
+    test(
+      'haberler, özet, arşiv kartları ve açık bülteni indirilir; kaldırılan bölümlerin eski önbelleği silinir',
+      () async {
+        expect(Endpoint.values.map((e) => e.path), ['news.json', 'weekly.json', 'archive/cards.json', 'cves.json']);
+        await store.writeCache('news', fixture('news.json'));
+        await store.writeCache('weekly', fixture('weekly.json'));
+        for (final old in ['models', 'papers', 'security', 'releases', 'datasets', 'incidents', 'games']) {
+          await store.writeCache(old, '{"items":[]}');
+        }
+        await store.pruneCache({for (final e in Endpoint.values) e.name});
+        expect(await store.readCache('news'), isNotNull);
+        expect(await store.readCache('weekly'), isNotNull);
+        expect(await store.readCache('models'), isNull);
+        expect(await store.readCache('games'), isNull);
+        expect(await store.cacheBytes(), fixture('news.json').length + fixture('weekly.json').length);
+      },
+    );
   });
 
   group('Güvenlik açığı bülteni', () {
@@ -778,7 +843,12 @@ void main() {
       expect(iis.descriptionTr, isNull);
 
       expect(cves[2].technology, 'Ürün bilgisi bekleniyor', reason: 'CVE.org kaydı henüz okunmadı');
-      final unknown = CveInfo.fromJson({'id': 'CVE-2026-55555', 'publishedAt': '2026-12-08T10:00:00Z', 'score': 5.0, 'enriched': true});
+      final unknown = CveInfo.fromJson({
+        'id': 'CVE-2026-55555',
+        'publishedAt': '2026-12-08T10:00:00Z',
+        'score': 5.0,
+        'enriched': true,
+      });
       expect(unknown!.technology, 'Belirtilmemiş', reason: 'kayıt okundu ama ürün yazılmamış');
       expect(cves[2].patchLabel, startsWith('Doğrulanmadı'), reason: 'CVE.org kaydı okunmadıysa yama durumu bilinmez');
       // Bülten metni olmayan eski kayıt: özgün açıklama ve CWE gösterilir.
@@ -810,8 +880,25 @@ void main() {
       final inline = CveInfo.parse(body);
       final background = await CveInfo.parseInBackground(body);
       String summary(CveInfo c) => [
-        c.id, c.publishedAt.toIso8601String(), c.score, c.vector, c.cwes, c.technology, c.descriptionTr, c.url, c.kev,
-        c.kevDueDate, c.ransomware, c.versions, c.patchLabel, c.enriched, c.name, c.intro, c.actions, c.attackPath, c.weakness,
+        c.id,
+        c.publishedAt.toIso8601String(),
+        c.score,
+        c.vector,
+        c.cwes,
+        c.technology,
+        c.descriptionTr,
+        c.url,
+        c.kev,
+        c.kevDueDate,
+        c.ransomware,
+        c.versions,
+        c.patchLabel,
+        c.enriched,
+        c.name,
+        c.intro,
+        c.actions,
+        c.attackPath,
+        c.weakness,
       ].join('|');
       expect(background, hasLength(inline.length));
       expect(background.map(summary).toList(), inline.map(summary).toList());

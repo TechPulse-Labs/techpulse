@@ -259,7 +259,11 @@ export async function collectAlertFacts(
       advisoryUrl: record?.advisoryUrl ?? null,
       // KEV'deki "Apply mitigations per vendor instructions" üreticinin düzeltme yayımladığını gösterir.
       patch: (record?.patch ?? false) || /apply (updates|mitigations|patch)/i.test(kevAction),
-      kev: k ? { dateAdded: k.dateAdded, dueDate: k.dueDate, ransomware: k.ransomware, action: kevAction, nameTr: k.nameTr } : null,
+      // Makine çevirisi (OPUS-MT) ürün ve teknik adları da çeviriyordu ("Reuseport" → "Yeniden Kullanım Limanı");
+      // açığın Türkçe adı yalnızca yapay zekâ yazdıysa kullanılır, yoksa sözlükten ya da ürün + açık türünden kurulur.
+      kev: k
+        ? { dateAdded: k.dateAdded, dueDate: k.dueDate, ransomware: k.ransomware, action: kevAction, nameTr: k.writer === 'ai' ? k.nameTr : null }
+        : null,
     });
   }
   return out;

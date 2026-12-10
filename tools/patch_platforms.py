@@ -7,7 +7,9 @@ Yaptıkları (hepsi tekrar çalıştırılabilir; ikinci çalıştırmada bir ş
   * build.gradle(.kts): sabit hata ayıklama anahtarıyla imzalama (güncellemeler üst üste kurulabilsin) ve
     bildirim eklentisinin istediği "core library desugaring"
   * res/: bildirim simgesi ve açılış ekranı (android-config/res klasöründen, PNG ve XML)
-  * MainActivity.kt: paylaşım ve bağlantı köprüsü (android-config/kotlin/MainActivity.kt)
+  * MainActivity.kt: paylaşım ve bağlantı köprüsü, uygulama dilinin Türkçeye sabitlenmesi
+    (android-config/kotlin/MainActivity.kt)
+  * AndroidManifest.xml: android:localeConfig (res/xml/locales_config.xml, yalnızca Türkçe)
   * AndroidManifest.xml: paylaşılan haber bağlantıları (techpulse://h/… ve https://<sahip>.github.io/<depo>/h/…),
     Flutter'ın kendi bağlantı yönlendirmesinin kapatılması, paylaşım uygulamaları için sorgular.
     Bağlantı adresi GitHub Actions'ta depodan türetilir (GITHUB_REPOSITORY); depo başka bir hesaba ya da
@@ -153,6 +155,13 @@ def patch_manifest(path: Path) -> list[str]:
     if new_text != text:
         text = new_text
         changes.append(f"paylaşım bağlantısı adresi ({LINK_HOST}{LINK_PATH})")
+    # Uygulamanın dili Türkçe (Android 13+): telefonun dili İngilizce olsa da sistem uygulamayı Türkçe sayar;
+    # MainActivity uygulama dilini Türkçeye ayarlar, Ayarlar → Uygulama dili listesinde yalnızca Türkçe görünür.
+    if "android:localeConfig" not in text:
+        text, count = re.subn(r"<application\b", '<application\n        android:localeConfig="@xml/locales_config"', text, count=1)
+        if count != 1:
+            raise SystemExit("AndroidManifest.xml içinde <application> bulunamadı")
+        changes.append("uygulama dili (Türkçe)")
     if SHARE_MARKER not in text:
         text = text.replace("<queries>", "<queries>\n        " + SHARE_QUERIES.rstrip(), 1)
         changes.append("paylaşım sorguları")

@@ -13,6 +13,7 @@ import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/core/theme.dart';
 import 'package:techpulse/data/local_store.dart';
+import 'package:techpulse/state/notification_prefs.dart';
 import 'package:techpulse/state/providers.dart';
 import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
@@ -696,6 +697,35 @@ void main() {
     expect(container.read(settingsProvider).name, 'Ayşecik');
   });
 
+  testWidgets('ayarlar: bildirimler penceresinde alan başına düzey ve kritik açık uyarıları', (tester) async {
+    await start(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+    container.read(settingsProvider.notifier).setInterests([Area.ai, Area.security]);
+    await settle(tester);
+    await tapText(tester, 'Ayarlar', last: true);
+    await tapText(tester, 'Bildirimler');
+    expect(find.text('Telefon bildirimleri'), findsOneWidget);
+    expect(find.text('Kritik açık uyarıları'), findsOneWidget);
+    // Seçili iki alan; her birinde Tümü / Önemli / Kapalı. Varsayılan "Önemli".
+    expect(find.text('Önemli'), findsNWidgets(2));
+    expect(find.text('Bulut & DevOps'), findsNothing, reason: 'yalnızca seçili alanlar');
+    final prefs = container.read(notificationPrefsProvider);
+    expect(prefs.levelOf(Area.ai), NotifyLevel.important);
+    expect(prefs.securityAlerts, isTrue);
+
+    await tester.tap(find.text('Kapalı').first);
+    await settle(tester);
+    expect(container.read(notificationPrefsProvider).levelOf(Area.ai), NotifyLevel.off);
+    // Pencere ayarların üstünde: son anahtar "Kritik açık uyarıları" (arkadaki "Orijinal başlık" değil).
+    await tester.tap(find.byType(TpToggle).last);
+    await settle(tester);
+    expect(container.read(notificationPrefsProvider).securityAlerts, isFalse);
+    expect(container.read(settingsProvider).showOriginalTitle, isFalse);
+    await tester.tap(find.text('Tümü').last);
+    await settle(tester);
+    expect(container.read(notificationPrefsProvider).levelOf(Area.security), NotifyLevel.all);
+  });
+
   testWidgets('akış: alt menüde zaten açık olan Akış’a dokununca en üste kayar ve yenilenir', (tester) async {
     await start(tester);
     final scrollable = find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first;
@@ -840,7 +870,9 @@ void main() {
     expect(find.text('Seçili alanlarınızda yeni bildirim bulunmuyor.'), findsOneWidget);
   });
 
-  testWidgets('bildirimler: yukarı çekince tam sayfa olur, başlık sabit kalır, sıralama listeyle kayar', (tester) async {
+  testWidgets('bildirimler: yukarı çekince tam sayfa olur, başlık sabit kalır, sıralama listeyle kayar', (
+    tester,
+  ) async {
     final seeded = [
       for (var i = 0; i < 40; i++)
         AppNotification(
@@ -975,9 +1007,9 @@ void main() {
       },
     );
     await tapText(tester, 'Ayarlar', last: true);
-    expect(find.text('TechPulse v5.2.0 ›'), findsOneWidget);
+    expect(find.text('TechPulse v5.3.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
-    expect(find.text('Sürüm 5.2.0 · yerel derleme'), findsOneWidget);
+    expect(find.text('Sürüm 5.3.0 · yerel derleme'), findsOneWidget);
     await tapText(tester, 'Başlangıç Tanıtımını Tekrar Gör');
     expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
     await tapText(tester, 'Anladım');

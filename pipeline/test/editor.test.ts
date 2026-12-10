@@ -157,6 +157,16 @@ describe('yazım sırası', () => {
       ['ai-1', 'yok-1', 'data-1', 'ai-2', 'ai-3', 'ai-4'],
     );
   });
+
+  it('her alanda haber sitesi ve resmî kaynak, topluluk yazısından önce yazılır', () => {
+    const at = (id: string, sourceKind: NewsItem['sourceKind'], hour: number) =>
+      ({ id, area: 'ai', sourceKind, publishedAt: new Date(Date.UTC(2026, 11, 3, 0, 0) - hour * 3_600_000).toISOString() }) as NewsItem;
+    const queue = editorQueue([at('dev-yeni', 'community', 0), at('haber', 'news', 3), at('medium', 'community', 1), at('resmi', 'official', 5)]);
+    assert.deepEqual(
+      queue.map((n) => n.id),
+      ['haber', 'resmi', 'dev-yeni', 'medium'],
+    );
+  });
 });
 
 describe('editör istemi', () => {

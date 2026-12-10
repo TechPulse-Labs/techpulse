@@ -50,6 +50,19 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
     byUrl.set(key, copy.id);
   }
 
+  // Aynı başlık (en az beş kelime) farklı bağlantılarla bir daha gelirse yeni kayıt eklenmez: yazar aynı yazıyı
+  // DEV'de ve Medium'da paylaşıyor, Medium'da da aynı başlıklı yazı onlarca hesaptan çoğaltılıyordu (içerik
+  // çiftliği). Her tekrar yapay zekâ editöründen ayrıca istek harcıyordu.
+  const titleKey = (title: string) => {
+    const words = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return words.split(' ').length >= 5 ? words : null;
+  };
+  const titles = new Set<string>();
+  for (const item of byId.values()) {
+    const key = titleKey(item.titleOriginal);
+    if (key) titles.add(key);
+  }
+
   for (const raw of fresh) {
     const existing = byId.get(raw.id) ?? byId.get(byUrl.get(urlKey(raw.url)) ?? '');
     if (existing) {
@@ -69,6 +82,11 @@ export function mergeNews(previous: NewsItem[], fresh: RawNews[], now: Date): Ne
     }
     const source = findSource(raw.sourceId);
     if (!source) continue;
+    const key = titleKey(raw.title);
+    if (key) {
+      if (titles.has(key)) continue;
+      titles.add(key);
+    }
     const area = classifyArea(raw.title, raw.excerpt, source.area);
     byUrl.set(urlKey(raw.url), raw.id);
     byId.set(raw.id, {

@@ -88,26 +88,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(phoneNotificationsProvider));
   }
 
-  /// İzin yoksa önce sistemin izin penceresi; reddedilmişse ya da izin zaten varsa telefonun bu uygulama için
-  /// bildirim ayarları açılır (orada kapatılabilir, kilit ekranında gösterme seçilebilir).
-  Future<void> _phoneNotifications() async {
-    final enabled = await PhoneNotifications.enabled();
-    if (enabled == false && await PhoneNotifications.requestPermission()) {
-      if (!mounted) return;
-      ref.invalidate(phoneNotificationsProvider);
-      ref.read(toastProvider.notifier).show('Telefon bildirimleri açıldı.');
-      return;
-    }
-    final opened = await PhoneNotifications.openSettings();
-    if (!mounted) return;
-    if (!opened) {
-      ref
-          .read(toastProvider.notifier)
-          .show('Bildirim ayarları açılamadı; telefonun Ayarlar → Uygulamalar → TechPulse bölümüne bakın.');
-    }
-    ref.invalidate(phoneNotificationsProvider);
-  }
-
   @override
   void dispose() {
     _lifecycle.dispose();
@@ -348,16 +328,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                       ),
                       _Row(
-                        onTap: _phoneNotifications,
-                        title: 'Telefon bildirimleri',
-                        trailing: Text(
-                          switch (ref.watch(phoneNotificationsProvider).value) {
-                            true => 'Açık ›',
-                            false => 'Kapalı ›',
-                            null => '›',
-                          },
-                          style: t.mono(t.rem(0.75), color: t.c.accent, height: 1 / 0.75),
-                        ),
+                        onTap: () => showNotificationSheet(context),
+                        title: 'Bildirimler',
+                        trailing: Text(switch (ref.watch(phoneNotificationsProvider).value) {
+                          true => 'Açık ›',
+                          false => 'Kapalı ›',
+                          null => '›',
+                        }, style: t.mono(t.rem(0.75), color: t.c.accent, height: 1 / 0.75)),
                       ),
                       _Row(
                         title: 'Orijinal başlığı da göster',

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TechPulse yalnızca Türkçe: telefonun dili ne olursa olsun uygulamanın dili Türkçedir (Android 13+ uygulama dili). -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="tr-TR" />
+</locale-config>

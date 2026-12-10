@@ -116,7 +116,7 @@ Future<Widget> buildTestApp({
 }) async {
   AppConfig.networkImages = false;
   AppConfig.imageOverride = images ? fixtureImage : null;
-  AppConfig.appVersion = '5.2.0';
+  AppConfig.appVersion = '5.3.0';
   // Açılış ekranı testlerde beklenmez (veri gelir gelmez kapanır); açılış ekranı testi süreyi kendisi verir.
   AppConfig.splashMinimum = Duration.zero;
   Fmt.now = () => testNow;

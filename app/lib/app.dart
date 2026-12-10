@@ -156,7 +156,7 @@ class _RootScreenState extends ConsumerState<RootScreen> {
   }
 
   /// Bildirim izni bir kez istenir (tanıtım ve tercihler bittikten sonra); Android 13 ve sonrasında sistemin
-  /// "Bildirimlere izin verilsin mi?" penceresi çıkar. Sonradan Ayarlar → "Telefon bildirimleri"nden açılabilir.
+  /// "Bildirimlere izin verilsin mi?" penceresi çıkar. Sonradan Ayarlar → "Bildirimler"den açılabilir.
   void _askNotificationPermissionOnce() {
     final prefs = ref.read(sharedPreferencesProvider);
     if (prefs.getBool(PrefKeys.notificationPermissionAsked) == true) return;

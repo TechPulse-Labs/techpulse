@@ -525,10 +525,15 @@ export function needsDeepOnly(item: NewsItem): boolean {
  * yeni haber önce gelir. Böylece yoğun alanlar (Yapay Zekâ, Siber Güvenlik …) güncel kalırken az haber
  * çıkan alanlar (Veri Bilimi, Bulut & DevOps …) da her çalışmada sıra alır. Alanı henüz belli olmayan
  * haberler kendi grubunda sıraya girer.
+ *
+ * Her alanın içinde haber sitelerinin ve resmî kaynakların kayıtları topluluk yazılarından (DEV, Medium, kişisel
+ * bloglar) önce gelir: gelen kayıtların çoğu topluluk yazısı olduğundan istek payı aksi hâlde büyük ölçüde onlara
+ * gidiyor, haber sitelerinin haberleri saatlerce bekliyordu. Topluluk yazıları kalan payla yine yazılır.
  */
 export function editorQueue(items: NewsItem[]): NewsItem[] {
   const time = (item: NewsItem) => Date.parse(item.publishedAt) || 0;
-  const newest = [...items].sort((a, b) => time(b) - time(a));
+  const tier = (item: NewsItem) => (item.sourceKind === 'community' ? 1 : 0);
+  const newest = [...items].sort((a, b) => tier(a) - tier(b) || time(b) - time(a));
   const groups = new Map<string, NewsItem[]>();
   for (const item of newest) {
     const group = item.area ?? '';

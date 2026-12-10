@@ -14,6 +14,7 @@ import '../data/cve.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import 'feed_logic.dart';
+import 'notification_prefs.dart';
 
 // ---------------------------------------------------------------------------
 // Altyapı. main.dart gerçek nesneleri, testler sahtelerini verir (override).
@@ -669,15 +670,10 @@ class NotificationsController extends Notifier<List<AppNotification>> {
   /// Arka planda eklenenler dahil, telefonda saklanan listeyi yeniden okur.
   void reload() => state = build();
 
-  void markRead(String id) => _save([
-    for (final n in state)
-      n.id == id ? n.read() : n,
-  ]);
+  void markRead(String id) => _save([for (final n in state) n.id == id ? n.read() : n]);
 
   /// "Hepsi okundu".
-  void markAllRead() => _save([
-    for (final n in state) n.read(),
-  ]);
+  void markAllRead() => _save([for (final n in state) n.read()]);
 
   void clearRead() => _save(state.where((n) => n.unread).toList());
 }
@@ -697,6 +693,33 @@ class NotificationOrderController extends Notifier<bool> {
 }
 
 final notificationOrderProvider = NotifierProvider<NotificationOrderController, bool>(NotificationOrderController.new);
+
+/// Bildirim tercihleri (alan başına düzey, kritik açık uyarıları); bkz. [NotificationPrefs].
+class NotificationPrefsController extends Notifier<NotificationPrefs> {
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  @override
+  NotificationPrefs build() => NotificationPrefs.read(_prefs);
+
+  void setLevel(Area area, NotifyLevel level) => _save(state.withLevel(area, level));
+
+  void setSecurityAlerts(bool value) => _save(state.withSecurityAlerts(value));
+
+  /// "Tüm verileri sil": varsayılanlara dönülür.
+  void reset() {
+    state = const NotificationPrefs();
+    unawaited(NotificationPrefs.clear(_prefs));
+  }
+
+  void _save(NotificationPrefs value) {
+    state = value;
+    unawaited(value.write(_prefs));
+  }
+}
+
+final notificationPrefsProvider = NotifierProvider<NotificationPrefsController, NotificationPrefs>(
+  NotificationPrefsController.new,
+);
 
 // ---------------------------------------------------------------------------
 // Okuma geçmişi (son 20 haber; SQLite'ta, haberin tamamıyla)
@@ -778,25 +801,31 @@ List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> i
   final firstRun = !prefs.containsKey(PrefKeys.notifiedIds);
   final stored = prefs.getStringList(PrefKeys.interests);
   final interests = stored == null ? Area.defaultInterests : stored.map(Area.fromId).whereType<Area>().toList();
-  final fresh =
-      items
-          .where(
-            (n) =>
-                n.readable &&
-                (interests.isEmpty || interests.contains(n.area)) &&
-                now.difference(n.publishedAt).inHours < 48 &&
-                !notified.contains(n.id),
-          )
-          .toList()
-        // Kritik güvenlik açığı uyarıları (Siber Güvenlik'i seçenlere) önce bildirilir; sonra en yeni haberler.
-        ..sort((a, b) {
-          final alertA = a.id.startsWith('cve-');
-          final alertB = b.id.startsWith('cve-');
-          if (alertA != alertB) return alertA ? -1 : 1;
-          return b.publishedAt.compareTo(a.publishedAt);
-        });
+  final choice = NotificationPrefs.read(prefs);
+  final candidates = items
+      .where(
+        (n) =>
+            n.readable &&
+            (interests.isEmpty || interests.contains(n.area)) &&
+            now.difference(n.publishedAt).inHours < 48 &&
+            !notified.contains(n.id),
+      )
+      .toList();
+  // Bildirim tercihine uymayan haberler (ör. "Önemli" seçili alanın sıradan haberi) "değerlendirildi" sayılır:
+  // tercih sonradan "Tümü" yapılırsa son iki günün haberleri topluca bildirilmez.
+  final skipped = candidates.where((n) => !choice.wants(n)).map((n) => n.id).toList();
+  final fresh = candidates.where(choice.wants).toList()
+    // Kritik güvenlik açığı uyarıları (Siber Güvenlik'i seçenlere) önce bildirilir; sonra en yeni haberler.
+    ..sort((a, b) {
+      final alertA = a.id.startsWith('cve-');
+      final alertB = b.id.startsWith('cve-');
+      if (alertA != alertB) return alertA ? -1 : 1;
+      return b.publishedAt.compareTo(a.publishedAt);
+    });
   if (fresh.isEmpty) {
-    if (firstRun) unawaited(prefs.setStringList(PrefKeys.notifiedIds, const []));
+    if (firstRun || skipped.isNotEmpty) {
+      unawaited(prefs.setStringList(PrefKeys.notifiedIds, [...skipped, ...notified].take(notifiedLimit).toList()));
+    }
     return const [];
   }
   final added = fresh
@@ -816,9 +845,13 @@ List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> i
   final seen = firstRun ? fresh.map((n) => n.id) : added.map((n) => n.id);
   final list = [...added, ..._storedNotifications(prefs)].take(NotificationsController.limit).toList();
   unawaited(prefs.setString(PrefKeys.notifications, jsonEncode(list.map((n) => n.toJson()).toList())));
-  unawaited(prefs.setStringList(PrefKeys.notifiedIds, [...seen, ...notified].take(600).toList()));
+  unawaited(prefs.setStringList(PrefKeys.notifiedIds, [...seen, ...skipped, ...notified].take(notifiedLimit).toList()));
   return added;
 }
+
+/// Saklanan "bildirildi/değerlendirildi" kimliklerinin sınırı. İki günlük pencerede (seçili alanların bütün haberleri
+/// ve atlananlar) bu sınır aşılmamalı; aşılırsa eski bir haber yeniden bildirilebilirdi.
+const notifiedLimit = 2000;
 
 // ---------------------------------------------------------------------------
 // Ekran durumu (oturum boyunca)

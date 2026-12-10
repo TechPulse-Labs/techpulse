@@ -101,6 +101,24 @@ describe('aynı haberin tekrarları ve görsel adresleri', () => {
     assert.deepEqual(merged.map((n) => n.id), ['eski1'], 'yazılmış kayıt kalır, tekrar ve yeni kimlik eklenmez');
   });
 
+  it('aynı başlık farklı bağlantılarla (DEV + Medium, çoğaltılmış Medium hesapları) bir kez eklenir', () => {
+    const now = new Date('2026-12-10T10:00:00Z');
+    const post = (id: string, url: string, sourceId: string, title: string): RawNews => ({ id, url, sourceId, title, excerpt: '', publishedAt: '2026-12-10T09:00:00Z' });
+    const title = 'Authentication and Compliance: What Every Team Should Know';
+    const merged = mergeNews(
+      [],
+      [
+        post('m1', 'https://medium.com/@a/auth-1', 'medium-devops', title),
+        post('m2', 'https://medium.com/@b/auth-2', 'medium-programming', `${title}!`),
+        post('d1', 'https://dev.to/c/auth-3', 'medium-devops', title.toUpperCase()),
+        post('kisa', 'https://medium.com/@d/x', 'medium-devops', 'Weekly update'),
+        post('kisa2', 'https://medium.com/@e/y', 'medium-devops', 'Weekly update'),
+      ],
+      now,
+    );
+    assert.deepEqual(merged.map((n) => n.id).sort(), ['kisa', 'kisa2', 'm1'], 'kısa başlıklar tekrar sayılmaz');
+  });
+
   it('Google Pixel ya da takip cihazı görsellerini izleme pikseli sanmaz', () => {
     assert.equal(normalizeImageUrl('https://9to5google.com/wp-content/uploads/2026/12/pixel-11-pro.jpg'), 'https://9to5google.com/wp-content/uploads/2026/12/pixel-11-pro.jpg');
     assert.equal(normalizeImageUrl('https://cdn.example.com/airtag-tracking.jpg'), 'https://cdn.example.com/airtag-tracking.jpg');

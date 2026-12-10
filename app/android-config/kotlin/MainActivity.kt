@@ -1,8 +1,12 @@
 package com.techpulse.techpulse
 
+import android.app.LocaleManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.LocaleList
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -12,10 +16,31 @@ import io.flutter.plugin.common.MethodChannel
  *  - Paylaşılan haber bağlantıları (techpulse://h/<kimlik> ve https://…/techpulse/h/<kimlik>) uygulamayı açınca
  *    bağlantı Flutter'a iletilir (getInitialLink ve onLink).
  *  - share: metni WhatsApp, Instagram, Telegram, SMS ya da Android'in paylaşım penceresiyle gönderir.
+ *
+ * Uygulamanın dili Türkçedir: Android 13 ve sonrasında uygulama dili (per-app language) Türkçeye ayarlanır; telefonun
+ * dili İngilizce olsa da sistem bu uygulamayı, bildirimleri de dahil, Türkçe sayar. Flutter tarafında da dil Türkçeye
+ * sabittir (app.dart).
  */
 class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var initialLink: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        keepTurkish()
+    }
+
+    private fun keepTurkish() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        try {
+            val manager = getSystemService(LocaleManager::class.java) ?: return
+            if (manager.applicationLocales.toLanguageTags() != TURKISH) {
+                manager.applicationLocales = LocaleList.forLanguageTags(TURKISH)
+            }
+        } catch (e: Exception) {
+            // Dil ayarlanamazsa uygulama yine açılır; Flutter tarafındaki metinler zaten Türkçedir.
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -83,5 +108,9 @@ class MainActivity : FlutterActivity() {
         "instagram" -> listOf("com.instagram.android")
         "telegram" -> listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram")
         else -> emptyList()
+    }
+
+    private companion object {
+        const val TURKISH = "tr-TR"
     }
 }

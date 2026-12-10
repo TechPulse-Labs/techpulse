@@ -14,7 +14,9 @@ import '../../core/theme.dart';
 import '../../core/update_check.dart';
 import '../../data/backup.dart';
 import '../../data/local_store.dart';
+import '../../state/notification_prefs.dart';
 import '../../state/providers.dart';
+import '../../background/notifier.dart';
 import '../update_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/sheet.dart';
@@ -351,6 +353,7 @@ class _DeleteBody extends ConsumerWidget {
           await ref.read(savedProvider.notifier).clear();
           await ref.read(historyProvider.notifier).clear();
           ref.read(settingsProvider.notifier).resetPreferences();
+          ref.read(notificationPrefsProvider.notifier).reset();
           await ref.read(localStoreProvider).clearCache();
           await _clearImageCache();
           ref.invalidate(storageSizeProvider);
@@ -512,7 +515,10 @@ class _AboutBodyState extends ConsumerState<_AboutBody> {
           border: Border.all(color: t.c.border),
         ),
         alignment: Alignment.center,
-        child: Text(label, style: t.text(t.rem(0.75), weight: FontWeight.w600, color: color, height: 1 / 0.75)),
+        child: Text(
+          label,
+          style: t.text(t.rem(0.75), weight: FontWeight.w600, color: color, height: 1 / 0.75),
+        ),
       ),
     );
   }
@@ -573,7 +579,11 @@ class _AboutBodyState extends ConsumerState<_AboutBody> {
       ),
       _button(_checking ? 'Denetleniyor…' : 'Güncellemeleri kontrol et', _checkUpdates, color: t.c.accent),
       if (_status != null)
-        Text(_status!, textAlign: TextAlign.center, style: t.text(11, color: t.c.textMuted, height: 1.5)),
+        Text(
+          _status!,
+          textAlign: TextAlign.center,
+          style: t.text(11, color: t.c.textMuted, height: 1.5),
+        ),
       _button('Son sürümü indir (APK)', _download),
       _button('Başlangıç Tanıtımını Tekrar Gör', () {
         Navigator.of(context).pop();
@@ -663,5 +673,186 @@ class _InterestsBodyState extends ConsumerState<_InterestsBody> {
         ),
       ],
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bildirimler
+// ---------------------------------------------------------------------------
+
+/// Bildirim tercihleri: telefon izni, Siber Güvenlik'te kritik açık uyarıları ve seçili her alan için hangi
+/// haberlerin bildirim olarak geleceği (Tümü / Önemli / Kapalı).
+Future<void> showNotificationSheet(BuildContext context) =>
+    showTpSheet(context, maxHeightFactor: 0.88, builder: (_) => const _NotificationBody());
+
+class _NotificationBody extends ConsumerStatefulWidget {
+  const _NotificationBody();
+
+  @override
+  ConsumerState<_NotificationBody> createState() => _NotificationBodyState();
+}
+
+class _NotificationBodyState extends ConsumerState<_NotificationBody> {
+  // Telefonun bildirim ayarından dönünce izin durumu yeniden okunur.
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => ref.invalidate(phoneNotificationsProvider));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// İzin yoksa önce sistemin izin penceresi; reddedilmişse ya da izin zaten varsa telefonun bu uygulama için
+  /// bildirim ayarları açılır (ses, kilit ekranında gösterme).
+  Future<void> _phoneSettings() async {
+    final enabled = await PhoneNotifications.enabled();
+    if (enabled == false && await PhoneNotifications.requestPermission()) {
+      if (!mounted) return;
+      ref.invalidate(phoneNotificationsProvider);
+      ref.read(toastProvider.notifier).show('Telefon bildirimleri açıldı.');
+      return;
+    }
+    final opened = await PhoneNotifications.openSettings();
+    if (!mounted) return;
+    if (!opened) {
+      ref
+          .read(toastProvider.notifier)
+          .show('Bildirim ayarları açılamadı; telefonun Ayarlar → Uygulamalar → TechPulse bölümüne bakın.');
+    }
+    ref.invalidate(phoneNotificationsProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    final prefs = ref.watch(notificationPrefsProvider);
+    final interests = ref.watch(settingsProvider.select((s) => s.interests));
+    final phone = ref.watch(phoneNotificationsProvider).value;
+    final card = BoxDecoration(
+      color: t.c.bgSubtle,
+      borderRadius: BorderRadius.circular(t.rem(0.75)),
+      border: Border.all(color: t.c.border),
+    );
+    final muted = t.text(t.rem(0.6875), color: t.c.textMuted, height: 1.5);
+    final title = t.text(t.rem(0.8125), weight: FontWeight.w600, height: 1.3);
+
+    Widget levels(Area area) => Row(
+      children: [
+        for (final level in NotifyLevel.values) ...[
+          if (level != NotifyLevel.all) SizedBox(width: t.rem(0.375)),
+          Expanded(
+            child: ChoiceButton(
+              label: level.label,
+              selected: prefs.levelOf(area) == level,
+              expand: true,
+              padding: EdgeInsets.symmetric(vertical: t.rem(0.4375)),
+              onTap: () => ref.read(notificationPrefsProvider.notifier).setLevel(area, level),
+            ),
+          ),
+        ],
+      ],
+    );
+
+    return _subpage(context, 'Bildirimler', [
+      Text(
+        'Seçtiğiniz alanlardan hangi haberlerin telefonunuza bildirim olarak geleceğini seçin. Uygulamadaki '
+        'bildirim listesi de bu seçime uyar.',
+        style: t.text(t.rem(0.75), color: t.c.textMuted, height: 1.625),
+      ),
+      // Telefon izni
+      Press(
+        onTap: _phoneSettings,
+        pressedOpacity: 0.85,
+        child: Container(
+          padding: EdgeInsets.all(t.rem(0.75)),
+          decoration: card.copyWith(
+            color: phone == false ? t.c.accentSoft : null,
+            border: Border.all(color: phone == false ? t.c.accent : t.c.border),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Telefon bildirimleri', style: title),
+                    SizedBox(height: t.rem(0.125)),
+                    Text(switch (phone) {
+                      false => 'Kapalı: hiçbir bildirim telefonunuza gelmez. Açmak için dokunun.',
+                      true => 'Açık. Ses ve kilit ekranı ayarları için dokunun.',
+                      null => 'Telefonun bildirim ayarlarını açmak için dokunun.',
+                    }, style: muted),
+                  ],
+                ),
+              ),
+              SizedBox(width: t.rem(0.5)),
+              Text(switch (phone) {
+                true => 'Açık ›',
+                false => 'Aç ›',
+                null => '›',
+              }, style: t.mono(t.rem(0.75), weight: FontWeight.w600, color: t.c.accent, height: 1 / 0.75)),
+            ],
+          ),
+        ),
+      ),
+      if (interests.isEmpty)
+        Text(
+          'Henüz alan seçmediniz. Ayarlar → İlgilendiğiniz Alanlar bölümünden alan seçince burada her alan için '
+          'bildirim tercihi yapabilirsiniz.',
+          style: muted,
+        ),
+      for (final area in interests)
+        Container(
+          padding: EdgeInsets.all(t.rem(0.75)),
+          decoration: card,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(area.label, style: title),
+              if (area == Area.security) ...[
+                SizedBox(height: t.rem(0.5)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Kritik açık uyarıları', style: t.text(t.rem(0.75), weight: FontWeight.w600)),
+                          SizedBox(height: t.rem(0.125)),
+                          Text(
+                            'Aktif olarak istismar edilen ve kritik puanlı güvenlik açıkları. Haber '
+                            'bildirimlerinden ayrıdır.',
+                            style: muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(width: t.rem(0.5)),
+                    TpToggle(
+                      value: prefs.securityAlerts,
+                      onChanged: (v) => ref.read(notificationPrefsProvider.notifier).setSecurityAlerts(v),
+                    ),
+                  ],
+                ),
+                SizedBox(height: t.rem(0.625)),
+                Text('Haberler', style: t.text(t.rem(0.75), weight: FontWeight.w600)),
+              ],
+              SizedBox(height: t.rem(0.375)),
+              levels(area),
+            ],
+          ),
+        ),
+      Text(
+        'Tümü: alandaki her yeni haber ve yazı. Önemli: büyük ürün ve model lansmanları, geniş kitleyi '
+        'ilgilendiren gelişmeler (günde birkaç bildirim). Kapalı: bu alandan haber bildirimi gelmez.',
+        style: muted,
+      ),
+    ]);
   }
 }
