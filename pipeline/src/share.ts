@@ -5,6 +5,7 @@ import { SCHEMA_VERSION } from './types.ts';
 import { areaLabel } from './areas.ts';
 import { isOwnImage } from './images.ts';
 import { isPromo } from './promo.ts';
+import { repairContent } from './content.ts';
 import { fetchJson, log, mapLimit, previousReadFailed } from './util.ts';
 
 /**
@@ -79,9 +80,11 @@ export function updateArchive(previous: Map<string, NewsItem>, current: NewsItem
   }
   const minTime = now.getTime() - ARCHIVE_DAYS * 86_400_000;
   return [...merged.values()]
-    // Reklam ve tanıtım içerikleri arşivden de çıkarılır; haberin kendi görseli olmayan görseller kaldırılır.
+    // Reklam, tanıtım ve konu dışı (film, dizi) içerikler arşivden de çıkarılır; haberin kendi görseli olmayan görseller kaldırılır.
     .filter((n) => readable(n) && !isPromo(n) && Date.parse(n.publishedAt) >= minTime)
     .map((n) => (n.imageUrl && !isOwnImage(n.imageUrl, n.publishedAt) ? { ...n, imageUrl: null } : n))
+    // Cümle ortasından bölünmüş paragraflar arşivdeki eski haberlerde de birleştirilir.
+    .map((n) => (n.content ? { ...n, content: repairContent(n.content) } : n))
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 }
 
@@ -171,8 +174,6 @@ const AREA_COLORS: Record<string, string> = {
   gamedev: '#7942BA',
   os: '#1F8A8A',
   network: '#B07D0E',
-  programming: '#C0392B',
-  business: '#52667A',
 };
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];

@@ -15,6 +15,7 @@ import { reserveRequests, type LlmClient } from './llm.ts';
 import { applyCategories, polishState, translatePending, type TranslateSummary } from './translate.ts';
 import { cleanNewsImages, isOwnImage, knownImage } from './images.ts';
 import { promoReason } from './promo.ts';
+import { repairContent } from './content.ts';
 import { buildWeekly, type Weekly } from './weekly.ts';
 import { runEditor, type EditorSummary } from './writer.ts';
 import type { AiModel, Envelope, FeedSource, Meta, Paper, RawNews, Repo, SourceStatus, State, Vulnerability } from './types.ts';
@@ -315,6 +316,8 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   }
   // Terim düzeltmeleri (ör. "kırılganlık" → "güvenlik açığı") ve CISA açık adlarının sözlükle çevirisi.
   polishState(state);
+  // Cümle ortasından bölünmüş paragraflar birleştirilir (önceden yayımlanmış haberler de düzelir; bkz. repairParagraphs).
+  for (const item of state.news) if (item.content) item.content = repairContent(item.content);
   // Özeti yazılmış modellerin kart metnini yayımlamaya gerek yok.
   for (const model of state.models) if (model.translated) model.cardExcerpt = '';
   // Editörün Türkçe başlıklarıyla reklam denetimi bir kez daha; ardından görseller: yalnızca haberin kendi görseli
@@ -390,7 +393,7 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
   return { state: output, ...published };
 }
 
-/** Reklam ve tanıtım içeriklerini (bkz. promo.ts) yayından çıkarır. */
+/** Reklam, tanıtım ve konu dışı içerikleri (bkz. promo.ts) yayından çıkarır. */
 function removePromotions(state: State): void {
   const removed: string[] = [];
   state.news = state.news.filter((n) => {
@@ -398,7 +401,7 @@ function removePromotions(state: State): void {
     if (reason) removed.push(`${reason}: ${n.titleOriginal.slice(0, 80)}`);
     return reason === null;
   });
-  if (removed.length > 0) log.info(`Reklam/tanıtım olarak ayıklanan ${removed.length} haber:\n  ${removed.slice(0, 40).join('\n  ')}`);
+  if (removed.length > 0) log.info(`Reklam, tanıtım ya da konu dışı (film, dizi) olarak ayıklanan ${removed.length} haber:\n  ${removed.slice(0, 40).join('\n  ')}`);
 }
 
 /** Editör yokken: bu çalışmada ilk kez görülen ve görseli olmayan haberlerin sayfasından kapak görselini okur. */

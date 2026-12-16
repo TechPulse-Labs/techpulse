@@ -119,6 +119,63 @@ export function splitParagraphs(value: unknown, max = 2400): string[] {
     .filter((p) => p.length > 0);
 }
 
+/** Paragraf cümle ortasında bitiyor mu? Liste satırları ("• ...", "Risk Seviyesi: Yüksek") bitmiş sayılır. */
+function endsMidSentence(paragraph: string): boolean {
+  const text = paragraph.trim();
+  if (!text || text.startsWith('•') || /^[^:]{2,40}: /u.test(text)) return false;
+  return !/[.!?…:;"”’')\]]$/u.test(text);
+}
+
+/** En fazla altı kelimelik, cümle sonu noktalaması olmayan kısa parça (ör. "shadow copy"). */
+function isFragment(paragraph: string): boolean {
+  const text = paragraph.trim();
+  return text.length > 0 && text.split(/\s+/u).length <= 6 && !/[.!?…]$/u.test(text);
+}
+
+function startsLower(paragraph: string): boolean {
+  return /^['"‘“(]?\p{Ll}/u.test(paragraph.trim());
+}
+
+/**
+ * Editör ara sıra bir cümleyi, içindeki tırnaklı bir ifadenin çevresinden bölüp ayrı paragraflar yazıyor: "... bilinen
+ * bir açık kaynak projesinin", "shadow copy", "türeviyse, otomatik güvenlik kapıları bunu yakalamalıydı." (ifadenin
+ * çift tırnakları yanıtta paragraf sınırı sanılıyor). Uygulamada cümle üç ayrı paragraf olarak görünüyordu. Cümle
+ * ortasında biten paragraf sonrakiyle birleştirilir, aradaki kısa parça tek tırnak içine alınır. Kelimenin ortasında
+ * kesilmiş ve sonraki paragrafı büyük harfle yeni bir cümleyle başlayan metne dokunulmaz (birleştirmek yanlış olur).
+ * Yanıta sızan şema adları ("heading_alt") atılır.
+ */
+export function repairParagraphs(paragraphs: string[]): string[] {
+  const list = paragraphs.filter((p) => !/^[a-z]+(?:_[a-z]+)+$/u.test(p.trim()));
+  const out: string[] = [];
+  let i = 0;
+  while (i < list.length) {
+    let current = list[i];
+    i++;
+    while (i < list.length && endsMidSentence(current)) {
+      const next = list[i];
+      const after = list[i + 1];
+      if (isFragment(next) && after !== undefined && startsLower(after)) {
+        current = `${current.trimEnd()} '${next.trim()}' ${after.trimStart()}`;
+        i += 2;
+      } else if (startsLower(next) || (isFragment(next) && i === list.length - 1)) {
+        current = `${current.trimEnd()} ${next.trimStart()}`;
+        i += 1;
+      } else {
+        break;
+      }
+    }
+    out.push(current);
+  }
+  return out;
+}
+
+/** Bir haber metninin bütün bölümlerinde [repairParagraphs] uygular (önceden yayımlanmış haberler için). */
+export function repairContent(content: ArticleContent): ArticleContent {
+  const fixMode = (mode: ModeText | null): ModeText | null =>
+    mode ? { ...mode, sections: mode.sections.map((s) => ({ ...s, paragraphs: repairParagraphs(s.paragraphs) })) } : mode;
+  return { ...content, simple: fixMode(content.simple)!, technical: fixMode(content.technical) };
+}
+
 const GENERIC_HEADINGS = new Set(
   ['ne oldu', 'neden önemli', 'bu neden önemli', 'arka plan', 'detaylar', 'ayrıntılar', 'sonuç', 'özet', 'giriş', 'teknik ayrıntılar', 'kimler etkileniyor', 'teknik analiz', 'teknik özet']
 );
@@ -140,10 +197,10 @@ export function cleanSections(list: unknown, maxSections = 8): ContentSection[] 
     const s = (raw ?? {}) as SectionOut;
     const heading = stripMarks(cleanLine(s.heading, 90)).replace(/[.:]$/, '');
     const paras = (Array.isArray(s.paragraphs) ? s.paragraphs : typeof s.paragraphs === 'string' ? [s.paragraphs] : [])
-      .flatMap((p) => splitParagraphs(p))
-      .slice(0, 8);
-    if (paras.length === 0) continue;
-    out.push({ heading: heading && !isGenericHeading(heading) ? heading : '', paragraphs: paras });
+      .flatMap((p) => splitParagraphs(p));
+    const repaired = repairParagraphs(paras).slice(0, 8);
+    if (repaired.length === 0) continue;
+    out.push({ heading: heading && !isGenericHeading(heading) ? heading : '', paragraphs: repaired });
     if (out.length === maxSections) break;
   }
   return out;

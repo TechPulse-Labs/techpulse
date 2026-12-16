@@ -1,4 +1,4 @@
-import { anthropicClient, geminiClient, type LlmClient } from './llm.ts';
+import { anthropicClient, GEMINI_DEFAULT_MODELS, geminiClient, isOverflowModel, type LlmClient } from './llm.ts';
 import { pythonTranslator } from './mt.ts';
 import { runPipeline } from './pipeline.ts';
 import { log } from './util.ts';
@@ -13,8 +13,12 @@ import { log } from './util.ts';
  *   MT_DISABLED=1         Çeviriyi kapatır (ör. Python kurulu olmayan bir bilgisayarda deneme)
  *   MT_PYTHON, MT_MODEL   Python yorumlayıcısı ve çeviri modeli
  *   GEMINI_API_KEY        Varsa Türkçe metinleri Google Gemini yazar (Google AI Studio ücretsiz katmanı)
- *   GEMINI_MODELS         Sırayla kullanılacak Gemini modelleri, virgülle (varsayılan: gemini-3.5-flash-lite,gemini-3.1-flash-lite)
- *   AI_MAX_REQUESTS       Bir çalışmada Gemini'ye gönderilecek en fazla istek (varsayılan: 150)
+ *   GEMINI_MODELS         Sırayla kullanılacak modeller, virgülle (varsayılan: gemini-3.5-flash-lite,gemini-3.1-flash-lite,
+ *                         gemma-4-31b-it)
+ *   AI_MAX_REQUESTS       Bir çalışmada günlük kotası dar Gemini modellerine (Flash-Lite) gönderilecek en fazla istek
+ *                         (varsayılan: 150)
+ *   AI_OVERFLOW_REQUESTS  Flash-Lite payı bitince yedek modele (Gemma 4, günde 14.400 istek) ayrıca gönderilebilecek
+ *                         en fazla istek (varsayılan: 35)
  *   ANTHROPIC_API_KEY     Gemini anahtarı yoksa Türkçe metinleri Claude yazar; ikisi de yoksa OPUS-MT çevirir
  *   AI_PROVIDER           İkisi de tanımlıysa hangisi kullanılsın: gemini (varsayılan) veya anthropic
  *   AI_MODEL              Claude modeli (varsayılan: claude-haiku-5-5)
@@ -27,11 +31,18 @@ function editorClient(): LlmClient | null {
   const anthropic = process.env.ANTHROPIC_API_KEY?.trim();
   const preferAnthropic = process.env.AI_PROVIDER === 'anthropic';
   if (gemini && !(preferAnthropic && anthropic)) {
-    const models = (process.env.GEMINI_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+    const listed = (process.env.GEMINI_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+    const models = listed.length > 0 ? listed : GEMINI_DEFAULT_MODELS;
+    // Kod değişikliğiyle (push) başlayan deneme çalışmaları yalnızca yedek modelle (Gemma) yazar: Flash-Lite'ın günlük
+    // kotasından yemez ve yedek modelin bu projede çalıştığı her kod değişikliğinde denenmiş olur. Denemenin yazdığı
+    // haberler yayımlanmaz, yalnızca ci-data dalına gider.
+    const trial = process.env.GITHUB_EVENT_NAME === 'push' && models.some(isOverflowModel);
+    if (trial) log.info('Deneme çalışması: haberler yedek modelle (Gemma) yazılıyor.');
     return geminiClient({
       apiKey: gemini,
-      models: models.length > 0 ? models : undefined,
-      maxRequests: Number.parseInt(process.env.AI_MAX_REQUESTS || '150', 10),
+      models,
+      maxRequests: trial ? 0 : Number.parseInt(process.env.AI_MAX_REQUESTS || '150', 10),
+      overflowRequests: Number.parseInt(process.env.AI_OVERFLOW_REQUESTS || '35', 10),
     });
   }
   return anthropic ? anthropicClient({ apiKey: anthropic, model: process.env.AI_MODEL || undefined }) : null;

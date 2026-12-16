@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { extractArticle } from '../src/article.ts';
-import { anthropicClient, geminiClient, geminiSchema, LlmFatalError, reserveRequests, type LlmClient, type LlmRequest } from '../src/llm.ts';
+import { anthropicClient, geminiClient, geminiSchema, LlmFatalError, parseJsonText, reserveRequests, type LlmClient, type LlmRequest } from '../src/llm.ts';
 import { runPipeline, type Fetchers } from '../src/pipeline.ts';
 import { FEEDS } from '../src/sources/feeds.ts';
 import { cleanReadme } from '../src/sources/github.ts';
@@ -772,7 +772,13 @@ describe('Claude API istemcisi', () => {
         { status: 200, body: ok() },
         { status: 429, body: quota('GenerateRequestsPerDayPerProjectPerModel-FreeTier') },
       ]);
-      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep });
+      const client = geminiClient({
+        apiKey: 'k',
+        models: ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
+        fetchImpl: impl,
+        minIntervalMs: 0,
+        sleepImpl: noSleep,
+      });
       await client.complete(request);
       assert.match(calls[1].url, /gemini-3\.1-flash-lite/);
       assert.equal(client.model, 'gemini-3.1-flash-lite');
@@ -809,7 +815,86 @@ describe('Claude API istemcisi', () => {
       ]);
       const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep });
       await client.complete(request);
-      assert.ok(calls.slice(1).every((c) => /gemini-3\.1-flash-lite/.test(c.url)));
+      assert.ok(calls.slice(1).every((c) => !/gemini-3\.5-flash-lite/.test(c.url)));
+    });
+
+    it('Flash-Lite payı bitince Gemma 4 ile sürer, toplam bütçeyi aşmaz', async () => {
+      const { impl, calls } = fakeFetch(Array.from({ length: 5 }, () => ({ status: 200, body: ok() })));
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 2, overflowRequests: 2 });
+      assert.equal(client.requestsLeft, 4);
+      for (let i = 0; i < 4; i++) await client.complete(request);
+      assert.deepEqual(calls.map((c) => /models\/([^:]+)/.exec(c.url)![1]), [
+        'gemini-3.5-flash-lite',
+        'gemini-3.5-flash-lite',
+        'gemma-4-31b-it',
+        'gemma-4-31b-it',
+      ]);
+      assert.equal(client.model, 'gemma-4-31b-it');
+      assert.equal(client.requestsLeft, 0);
+      const limit = await client.complete(request).catch((e: unknown) => e);
+      assert.ok(limit instanceof LlmFatalError && limit.runLimit);
+    });
+
+    it('iki Flash-Lite modelinin günlük kotası dolunca Gemma 4 ile sürer', async () => {
+      const daily = { status: 429, body: quota('GenerateRequestsPerDayPerProjectPerModel-FreeTier') };
+      const { impl, calls } = fakeFetch([daily, daily, { status: 200, body: ok() }]);
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 25, overflowRequests: 35 });
+      const res = await client.complete<{ description: string }>(request);
+      assert.equal(res.data.description, 'Açıklama');
+      assert.match(calls[2].url, /gemma-4-31b-it/);
+      // Flash-Lite payından kullanılmayan istekler de yedek modele kalır.
+      assert.equal(client.requestsLeft, 57);
+    });
+
+    it('deneme çalışmasında (Flash-Lite payı 0) doğrudan Gemma 4 ile yazar', async () => {
+      const { impl, calls } = fakeFetch([{ status: 200, body: ok() }]);
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 0, overflowRequests: 12 });
+      await client.complete(request);
+      assert.match(calls[0].url, /gemma-4-31b-it/);
+      assert.equal(client.requestsLeft, 11);
+    });
+
+    it('Gemma şemayı reddederse şemayı talimata ekler, JSON bloğunu metinden çıkarır', async () => {
+      const { impl, calls } = fakeFetch([
+        { status: 500, body: { error: { code: 500, status: 'INTERNAL', message: 'Internal error encountered.' } } },
+        { status: 200, body: ok('Elbette:\n```json\n{"description":"Açıklama"}\n```') },
+      ]);
+      const client = geminiClient({ apiKey: 'k', models: ['gemma-4-31b-it'], fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep, maxRequests: 0, overflowRequests: 5 });
+      const res = await client.complete<{ description: string }>(request);
+      assert.equal(res.data.description, 'Açıklama');
+      const first = JSON.parse(String(calls[0].init.body));
+      const second = JSON.parse(String(calls[1].init.body));
+      assert.ok(first.generationConfig.responseJsonSchema);
+      assert.equal(second.generationConfig.responseJsonSchema, undefined);
+      assert.match(second.systemInstruction.parts[0].text, /## Yanıt biçimi/);
+    });
+
+    it('şema zorlanmayan yanıtta zorunlu alan eksikse yeniden ister', async () => {
+      const { impl, calls } = fakeFetch([
+        { status: 200, body: ok('{"başka":"alan"}') },
+        { status: 200, body: ok() },
+      ]);
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep });
+      const res = await client.complete<{ description: string }>(request);
+      assert.equal(res.data.description, 'Açıklama');
+      assert.equal(calls.length, 2);
+    });
+
+    it('bulunamayan modeli atlar', async () => {
+      const { impl, calls } = fakeFetch([
+        { status: 404, body: { error: { code: 404, message: 'models/gemini-3.5-flash-lite is not found for API version v1beta, or is not supported for generateContent.' } } },
+        { status: 200, body: ok() },
+      ]);
+      const client = geminiClient({ apiKey: 'k', fetchImpl: impl, minIntervalMs: 0, sleepImpl: noSleep });
+      await client.complete(request);
+      assert.match(calls[1].url, /gemini-3\.1-flash-lite/);
+    });
+
+    it('yanıttaki JSON nesnesini açıklama ve kod bloğu içinden de okur', () => {
+      assert.deepEqual(parseJsonText('{"a":1}'), { a: 1 });
+      assert.deepEqual(parseJsonText('```json\n{"a":2}\n```'), { a: 2 });
+      assert.deepEqual(parseJsonText('İşte yanıt: {"a":3} umarım yardımcı olur'), { a: 3 });
+      assert.throws(() => parseJsonText('yanıt yok'));
     });
 
     it('ön işler için ayrılan istekleri editöre bırakır', async () => {

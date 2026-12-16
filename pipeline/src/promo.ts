@@ -89,11 +89,16 @@ const SELF_PROMO_RULES: Rule[] = [
   ['kendi ürününü tanıtma', /\bmy (?:app|saas|startup|side project|product)\b|\b(?:app|ai app|saas) templates? for launching\b/i],
 ];
 
-/** Bağlantı adresinden anlaşılan reklam ve alışveriş sayfaları. */
+/** Bağlantı adresinden anlaşılan reklam ve alışveriş sayfaları ile konu dışı film ve dizi bölümleri. */
 const URL_RULES: Rule[] = [
   ['sponsorlu içerik', /\/(?:sponsored|sponsor-content|sponsored-content|partner-content|brandvoice|paid-post|paid-content|advertorial|promoted)(?:[/.?-]|$)/i],
   ['indirim', /\/(?:deals?|coupons?|promo-codes?|shopping|gift-guides?|buying-guides?|best-picks)(?:[/.?]|$)/i],
   ['fiyat listesi', /-fiyat-listesi(?:[-/.?]|$)|\/indirim(?:ler)?\/|-indirim-kodu/i],
+  // Oyun sitelerinin film ve dizi bölümleri (GamesRadar+'ta /entertainment/, PC Gamer'da /movies-tv/). Bu akışlardan
+  // gelen film haberleri editörün alan seçiminde "Oyun Geliştirme"ye düşüyordu (ör. "Avengers: Doomsday oyuncularına
+  // sahte senaryo verildi"). The Verge'ün /entertainment/ bölümünde oyun haberleri de (The Game Awards) bulunduğu için
+  // oradaki film ve dizi haberlerini editörün konu kuralı ayırır.
+  ['film ve dizi', /^https?:\/\/(?:www\.)?(?:gamesradar\.com\/entertainment|pcgamer\.com\/(?:movies-tv|entertainment))\//i],
 ];
 
 /** Özette geçen açık sponsorluk bildirimi. */
