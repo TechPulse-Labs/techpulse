@@ -85,6 +85,10 @@ class TpColors {
       Area.cloud: AreaColors(bg: Color(0xFF2488C2), text: Color(0xFFFFFFFF), dot: Color(0xFF2488C2)),
       Area.data: AreaColors(bg: Color(0xFF248C56), text: Color(0xFFFFFFFF), dot: Color(0xFF248C56)),
       Area.gamedev: AreaColors(bg: Color(0xFF7942BA), text: Color(0xFFFFFFFF), dot: Color(0xFF7942BA)),
+      Area.os: AreaColors(bg: Color(0xFF1F8A8A), text: Color(0xFFFFFFFF), dot: Color(0xFF1F8A8A)),
+      Area.network: AreaColors(bg: Color(0xFFB07D0E), text: Color(0xFFFFFFFF), dot: Color(0xFFB07D0E)),
+      Area.programming: AreaColors(bg: Color(0xFFC0392B), text: Color(0xFFFFFFFF), dot: Color(0xFFC0392B)),
+      Area.business: AreaColors(bg: Color(0xFF52667A), text: Color(0xFFFFFFFF), dot: Color(0xFF52667A)),
     },
   );
 
@@ -112,6 +116,10 @@ class TpColors {
       Area.cloud: AreaColors(bg: Color(0xFF3582B0), text: Color(0xFFF2F9FF), dot: Color(0xFF6BB8E6)),
       Area.data: AreaColors(bg: Color(0xFF327A55), text: Color(0xFFF2FFF8), dot: Color(0xFF66C795)),
       Area.gamedev: AreaColors(bg: Color(0xFF6A429C), text: Color(0xFFF7F2FF), dot: Color(0xFFA97EE0)),
+      Area.os: AreaColors(bg: Color(0xFF1F7373), text: Color(0xFFF0FFFF), dot: Color(0xFF5CC7C7)),
+      Area.network: AreaColors(bg: Color(0xFF94690C), text: Color(0xFFFFF8E6), dot: Color(0xFFE0B84A)),
+      Area.programming: AreaColors(bg: Color(0xFFA33A30), text: Color(0xFFFFF3F1), dot: Color(0xFFEE7A6E)),
+      Area.business: AreaColors(bg: Color(0xFF4A5B6D), text: Color(0xFFF1F5F9), dot: Color(0xFF93A8BF)),
     },
   );
 }

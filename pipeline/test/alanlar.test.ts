@@ -72,6 +72,10 @@ export const EXPECTED_SUBTOPICS: Record<string, string[]> = {
   cloud: ['Kubernetes', 'IaC ve Otomasyon', 'CI/CD Araçları', 'Bulut Servisleri', 'Kesintiler ve Güvenlik'],
   data: ['Veri Kaynakları', 'Veri Mühendisliği', 'Kütüphaneler', 'İstatistik ve Deney', 'Görselleştirme'],
   gamedev: ['Oyun Motorları', 'Grafik ve Shader', 'Fizik ve AI', 'Asset ve Araçlar', 'Mağaza'],
+  os: ['Linux', 'Windows', 'macOS', 'Çekirdek ve Sürücüler', 'Sürümler ve Destek'],
+  network: ['Protokoller', 'Ağ Donanımı', 'Kablosuz ve Mobil', 'İnternet Altyapısı', 'Ağ Yönetimi ve Güvenliği'],
+  programming: ['Dil Sürümleri', 'Derleyiciler ve Çalışma Ortamları', 'Algoritmalar', 'Kod Kalitesi', 'Öğrenme'],
+  business: ['ERP ve CRM', 'İş Zekası ve Analitik', 'Dijital Dönüşüm', 'Süreç ve Otomasyon', 'Tedarik Zinciri ve Üretim'],
 };
 
 describe('alanlar ve alt başlıklar', () => {

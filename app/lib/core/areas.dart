@@ -1,6 +1,6 @@
 import 'format.dart';
 
-/// Uygulamanın sekiz alanı ve her alanın alt başlıkları (Keşfet → alan sayfasındaki sekmeler).
+/// Uygulamanın on iki alanı ve her alanın alt başlıkları (Keşfet → alan sayfasındaki sekmeler).
 /// Kimlikler veri hattıyla (pipeline/src/areas.ts) aynıdır.
 enum Area {
   ai('Yapay Zeka'),
@@ -10,7 +10,11 @@ enum Area {
   embedded('Gömülü & Donanım'),
   cloud('Bulut & DevOps'),
   data('Veri Bilimi'),
-  gamedev('Oyun Geliştirme');
+  gamedev('Oyun Geliştirme'),
+  os('İşletim Sistemleri'),
+  network('Ağ ve İnternet'),
+  programming('Programlama Dilleri'),
+  business('İş ve Kurumsal Teknoloji');
 
   const Area(this.label);
 
@@ -26,10 +30,36 @@ enum Area {
   }
 
   /// İlgi alanı seçimi, filtre ve bildirim sırası (prototipteki `allTopics`).
-  static const List<Area> topicOrder = [ai, security, software, mobile, embedded, cloud, data, gamedev];
+  static const List<Area> topicOrder = [
+    ai,
+    security,
+    software,
+    programming,
+    mobile,
+    os,
+    network,
+    embedded,
+    cloud,
+    data,
+    business,
+    gamedev,
+  ];
 
   /// Keşfet'teki iki sütunlu alan ızgarasının sırası.
-  static const List<Area> exploreOrder = [software, mobile, ai, data, security, cloud, gamedev, embedded];
+  static const List<Area> exploreOrder = [
+    software,
+    mobile,
+    ai,
+    data,
+    security,
+    cloud,
+    programming,
+    os,
+    network,
+    business,
+    gamedev,
+    embedded,
+  ];
 
   /// İlk açılıştaki ilgi alanları.
   static const List<Area> defaultInterests = [ai, security, software];
@@ -192,6 +222,34 @@ const Map<Area, List<Subtopic>> kSubtopics = {
       'Mağaza',
       'Steam, konsol ve mobil oyun mağazaları; satış listeleri, mağaza kuralları ve gelir payı haberleri.',
     ),
+  ],
+  Area.os: [
+    Subtopic('Linux', 'Ubuntu, Fedora, Debian ve Arch gibi Linux dağıtımları, GNOME ve KDE masaüstleri, yeni sürümler.'),
+    Subtopic('Windows', 'Windows 10 ve 11, Windows Server; yeni özellikler, Insider sürümleri ve aylık güncellemeler.'),
+    Subtopic('macOS', 'Apple’ın masaüstü işletim sistemi macOS: yeni sürümler, özellikler ve Apple Silicon.'),
+    Subtopic('Çekirdek ve Sürücüler', 'Linux ve diğer işletim sistemi çekirdekleri, sürücüler, dosya sistemleri ve bellek yönetimi.'),
+    Subtopic('Sürümler ve Destek', 'Sürüm takvimleri, uzun süreli destek (LTS) sürümleri, destek sonu tarihleri ve yükseltmeler.'),
+  ],
+  Area.network: [
+    Subtopic('Protokoller', 'IP, IPv6, BGP, DNS, TCP ve QUIC gibi internet protokolleri, IETF standartları ve yönlendirme.'),
+    Subtopic('Ağ Donanımı', 'Yönlendiriciler, anahtarlar ve veri merkezi ağları; Cisco, Juniper ve Arista gibi üreticiler.'),
+    Subtopic('Kablosuz ve Mobil', 'Wi-Fi 7, 5G, 6G ve uydu internet gibi kablosuz bağlantılar, operatörler ve spektrum.'),
+    Subtopic('İnternet Altyapısı', 'Denizaltı kabloları, fiber, internet değişim noktaları, CDN’ler ve internet kesintileri.'),
+    Subtopic('Ağ Yönetimi ve Güvenliği', 'Ağ otomasyonu ve izleme, SD-WAN, VPN, sıfır güven ağları ve DDoS saldırıları.'),
+  ],
+  Area.programming: [
+    Subtopic('Dil Sürümleri', 'Python, Java, C++, C#, Go, Rust, TypeScript, Kotlin ve Swift gibi dillerin yeni sürümleri ve özellikleri.'),
+    Subtopic('Derleyiciler ve Çalışma Ortamları', 'GCC, LLVM ve Clang gibi derleyiciler; CPython, JVM, .NET ve V8 gibi çalışma ortamları.'),
+    Subtopic('Algoritmalar', 'Algoritmalar ve veri yapıları, karmaşıklık, rekabetçi programlama ve kodlama mülakatları.'),
+    Subtopic('Kod Kalitesi', 'Temiz kod, test yazma, yeniden düzenleme (refactoring), tasarım desenleri ve kod incelemesi.'),
+    Subtopic('Öğrenme', 'Programlamaya başlangıç, eğitim kaynakları, dil sıralamaları ve yazılımcı kariyeri.'),
+  ],
+  Area.business: [
+    Subtopic('ERP ve CRM', 'SAP, Oracle, Microsoft Dynamics 365 ve Salesforce gibi kurumsal kaynak planlama ve müşteri ilişkileri yazılımları.'),
+    Subtopic('İş Zekası ve Analitik', 'Power BI, Tableau ve Looker gibi iş zekası araçları, raporlama ve şirketlerde veri analitiği.'),
+    Subtopic('Dijital Dönüşüm', 'Şirketlerin dijital dönüşüm projeleri, kurumsal yapay zeka kullanımı ve BT stratejisi.'),
+    Subtopic('Süreç ve Otomasyon', 'RPA, süreç madenciliği, iş akışı araçları ve düşük kodlu (low-code) platformlar.'),
+    Subtopic('Tedarik Zinciri ve Üretim', 'Tedarik zinciri ve lojistik yazılımları, akıllı fabrikalar, Endüstri 4.0 ve dijital ikiz.'),
   ],
 };
 

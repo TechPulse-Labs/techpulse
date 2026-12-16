@@ -153,6 +153,9 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Esma');
     final prefsList = find.descendant(of: find.byType(PreferencesScreen), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.byType(TpToggle), 200, scrollable: prefsList);
+    // On iki alanla liste uzadı: anahtar ekranın alt kenarında, alttaki düğmenin arkasında kalmasın diye biraz daha kaydırılır.
+    await tester.drag(prefsList, const Offset(0, -240));
+    await settle(tester);
     await tester.tap(find.byType(TpToggle).first);
     await settle(tester);
     expect(find.text('Gösterilecek'), findsOneWidget);

@@ -16,7 +16,7 @@ export const WRITER_VERSION = 1;
 export const REPO_WRITER_VERSION = 3;
 
 /**
- * Haber yazısının biçim sürümü. 4: uygulamanın yeni arayüzü için; her haber sekiz alandan birine ve o alanın
+ * Haber yazısının biçim sürümü. 4: uygulamanın yeni arayüzü için; her haber uygulamanın alanlarından birine ve o alanın
  * bir alt başlığına yerleşir. Temel ve Teknik anlatım "Özet" paragrafıyla başlar, ardından haberin ayrıntıları
  * bölümler hâlinde gelir. Metindeki kavramlar [[anahtar|metindeki hâli]] biçiminde işaretlenir; her anahtarın
  * açıklaması (etiket, başlık, tanım, pratik örnek) `terms` alanındadır. "Olayın arka planı" ayrı bir kutudur.
@@ -44,8 +44,8 @@ export const SUBTOPIC_NAMES_VERSION = 3;
  */
 export const PAPER_WRITER_VERSION = 3;
 
-/** Uygulamadaki sekiz alan. */
-export type Area = 'ai' | 'security' | 'software' | 'mobile' | 'embedded' | 'cloud' | 'data' | 'gamedev';
+/** Uygulamadaki on iki alan. */
+export type Area = 'ai' | 'security' | 'software' | 'mobile' | 'embedded' | 'cloud' | 'data' | 'gamedev' | 'os' | 'network' | 'programming' | 'business';
 
 /** Eski uygulama sürümlerinin konu kimlikleri; yeni kayıtlarda alandan türetilir. */
 export type Category = 'ai' | 'security' | 'dev' | 'data' | 'hardware' | 'cloud' | 'mobile' | 'science' | 'industry';
@@ -215,7 +215,7 @@ export interface NewsItem {
   titleTr: string | null;
   summaryTr: string | null;
   category: Category;
-  /** Sekiz alandan biri; editör veya anahtar kelimeler belirler. Uygun alan yoksa null (uygulamada gösterilmez). */
+  /** On iki alandan biri; editör veya anahtar kelimeler belirler. Uygun alan yoksa null (uygulamada gösterilmez). */
   area: Area | null;
   /** Alanın alt başlıklarından biri (ör. "Modeller"); belirlenemediyse null. */
   subtopic: string | null;

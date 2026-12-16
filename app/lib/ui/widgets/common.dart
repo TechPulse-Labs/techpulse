@@ -633,6 +633,10 @@ TpGlyph areaGlyph(Area area) => switch (area) {
   Area.cloud => TpGlyphs.cloudCog,
   Area.gamedev => TpGlyphs.gamepad,
   Area.embedded => TpGlyphs.cpu,
+  Area.os => TpGlyphs.monitor,
+  Area.network => TpGlyphs.network,
+  Area.programming => TpGlyphs.braces,
+  Area.business => TpGlyphs.briefcase,
 };
 
 /// Ekranların altındaki boşluk (`pb-24`): alt menünün arkasında kalmasın.

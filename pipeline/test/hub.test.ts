@@ -83,7 +83,7 @@ describe('kaynaklar ve sürümler', () => {
     assert.equal(new Set(ids).size, ids.length);
     const projects = RELEASE_PROJECTS.map((p) => p.id);
     assert.equal(new Set(projects).size, projects.length);
-    for (const area of ['ai', 'security', 'software', 'mobile', 'embedded', 'cloud', 'data', 'gamedev']) {
+    for (const area of ['ai', 'security', 'software', 'mobile', 'embedded', 'cloud', 'data', 'gamedev', 'os', 'network', 'programming', 'business']) {
       const count = FEEDS.filter((f) => f.area === area && !GENERAL_SOURCE_IDS.has(f.id)).length;
       assert.ok(count >= 9, `${area} alanında yalnızca ${count} kaynak var`);
     }

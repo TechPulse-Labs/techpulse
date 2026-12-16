@@ -1,7 +1,7 @@
 import type { Area, Category } from './types.ts';
 
 /**
- * TechPulse'un sekiz alanı ve her alanın alt başlıkları. Adlar uygulamadaki Keşfet ekranıyla aynıdır (alan
+ * TechPulse'un on iki alanı ve her alanın alt başlıkları. Adlar uygulamadaki Keşfet ekranıyla aynıdır (alan
  * sayfasındaki sekmeler; bkz. app/lib/core/areas.dart). Yapay zekâ editörü her haberi bir alana ve o alanın bir alt
  * başlığına yerleştirir; editör çalışmadığında anahtar kelimelerle tahmin edilir. Aynı ad iki alanda bulunabilir
  * (ör. "Paketler" hem Web & Yazılım'da hem Mobil Geliştirme'de): alt başlık her zaman alanıyla birlikte değerlendirilir.
@@ -319,6 +319,154 @@ export const AREA_INFO: readonly AreaInfo[] = [
       },
     ],
   },
+  {
+    id: 'os',
+    label: 'İşletim Sistemleri',
+    scope: 'Masaüstü ve sunucu işletim sistemleri: Linux dağıtımları ve çekirdeği, Windows, macOS, BSD; sürümler, güncellemeler, sürücüler, dosya sistemleri ve destek sonu tarihleri. Telefon işletim sistemleri (Android, iOS) Mobil Geliştirme alanındadır.',
+    keywords: [
+      'Linux', 'Linux kernel', 'kernel', 'Windows', 'Windows 11', 'Windows 10', 'Windows Server', 'macOS', 'Ubuntu', 'Fedora',
+      'Debian', 'Arch Linux', 'Red Hat', 'RHEL', 'openSUSE', 'Linux Mint', 'FreeBSD', 'OpenBSD', 'distro', 'distribution',
+      'GNOME', 'KDE', 'Wayland', 'systemd', 'operating system', 'ChromeOS', 'Windows Update',
+    ],
+    subtopics: [
+      {
+        name: 'Linux',
+        desc: 'Linux dağıtımları (Ubuntu, Fedora, Debian, Arch, Mint, RHEL) ve masaüstü ortamları (GNOME, KDE); yeni sürümler, paket yönetimi ve Linux kullanımı.',
+        keywords: ['Ubuntu', 'Fedora', 'Debian', 'Arch Linux', 'Linux Mint', 'RHEL', 'Red Hat', 'openSUSE', 'Pop!_OS', 'elementary OS', 'distro', 'distros', 'GNOME', 'KDE', 'Plasma', 'Flatpak', 'Snap', 'Wayland', 'Linux desktop'],
+      },
+      {
+        name: 'Windows',
+        desc: 'Windows 10 ve 11, Windows Server; yeni özellikler, Insider sürümleri, aylık güncellemeler ve Windows ile ilgili sorunlar.',
+        keywords: ['Windows', 'Windows 11', 'Windows 10', 'Windows Server', 'Windows Insider', 'Windows Update', 'Copilot+ PC', 'File Explorer', 'Start menu', 'Microsoft Store', 'WSL'],
+      },
+      {
+        name: 'macOS',
+        desc: 'Apple’ın masaüstü işletim sistemi macOS: yeni sürümler ve güncellemeler, özellikler, Apple Silicon ve Mac yazılımları.',
+        keywords: ['macOS', 'Mac', 'Macs', 'MacBook', 'iMac', 'Mac mini', 'Apple Silicon', 'Finder', 'Sequoia', 'Tahoe', 'Xcode'],
+      },
+      {
+        name: 'Çekirdek ve Sürücüler',
+        desc: 'İşletim sistemi çekirdekleri (Linux, Windows NT, XNU, BSD), sürücüler, dosya sistemleri, zamanlayıcı ve bellek yönetimi gibi alt düzey konular.',
+        keywords: ['kernel', 'Linux kernel', 'Linux 6', 'Linux 7', 'driver', 'drivers', 'filesystem', 'file system', 'Btrfs', 'ext4', 'XFS', 'ZFS', 'Bcachefs', 'scheduler', 'Mesa', 'Rust for Linux', 'FreeBSD', 'OpenBSD', 'NetBSD'],
+      },
+      {
+        name: 'Sürümler ve Destek',
+        desc: 'İşletim sistemlerinin yeni sürüm takvimleri, uzun süreli destek (LTS) sürümleri, destek sonu (EOL) tarihleri ve yükseltme rehberleri.',
+        keywords: ['end of life', 'end-of-life', 'EOL', 'end of support', 'LTS', 'long-term support', 'release date', 'released', 'upgrade', 'support ends', 'extended security updates', 'ESU'],
+      },
+    ],
+  },
+  {
+    id: 'network',
+    label: 'Ağ ve İnternet',
+    scope: 'Bilgisayar ağları ve internet altyapısı: ağ protokolleri (IP, BGP, DNS, TCP), yönlendirici ve anahtar gibi ağ donanımları, Wi-Fi, 5G ve fiber bağlantılar, internet kesintileri ve denizaltı kabloları, ağ yönetimi ve ağ güvenliği.',
+    keywords: [
+      'network', 'networks', 'networking', 'internet', 'router', 'routers', 'network switch', 'BGP', 'DNS', 'IPv6', 'IPv4',
+      'TCP', 'QUIC', 'HTTP/3', 'Wi-Fi', 'WiFi', 'Wi-Fi 7', '5G', '6G', 'fiber', 'broadband', 'bandwidth', 'latency',
+      'subsea cable', 'submarine cable', 'ISP', 'telecom', 'Cisco', 'Juniper', 'Arista', 'SD-WAN', 'VPN', 'outage',
+    ],
+    subtopics: [
+      {
+        name: 'Protokoller',
+        desc: 'İnternet ve ağ protokolleri: IP, IPv6, BGP, DNS, TCP, QUIC, HTTP/3, TLS; IETF standartları ve yönlendirme.',
+        keywords: ['BGP', 'DNS', 'DNSSEC', 'IPv6', 'IPv4', 'TCP', 'UDP', 'QUIC', 'HTTP/3', 'RFC', 'IETF', 'routing', 'RPKI', 'MPLS', 'OSPF', 'protocol', 'protocols'],
+      },
+      {
+        name: 'Ağ Donanımı',
+        desc: 'Yönlendiriciler, anahtarlar, güvenlik duvarları ve veri merkezi ağ donanımları; Cisco, Juniper, Arista, Nokia gibi üreticilerin ürünleri.',
+        keywords: ['router', 'routers', 'switch', 'switches', 'Cisco', 'Juniper', 'Arista', 'Nokia', 'Ericsson', 'Huawei', 'HPE Aruba', 'Ubiquiti', 'MikroTik', 'Ethernet', '400G', '800G', 'optical', 'transceiver', 'data center network'],
+      },
+      {
+        name: 'Kablosuz ve Mobil',
+        desc: 'Wi-Fi 7, 5G, 6G ve uydu internet gibi kablosuz bağlantı teknolojileri, mobil operatörler ve spektrum.',
+        keywords: ['Wi-Fi', 'WiFi', 'Wi-Fi 7', 'Wi-Fi 8', '5G', '6G', 'LTE', 'spectrum', 'Starlink', 'satellite', 'mobile operator', 'carrier', 'carriers', 'Open RAN', 'wireless'],
+      },
+      {
+        name: 'İnternet Altyapısı',
+        desc: 'İnternetin fiziksel ve küresel altyapısı: denizaltı kabloları, fiber, internet değişim noktaları, CDN’ler, internet kesintileri ve sansür ölçümleri.',
+        keywords: ['subsea cable', 'submarine cable', 'undersea cable', 'fiber', 'fibre', 'broadband', 'IXP', 'internet exchange', 'CDN', 'outage', 'outages', 'shutdown', 'internet shutdown', 'connectivity', 'ISP', 'peering'],
+      },
+      {
+        name: 'Ağ Yönetimi ve Güvenliği',
+        desc: 'Ağ yönetimi, otomasyon ve izleme; SD-WAN, SASE, VPN, sıfır güven ağları ve ağ katmanındaki saldırılar (DDoS gibi).',
+        keywords: ['SD-WAN', 'SASE', 'VPN', 'zero trust', 'firewall', 'firewalls', 'DDoS', 'network automation', 'network monitoring', 'observability', 'NetOps', 'SNMP', 'packet', 'packets'],
+      },
+    ],
+  },
+  {
+    id: 'programming',
+    label: 'Programlama Dilleri',
+    scope: 'Programlama dilleri ve dillerin kendisi: Python, Java, C ve C++, C#, Go, Rust, JavaScript ve TypeScript, Kotlin, Swift gibi dillerin yeni sürümleri ve özellikleri, derleyiciler ve çalışma ortamları, algoritmalar ve kod yazma pratikleri. Web çatıları ve paket ekosistemleri Web & Yazılım alanındadır.',
+    keywords: [
+      'programming language', 'programming languages', 'programming', 'Python', 'Java', 'JDK', 'C++', 'C#', 'Golang',
+      'Rust', 'TypeScript', 'JavaScript', 'Kotlin', 'Swift', 'Ruby', 'PHP', 'Zig', 'Haskell', 'compiler', 'compilers', 'LLVM',
+      'GCC', 'interpreter', 'runtime', 'algorithm', 'algorithms', '.NET',
+    ],
+    subtopics: [
+      {
+        name: 'Dil Sürümleri',
+        desc: 'Programlama dillerinin yeni sürümleri ve eklenen dil özellikleri: Python, Java, C++, C#, Go, Rust, TypeScript, Kotlin, Swift, Ruby ve PHP.',
+        keywords: ['Python 3', 'Java 2', 'JDK', 'C++26', 'C++23', 'C# 14', 'Go 1', 'Rust 1', 'TypeScript 6', 'TypeScript 7', 'Kotlin 2', 'Swift 6', 'Ruby 3', 'Ruby 4', 'PHP 8', 'PHP 9', 'released', 'release', 'language feature', 'proposal', 'PEP', 'JEP'],
+      },
+      {
+        name: 'Derleyiciler ve Çalışma Ortamları',
+        desc: 'Derleyiciler (GCC, LLVM, Clang), yorumlayıcılar ve sanal makineler (CPython, JVM, .NET CLR, V8), çöp toplama ve performans.',
+        keywords: ['compiler', 'compilers', 'GCC', 'LLVM', 'Clang', 'CPython', 'PyPy', 'JVM', 'GraalVM', 'CLR', 'V8', 'WebAssembly', 'Wasm', 'JIT', 'garbage collection', 'garbage collector', 'GC', 'interpreter', 'runtime'],
+      },
+      {
+        name: 'Algoritmalar',
+        desc: 'Algoritmalar ve veri yapıları, karmaşıklık, rekabetçi programlama ve kodlama mülakatları.',
+        keywords: ['algorithm', 'algorithms', 'data structure', 'data structures', 'sorting', 'hash table', 'graph', 'dynamic programming', 'complexity', 'Big O', 'LeetCode', 'competitive programming', 'Advent of Code', 'coding interview'],
+      },
+      {
+        name: 'Kod Kalitesi',
+        desc: 'Temiz kod, test yazma, yeniden düzenleme (refactoring), tasarım desenleri, kod incelemesi ve yazılımcı verimliliği.',
+        keywords: ['clean code', 'refactoring', 'refactor', 'unit test', 'unit tests', 'unit testing', 'TDD', 'design pattern', 'design patterns', 'code review', 'linter', 'type checking', 'technical debt', 'best practices'],
+      },
+      {
+        name: 'Öğrenme',
+        desc: 'Programlamaya başlangıç, eğitim kaynakları, dil öğrenme rehberleri, popüler dil sıralamaları ve yazılımcı kariyeri.',
+        keywords: ['tutorial', 'tutorials', 'beginner', 'beginners', 'learn', 'learning', 'course', 'TIOBE', 'Stack Overflow survey', 'developer survey', 'career', 'bootcamp', 'roadmap'],
+      },
+    ],
+  },
+  {
+    id: 'business',
+    label: 'İş ve Kurumsal Teknoloji',
+    scope: 'Şirketlerin teknolojiyi nasıl kullandığı: ERP ve CRM gibi kurumsal yazılımlar (SAP, Oracle, Microsoft Dynamics, Salesforce), iş zekası ve veri analitiği, dijital dönüşüm, süreç otomasyonu, tedarik zinciri ve akıllı üretim (Endüstri 4.0), BT yönetimi. Yönetim bilişim sistemleri ve endüstri mühendisliği okurlarına yöneliktir.',
+    keywords: [
+      'ERP', 'CRM', 'SAP', 'S/4HANA', 'Oracle', 'Dynamics 365', 'Salesforce', 'Workday', 'ServiceNow', 'enterprise', 'CIO',
+      'CIOs', 'digital transformation', 'business intelligence', 'BI', 'Power BI', 'Tableau', 'analytics', 'supply chain',
+      'manufacturing', 'Industry 4.0', 'automation', 'RPA', 'process mining', 'logistics', 'startup', 'startups',
+    ],
+    subtopics: [
+      {
+        name: 'ERP ve CRM',
+        desc: 'Kurumsal kaynak planlama (ERP) ve müşteri ilişkileri yönetimi (CRM) yazılımları: SAP, Oracle, Microsoft Dynamics 365, Salesforce, Workday; yeni sürümler, geçiş projeleri ve lisans değişiklikleri.',
+        keywords: ['ERP', 'CRM', 'SAP', 'S/4HANA', 'RISE with SAP', 'Oracle', 'NetSuite', 'Dynamics 365', 'Salesforce', 'Workday', 'HCM', 'Odoo', 'Infor', 'Epicor'],
+      },
+      {
+        name: 'İş Zekası ve Analitik',
+        desc: 'İş zekası (BI) ve veri analitiği: Power BI, Tableau, Looker, Qlik gibi araçlar, raporlama, karar destek ve kurumların veriyi kullanması.',
+        keywords: ['business intelligence', 'BI', 'Power BI', 'Tableau', 'Looker', 'Qlik', 'analytics', 'dashboard', 'dashboards', 'reporting', 'KPI', 'KPIs', 'data-driven', 'Microsoft Fabric', 'Snowflake', 'Databricks'],
+      },
+      {
+        name: 'Dijital Dönüşüm',
+        desc: 'Şirketlerin dijital dönüşüm projeleri, kurumsal yapay zeka kullanımı, BT stratejisi, BT bütçeleri ve CIO’ların gündemi.',
+        keywords: ['digital transformation', 'CIO', 'CIOs', 'IT leaders', 'IT strategy', 'IT budget', 'IT spending', 'enterprise AI', 'modernization', 'legacy', 'Gartner', 'IDC', 'Forrester', 'adoption'],
+      },
+      {
+        name: 'Süreç ve Otomasyon',
+        desc: 'İş süreçleri yönetimi ve otomasyonu: RPA, süreç madenciliği (process mining), iş akışı araçları, düşük kodlu (low-code) platformlar ve kurumsal ajanlar.',
+        keywords: ['RPA', 'robotic process automation', 'process mining', 'workflow', 'workflows', 'BPM', 'low-code', 'no-code', 'UiPath', 'Celonis', 'ServiceNow', 'Power Automate', 'automation', 'Lean', 'Six Sigma'],
+      },
+      {
+        name: 'Tedarik Zinciri ve Üretim',
+        desc: 'Tedarik zinciri ve lojistik yazılımları, akıllı fabrikalar, Endüstri 4.0, MES, dijital ikiz, planlama ve stok yönetimi.',
+        keywords: ['supply chain', 'logistics', 'warehouse', 'inventory', 'procurement', 'manufacturing', 'manufacturer', 'factory', 'factories', 'smart factory', 'Industry 4.0', 'MES', 'digital twin', 'demand planning', 'forecasting'],
+      },
+    ],
+  },
 ];
 
 export const AREA_IDS: readonly Area[] = AREA_INFO.map((a) => a.id);
@@ -372,15 +520,20 @@ export function categoryFromArea(area: Area): Category {
       return 'security';
     case 'software':
     case 'gamedev':
+    case 'os':
+    case 'programming':
       return 'dev';
     case 'data':
       return 'data';
     case 'embedded':
       return 'hardware';
     case 'cloud':
+    case 'network':
       return 'cloud';
     case 'mobile':
       return 'mobile';
+    case 'business':
+      return 'industry';
   }
 }
 
