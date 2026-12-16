@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../core/areas.dart';
 import '../core/format.dart';
+import '../state/custom_areas.dart';
 import '../state/providers.dart';
 import 'models.dart';
 
@@ -40,18 +41,20 @@ class FilePickerBackupIo implements BackupIo {
 String backupFileName(DateTime now) => 'techpulse-yedek-${Fmt.isoDay(now)}.json';
 String pdfFileName(DateTime now) => 'techpulse-notlar-${Fmt.isoDay(now)}.pdf';
 
-/// `{app, version, exportedAt, interests, savedItems}`; her kayıtta haberin tamamı da bulunur.
+/// `{app, version, exportedAt, interests, customAreas, savedItems}`; her kayıtta haberin tamamı da bulunur.
 String buildBackupJson({
   required List<Area> interests,
   required List<SavedEntry> entries,
   required DateTime now,
   required String version,
+  List<CustomArea> customAreas = const [],
 }) {
   final payload = {
     'app': 'TechPulse',
     'version': version,
     'exportedAt': now.toUtc().toIso8601String(),
     'interests': interests.map((a) => a.label).toList(),
+    if (customAreas.isNotEmpty) 'customAreas': [for (final a in customAreas) a.toJson()],
     'savedItems': [
       for (var i = 0; i < entries.length; i++)
         {
@@ -72,12 +75,15 @@ String buildBackupJson({
 }
 
 class RestoredBackup {
-  const RestoredBackup({required this.entries, required this.interests});
+  const RestoredBackup({required this.entries, required this.interests, this.customAreas});
 
   final List<SavedEntry> entries;
 
   /// Yedekte alan seçimi yoksa null.
   final List<Area>? interests;
+
+  /// Yedekte kendi alanları yoksa null (eski yedekler).
+  final List<CustomArea>? customAreas;
 }
 
 /// Yedeği okur. TechPulse yedeği değilse [FormatException] fırlatır.
@@ -131,7 +137,9 @@ RestoredBackup parseBackup(String body, DateTime now) {
     interests = rawInterests.map((v) => Area.fromLabel(v) ?? Area.fromId(v)).whereType<Area>().toList();
     if (interests.isEmpty) interests = null;
   }
-  return RestoredBackup(entries: entries, interests: interests);
+  final rawCustom = decoded['customAreas'];
+  final customAreas = rawCustom is List<dynamic> ? [for (final raw in rawCustom) ?CustomArea.fromJson(raw)] : null;
+  return RestoredBackup(entries: entries, interests: interests, customAreas: customAreas);
 }
 
 /// Kaydedilenler ve çalışma notları: A4, prototipteki düzen ve renklerle; Türkçe harfler korunur.

@@ -1,16 +1,20 @@
 @Tags(['screenshots'])
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:techpulse/app.dart';
 import 'package:techpulse/core/config.dart';
 import 'package:techpulse/data/local_store.dart';
+import 'package:techpulse/state/custom_areas.dart';
 import 'package:techpulse/state/providers.dart';
 import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
 import 'package:techpulse/ui/home/news_card.dart';
 import 'package:techpulse/ui/onboarding.dart';
+import 'package:techpulse/ui/topic_picker.dart';
 import 'package:techpulse/ui/widgets/common.dart';
 
 import '../helpers.dart';
@@ -199,6 +203,48 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'güvenlik');
       await settle(tester);
       await shot(tester, '30_search');
+    });
+
+    testWidgets('kendi alanları: Keşfet, alan sayfası ve ekleme penceresi ($suffix)', (tester) async {
+      usePhoneSize(tester);
+      await preloadFixtureImages(tester);
+      final custom = [CustomArea.typed('Databricks'), CustomArea.typed('NoSQL'), CustomArea.typed('Steam')];
+      await tester.pumpWidget(
+        await buildTestApp(
+          prefs: {
+            ...theme,
+            PrefKeys.interests: <String>['ai', 'data'],
+            PrefKeys.customAreas: jsonEncode([for (final a in custom) a.toJson()]),
+          },
+          images: true,
+        ),
+      );
+      await settle(tester, frames: 20);
+      await tester.tap(find.text('Keşfet').last);
+      await settle(tester);
+      await tester.scrollUntilVisible(find.text('Kendi alanını ekle'), 300, scrollable: find.byType(Scrollable).last);
+      await tester.drag(find.byType(Scrollable).last, const Offset(0, 180));
+      await settle(tester);
+      await shot(tester, '31_explore_custom_areas');
+      await tapIn(tester, find.text('Databricks'));
+      await shot(tester, '32_custom_hub');
+      await tester.tap(find.text('Keşfet').last);
+      await settle(tester);
+
+      await tester.tap(find.text('Ayarlar').last);
+      await settle(tester);
+      await tester.tap(find.text('İlgilendiğiniz Alanlar'));
+      await settle(tester);
+      await shot(tester, '33_interests_custom');
+      await tester.tap(find.text('Kendi alanını ekle'));
+      await settle(tester);
+      await shot(tester, '34_topic_picker');
+      await tester.drag(find.byType(TopicPicker), const Offset(0, -500));
+      await settle(tester);
+      await shot(tester, '34b_topic_picker_groups');
+      await tester.enterText(find.descendant(of: find.byType(TopicPicker), matching: find.byType(TextField)), 'veri');
+      await settle(tester);
+      await shot(tester, '35_topic_picker_typing');
     });
 
     testWidgets('ayarlar, okuma geçmişi ve bildirimler ($suffix)', (tester) async {

@@ -22,7 +22,8 @@ Teknolojideki önemli gelişmelerin çoğu İngilizce yayımlanıyor ve onlarca 
 
 ## Özellikler
 
-- **Kişisel akış:** On iki alan arasından ilgilendiklerinizi seçin. "Sizin İçin" yalnızca bunları, "Tümü" her şeyi gösterir.
+- **Kişisel akış:** On alan arasından ilgilendiklerinizi seçin. "Sizin İçin" yalnızca bunları, "Tümü" her şeyi gösterir.
+- **Kendi alanınız:** Listede olmayan bir konuyu (Node.js, NoSQL, Kubernetes …) yazın ya da 200'ü aşkın öneriden seçin; uygulama o konuyu anlatan haberleri sizin için ayırır. Yazdığınız kelime telefondan çıkmaz.
 - **İki derinlikte okuma:** Her haber kısa bir özetle açılır. Temel ve Teknik mod arasında tek dokunuşla geçilir, metindeki kavramlara dokununca açıklaması gelir.
 - **Keşfet:** Uygulamanın tamamında arama, haftalık özet ve her alan için konu sekmeleri: her sekmede yalnızca o konuyu anlatan haberler; siber güvenlikte OWASP Top 10.
 - **Kaydet ve not al:** Kaydedilen haberler internetsiz de açılır. Haberlere not ekleyebilir, notlarınızı PDF ya da yedek dosyası olarak dışa aktarabilirsiniz.

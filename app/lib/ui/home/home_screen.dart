@@ -85,6 +85,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
     final filter = ref.watch(homeFilterProvider);
     final news = ref.watch(newsProvider);
     final now = ref.watch(clockProvider)();
+    // "Sizin İçin": seçili alanlar ve kendi alanları (ör. "Node.js"); kendi alanlarının haberleri ayrı isolate'ta bulunur.
+    final customAreas = ref.watch(customAreasProvider);
+    final customMatches = customAreas.isEmpty ? null : ref.watch(customMatchesProvider).value;
     // "1 ay" filtresinde 30 günlük, "1 yıl" filtresinde bir yıllık arşiv kartları da listelenir.
     final items = homeFeed(
       ref.watch(switch (filter.time) {
@@ -97,13 +100,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
       time: filter.time,
       sort: filter.sort,
       now: now,
+      custom: customMatches == null || customAreas.isEmpty
+          ? null
+          : (n) => customAreas.any((a) => customMatches.matches(a, n)),
     );
     final unread = visibleNotifications(ref).any((n) => n.unread);
 
     final greeting = settings.name.isEmpty ? Fmt.greeting(now) : '${Fmt.greeting(now)}, ${settings.name}';
     final subtitle = tab == HomeTab.all
         ? 'Tüm alanlarda ${items.length} güncel gelişme listeleniyor'
-        : settings.interests.isNotEmpty
+        : settings.interests.isNotEmpty || customAreas.isNotEmpty
         ? 'Seçili alanlarınızda ${items.length} güncel gelişme var'
         : 'Henüz ilgi alanı seçilmedi';
 
@@ -114,7 +120,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SingleTickerProvid
       feed = const _FeedMessage('Akış yüklenemedi. İnternet bağlantınızı kontrol edip aşağı çekerek yenileyin.');
     } else if (items.isEmpty) {
       feed = _FeedMessage(
-        tab == HomeTab.forYou && settings.interests.isEmpty
+        tab == HomeTab.forYou && settings.interests.isEmpty && customAreas.isEmpty
             ? 'Henüz ilgi alanı seçmediniz. Ayarlar’dan alan seçebilir veya Tümü sekmesine geçebilirsiniz.'
             : 'Seçili kriterlere uygun yeni içerik bulunmuyor.',
       );

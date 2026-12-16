@@ -14,9 +14,11 @@ import '../../core/theme.dart';
 import '../../core/update_check.dart';
 import '../../data/backup.dart';
 import '../../data/local_store.dart';
+import '../../state/custom_areas.dart';
 import '../../state/notification_prefs.dart';
 import '../../state/providers.dart';
 import '../../background/notifier.dart';
+import '../topic_picker.dart';
 import '../update_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/sheet.dart';
@@ -156,6 +158,7 @@ class _StorageBodyState extends ConsumerState<_StorageBody> {
     final now = _now;
     final json = buildBackupJson(
       interests: ref.read(settingsProvider).interests,
+      customAreas: ref.read(customAreasProvider),
       entries: entries,
       now: now,
       version: AppConfig.appVersion,
@@ -189,6 +192,7 @@ class _StorageBodyState extends ConsumerState<_StorageBody> {
       final backup = parseBackup(utf8.decode(bytes), _now);
       await ref.read(savedProvider.notifier).restore(backup.entries);
       if (backup.interests != null) ref.read(settingsProvider.notifier).setInterests(backup.interests!);
+      if (backup.customAreas != null) ref.read(customAreasProvider.notifier).set(backup.customAreas!);
       if (mounted) setState(() => _status = 'Yedek başarıyla geri yüklendi (${backup.entries.length} kayıt).');
     } catch (_) {
       if (mounted) setState(() => _status = 'Geçersiz yedek dosyası. Lütfen TechPulse JSON yedeği seçin.');
@@ -353,6 +357,7 @@ class _DeleteBody extends ConsumerWidget {
           await ref.read(savedProvider.notifier).clear();
           await ref.read(historyProvider.notifier).clear();
           ref.read(settingsProvider.notifier).resetPreferences();
+          ref.read(customAreasProvider.notifier).clear();
           ref.read(notificationPrefsProvider.notifier).reset();
           await ref.read(localStoreProvider).clearCache();
           await _clearImageCache();
@@ -611,6 +616,15 @@ class _InterestsBody extends ConsumerStatefulWidget {
 class _InterestsBodyState extends ConsumerState<_InterestsBody> {
   late Set<Area> _draft = {...ref.read(settingsProvider).interests};
 
+  /// Kendi alanları ("+ Kendi alanını ekle"); "Seçimi Kaydet" ile kaydedilir.
+  late List<CustomArea> _custom = [...ref.read(customAreasProvider)];
+
+  Future<void> _addTopics() async {
+    final result = await showTopicPicker(context, selected: _custom, areas: _draft);
+    if (result == null || !mounted) return;
+    setState(() => _custom = [...result]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.tp;
@@ -640,7 +654,10 @@ class _InterestsBodyState extends ConsumerState<_InterestsBody> {
               ),
               const Spacer(),
               Press(
-                onTap: () => setState(() => _draft = {}),
+                onTap: () => setState(() {
+                  _draft = {};
+                  _custom = [];
+                }),
                 child: Text('Seçimi kaldır', style: t.mono(11, color: t.c.textMuted)),
               ),
             ],
@@ -663,11 +680,35 @@ class _InterestsBodyState extends ConsumerState<_InterestsBody> {
               ),
           ],
         ),
+        SizedBox(height: t.rem(1.125)),
+        Text(
+          'KENDİ ALANLARINIZ',
+          style: t.text(t.rem(0.625), weight: FontWeight.w700, tracking: Tp.wider, color: t.c.textMuted, height: 1.6),
+        ),
+        Text(
+          'Listede olmayan bir konuyu (ör. Node.js, NoSQL) ekleyin; o konudaki haberler sizin için ayrılır.',
+          style: t.text(10.5, color: t.c.textMuted, height: 1.5),
+        ),
+        SizedBox(height: t.rem(0.5)),
+        Wrap(
+          spacing: t.rem(0.5),
+          runSpacing: t.rem(0.5),
+          children: [
+            for (final custom in _custom)
+              CustomAreaChip(
+                label: custom.label,
+                fontSize: 11.5,
+                onRemove: () => setState(() => _custom = _custom.where((c) => c.id != custom.id).toList()),
+              ),
+            AddTopicChip(onTap: _addTopics, fontSize: 11.5),
+          ],
+        ),
         SizedBox(height: t.rem(1)),
         PrimaryButton(
           label: 'Seçimi Kaydet',
           onTap: () {
             ref.read(settingsProvider.notifier).setInterests(_draft);
+            ref.read(customAreasProvider.notifier).set(_custom);
             Navigator.of(context).pop();
           },
         ),

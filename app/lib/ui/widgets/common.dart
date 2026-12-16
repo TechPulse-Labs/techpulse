@@ -275,6 +275,8 @@ class TpSearchField extends StatefulWidget {
     required this.iconSize,
     required this.leftPadding,
     this.onChanged,
+    this.onSubmitted,
+    this.submitAction = TextInputAction.search,
   });
 
   final TextEditingController controller;
@@ -284,6 +286,10 @@ class TpSearchField extends StatefulWidget {
   /// Yazının soldan boşluğu (`pl-9` veya `pl-8`).
   final double leftPadding;
   final ValueChanged<String>? onChanged;
+
+  /// Klavyedeki onay tuşu (ör. kendi alanını eklemek için "Ekle").
+  final ValueChanged<String>? onSubmitted;
+  final TextInputAction submitAction;
 
   @override
   State<TpSearchField> createState() => _TpSearchFieldState();
@@ -332,9 +338,10 @@ class _TpSearchFieldState extends State<TpSearchField> {
             controller: widget.controller,
             focusNode: _focus,
             onChanged: widget.onChanged,
+            onSubmitted: widget.onSubmitted,
             style: style,
             cursorColor: t.c.accent,
-            textInputAction: TextInputAction.search,
+            textInputAction: widget.submitAction,
             decoration: InputDecoration(
               isDense: true,
               border: InputBorder.none,
@@ -635,8 +642,6 @@ TpGlyph areaGlyph(Area area) => switch (area) {
   Area.embedded => TpGlyphs.cpu,
   Area.os => TpGlyphs.monitor,
   Area.network => TpGlyphs.network,
-  Area.programming => TpGlyphs.braces,
-  Area.business => TpGlyphs.briefcase,
 };
 
 /// Ekranların altındaki boşluk (`pb-24`): alt menünün arkasında kalmasın.

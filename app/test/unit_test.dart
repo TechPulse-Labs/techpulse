@@ -126,6 +126,27 @@ void main() {
   final weekly = Weekly.parse(fixture('weekly.json'));
 
   group('Ayrıştırma', () {
+    test('cümle ortasından bölünmüş paragraflar birleştirilir (canlı veriden örnek); liste satırlarına dokunulmaz', () {
+      final section = ContentSection.fromJson({
+        'heading': 'Kod bütünlüğü',
+        'paragraphs': [
+          'Eğer bir kod parçası güvenilir olmayan bir kaynaktan çekilmişse veya bilinen bir açık kaynak projesinin',
+          'shadow copy',
+          'türeviyse, otomatik güvenlik kapıları bunu yakalamalıydı.',
+          'Modern ortamlarda sandbox mimarileri erişimi kısıtlar.',
+          'heading_alt',
+        ],
+      });
+      expect(section.paragraphs, [
+        "Eğer bir kod parçası güvenilir olmayan bir kaynaktan çekilmişse veya bilinen bir açık kaynak projesinin 'shadow copy' türeviyse, otomatik güvenlik kapıları bunu yakalamalıydı.",
+        'Modern ortamlarda sandbox mimarileri erişimi kısıtlar.',
+      ]);
+      const list = ['CVE Kodu: CVE-2026-1', 'Risk Seviyesi: Yüksek', '• Güncellemenin uygulanması'];
+      expect(repairParagraphs(list), list);
+      const cut = ['Sistemlerin bunu elle yapması gerekiyo', 'TLS bağlantı yönetimi de değişti.'];
+      expect(repairParagraphs(cut), cut);
+    });
+
     test('haberin Temel/Teknik metni, kavramları ve arka planı okunur', () {
       final withTech = items.firstWhere((n) => n.content!.technical != null && n.content!.terms.isNotEmpty);
       final c = withTech.content!;
@@ -1053,22 +1074,6 @@ void main() {
           'Kablosuz ve Mobil',
           'İnternet Altyapısı',
           'Ağ Yönetimi ve Güvenliği',
-        ],
-        Area.programming: [
-          'Tümü',
-          'Dil Sürümleri',
-          'Derleyiciler ve Çalışma Ortamları',
-          'Algoritmalar',
-          'Kod Kalitesi',
-          'Öğrenme',
-        ],
-        Area.business: [
-          'Tümü',
-          'ERP ve CRM',
-          'İş Zekası ve Analitik',
-          'Dijital Dönüşüm',
-          'Süreç ve Otomasyon',
-          'Tedarik Zinciri ve Üretim',
         ],
       };
       for (final area in Area.values) {

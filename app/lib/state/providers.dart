@@ -13,8 +13,10 @@ import '../data/local_store.dart';
 import '../data/cve.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import 'custom_areas.dart';
 import 'feed_logic.dart';
 import 'notification_prefs.dart';
+import 'topic_match.dart';
 
 // ---------------------------------------------------------------------------
 // Altyapı. main.dart gerçek nesneleri, testler sahtelerini verir (override).
@@ -271,6 +273,7 @@ abstract final class PrefKeys {
   static const onboardingSeen = 'techpulse_onboarding_seen';
   static const userName = 'techpulse_user_name';
   static const interests = 'techpulse_interests';
+  static const customAreas = 'techpulse_custom_areas';
   static const theme = 'techpulse_theme';
   static const font = 'techpulse_font_size';
   static const originalTitle = 'techpulse_original_title';
@@ -418,6 +421,65 @@ class SettingsController extends Notifier<Settings> {
 }
 
 final settingsProvider = NotifierProvider<SettingsController, Settings>(SettingsController.new);
+
+// ---------------------------------------------------------------------------
+// Kendi alanları ("+ Kendi alanını ekle"): telefonda saklanır.
+// ---------------------------------------------------------------------------
+
+/// Kayıtlı kendi alanları (eklenme sırasıyla).
+List<CustomArea> readCustomAreas(SharedPreferences prefs) {
+  final raw = prefs.getString(PrefKeys.customAreas);
+  if (raw == null) return const [];
+  try {
+    final list = jsonDecode(raw);
+    if (list is! List<dynamic>) return const [];
+    final seen = <String>{};
+    return [
+      for (final item in list)
+        if (CustomArea.fromJson(item) case final area? when seen.add(area.id)) area,
+    ].take(kMaxCustomAreas).toList();
+  } catch (_) {
+    return const [];
+  }
+}
+
+class CustomAreasController extends Notifier<List<CustomArea>> {
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
+  @override
+  List<CustomArea> build() => readCustomAreas(_prefs);
+
+  /// Listeyi kaydeder: aynı alan bir kez, en fazla [kMaxCustomAreas] alan.
+  void set(Iterable<CustomArea> areas) {
+    final seen = <String>{};
+    final list = [
+      for (final a in areas)
+        if (seen.add(a.id)) a,
+    ].take(kMaxCustomAreas).toList();
+    state = list;
+    unawaited(_prefs.setString(PrefKeys.customAreas, jsonEncode([for (final a in list) a.toJson()])));
+  }
+
+  void remove(String id) => set(state.where((a) => a.id != id));
+
+  /// "Tüm verileri sil".
+  void clear() {
+    state = const [];
+    unawaited(_prefs.remove(PrefKeys.customAreas));
+  }
+}
+
+final customAreasProvider = NotifierProvider<CustomAreasController, List<CustomArea>>(CustomAreasController.new);
+
+/// Kendi alanlarının haberleri (bkz. topic_match.dart): akış ve 30 günlük arşiv kartları ayrı bir isolate'ta bir kez
+/// taranır. Sonuç gelene kadar kendi alanlarının haberleri "Sizin İçin"de görünmez, alan sayfası yükleniyor gösterir.
+final customMatchesProvider = FutureProvider<CustomMatches>((ref) async {
+  final areas = ref.watch(customAreasProvider);
+  if (areas.isEmpty) return CustomMatches.empty;
+  final items = ref.watch(extendedArticlesProvider);
+  final matched = await matchTopics(items, areas);
+  return CustomMatches({for (final n in items) n.id}, matched);
+});
 
 // ---------------------------------------------------------------------------
 // Kaydedilenler ve çalışma notları (SQLite'ta; haberin tamamı saklanır)
@@ -792,8 +854,8 @@ List<AppNotification> _storedNotifications(SharedPreferences prefs) {
   }
 }
 
-/// Seçili alanlardaki (alan seçilmemişse bütün alanlardaki) yeni haber ve yazıları (son 48 saat) okunmamış bildirim
-/// olarak listeye ekler ve eklenenleri döndürür. İlk denetimde yalnızca en yeni 5 kayıt eklenir (geçmiş birikmiş
+/// Seçili alanlardaki ve kendi alanlarındaki (hiç alan seçilmemişse bütün alanlardaki) yeni haber ve yazıları (son 48
+/// saat) okunmamış bildirim olarak listeye ekler ve eklenenleri döndürür. İlk denetimde yalnızca en yeni 5 kayıt eklenir (geçmiş birikmiş
 /// haberler bildirim yağmuruna dönüşmesin), sonra her denetimde en fazla 30. Liste 50 kayıtla sınırlıdır; bir kez
 /// bildirilen haber, listeden silinse de yeniden eklenmez. Uygulama ve arka plan görevi bunu birlikte kullanır.
 List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> items, DateTime now) {
@@ -801,14 +863,16 @@ List<AppNotification> addNotifications(SharedPreferences prefs, List<NewsItem> i
   final firstRun = !prefs.containsKey(PrefKeys.notifiedIds);
   final stored = prefs.getStringList(PrefKeys.interests);
   final interests = stored == null ? Area.defaultInterests : stored.map(Area.fromId).whereType<Area>().toList();
+  // Kendi alanlarının haberleri de bildirilir (bildirim düzeyi haberin kendi alanınınkidir; varsayılan "Önemli").
+  final custom = [for (final a in readCustomAreas(prefs)) TopicMatcher(a)];
   final choice = NotificationPrefs.read(prefs);
   final candidates = items
       .where(
         (n) =>
             n.readable &&
-            (interests.isEmpty || interests.contains(n.area)) &&
             now.difference(n.publishedAt).inHours < 48 &&
-            !notified.contains(n.id),
+            !notified.contains(n.id) &&
+            ((interests.isEmpty && custom.isEmpty) || interests.contains(n.area) || custom.any((m) => m.matches(n))),
       )
       .toList();
   // Bildirim tercihine uymayan haberler (ör. "Önemli" seçili alanın sıradan haberi) "değerlendirildi" sayılır:
@@ -894,7 +958,7 @@ enum AppTab { home, explore, saved, settings }
 
 @immutable
 class NavState {
-  const NavState({this.tab = AppTab.home, this.details = const [], this.hubArea, this.hubTab = 0});
+  const NavState({this.tab = AppTab.home, this.details = const [], this.hubArea, this.hubCustom, this.hubTab = 0});
 
   final AppTab tab;
 
@@ -903,15 +967,28 @@ class NavState {
 
   /// Keşfet'te açık alan sayfası.
   final Area? hubArea;
+
+  /// Keşfet'te açık kendi alanı sayfası (alan kimliği; bkz. [CustomArea.id]).
+  final String? hubCustom;
   final int hubTab;
+
+  /// Keşfet'te bir alan sayfası (sabit ya da kendi alanı) açık mı?
+  bool get hubOpen => hubArea != null || hubCustom != null;
 
   /// Gösterilen haber; null ise sekme gösterilir.
   NewsItem? get detail => details.isEmpty ? null : details.last;
 
-  NavState copyWith({AppTab? tab, List<NewsItem>? details, Area? Function()? hubArea, int? hubTab}) => NavState(
+  NavState copyWith({
+    AppTab? tab,
+    List<NewsItem>? details,
+    Area? Function()? hubArea,
+    String? Function()? hubCustom,
+    int? hubTab,
+  }) => NavState(
     tab: tab ?? this.tab,
     details: details ?? this.details,
     hubArea: hubArea != null ? hubArea() : this.hubArea,
+    hubCustom: hubCustom != null ? hubCustom() : this.hubCustom,
     hubTab: hubTab ?? this.hubTab,
   );
 }
@@ -942,11 +1019,15 @@ class NavController extends Notifier<NavState> {
   void closeAllDetails() => state = state.copyWith(details: const []);
 
   void openHub(Area area, {int tab = 0}) =>
-      state = state.copyWith(tab: AppTab.explore, hubArea: () => area, hubTab: tab);
+      state = state.copyWith(tab: AppTab.explore, hubArea: () => area, hubCustom: () => null, hubTab: tab);
+
+  /// Kendi alanının sayfası (Keşfet → Kendi alanlarınız).
+  void openCustomHub(String id) =>
+      state = state.copyWith(tab: AppTab.explore, hubArea: () => null, hubCustom: () => id, hubTab: 0);
 
   void selectHubTab(int index) => state = state.copyWith(hubTab: index);
 
-  void closeHub() => state = state.copyWith(hubArea: () => null, hubTab: 0);
+  void closeHub() => state = state.copyWith(hubArea: () => null, hubCustom: () => null, hubTab: 0);
 }
 
 final navProvider = NotifierProvider<NavController, NavState>(NavController.new);

@@ -38,6 +38,54 @@ String _required(Map<String, dynamic> json, String key) {
   return value;
 }
 
+final RegExp _sentenceEnd = RegExp('[.!?…:;"”’\')\\]]\$');
+final RegExp _listLine = RegExp(r'^[^:]{2,40}: ');
+final RegExp _startsLower = RegExp('^[\'"‘“(]?\\p{Ll}', unicode: true);
+final RegExp _schemaKey = RegExp(r'^[a-z]+(?:_[a-z]+)+$');
+
+/// Paragraf cümle ortasında bitiyor mu? Liste satırları ("• ...", "Risk Seviyesi: Yüksek") bitmiş sayılır.
+bool _endsMidSentence(String paragraph) {
+  final text = paragraph.trim();
+  if (text.isEmpty || text.startsWith('•') || _listLine.hasMatch(text)) return false;
+  return !_sentenceEnd.hasMatch(text);
+}
+
+/// En fazla altı kelimelik, cümle sonu noktalaması olmayan kısa parça (ör. "shadow copy").
+bool _isFragment(String paragraph) {
+  final text = paragraph.trim();
+  return text.isNotEmpty && text.split(RegExp(r'\s+')).length <= 6 && !RegExp(r'[.!?…]$').hasMatch(text);
+}
+
+/// Yapay zekâ editörü ara sıra bir cümleyi, içindeki tırnaklı bir ifadenin çevresinden bölüp ayrı paragraflar
+/// yazıyordu ("… bilinen bir açık kaynak projesinin" / "shadow copy" / "türeviyse, …"); cümle ekranda üç paragrafa
+/// bölünüyordu. Cümle ortasında biten paragraf sonrakiyle birleştirilir, aradaki kısa parça tek tırnak içine alınır.
+/// Veri hattı da aynı düzeltmeyi yapar (pipeline/src/content.ts repairParagraphs); bu, telefonda önbellekte duran ve
+/// arşivden açılan eski haberler için.
+List<String> repairParagraphs(List<String> paragraphs) {
+  final list = paragraphs.where((p) => !_schemaKey.hasMatch(p.trim())).toList();
+  final out = <String>[];
+  var i = 0;
+  while (i < list.length) {
+    var current = list[i];
+    i++;
+    while (i < list.length && _endsMidSentence(current)) {
+      final next = list[i];
+      final after = i + 1 < list.length ? list[i + 1] : null;
+      if (_isFragment(next) && after != null && _startsLower.hasMatch(after.trim())) {
+        current = "${current.trimRight()} '${next.trim()}' ${after.trimLeft()}";
+        i += 2;
+      } else if (_startsLower.hasMatch(next.trim()) || (_isFragment(next) && i == list.length - 1)) {
+        current = '${current.trimRight()} ${next.trimLeft()}';
+        i += 1;
+      } else {
+        break;
+      }
+    }
+    out.add(current);
+  }
+  return out;
+}
+
 /// Metindeki işaretli bir kavrama dokununca açılan kart.
 class Term {
   const Term({required this.tag, required this.title, required this.desc, required this.example, this.tr});
@@ -66,8 +114,10 @@ class Term {
 class ContentSection {
   const ContentSection({required this.heading, required this.paragraphs});
 
-  factory ContentSection.fromJson(Map<String, dynamic> json) =>
-      ContentSection(heading: plainTr(_str(json['heading']).trim()), paragraphs: _trTexts(json['paragraphs']));
+  factory ContentSection.fromJson(Map<String, dynamic> json) => ContentSection(
+    heading: plainTr(_str(json['heading']).trim()),
+    paragraphs: repairParagraphs(_trTexts(json['paragraphs'])),
+  );
 
   final String heading;
   final List<String> paragraphs;

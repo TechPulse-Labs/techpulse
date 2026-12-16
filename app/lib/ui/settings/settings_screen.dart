@@ -124,11 +124,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     });
     final storage = ref.watch(storageSizeProvider).value;
     final interests = settings.interests;
-    final summary = interests.length == Area.values.length
-        ? 'Tüm alanlar (8)'
-        : interests.isEmpty
+    final custom = ref.watch(customAreasProvider);
+    final fixed = interests.length == Area.values.length
+        ? ['Tüm alanlar (${Area.values.length})']
+        : interests.map((a) => a.label).toList();
+    final summary = fixed.isEmpty && custom.isEmpty
         ? 'Hiçbiri seçilmedi'
-        : interests.map((a) => a.label).join(', ');
+        : [...fixed, ...custom.map((c) => c.label)].join(', ');
 
     final card = BoxDecoration(
       color: t.c.bgCard,
