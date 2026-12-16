@@ -1002,23 +1002,14 @@ void main() {
     expect(find.text('Önbellek temizlendi.'), findsOneWidget);
   });
 
-  testWidgets('hakkında: sürüm ve tanıtımı tekrar görme (tercihler mevcut değerlerle gelir)', (tester) async {
-    await start(
-      tester,
-      prefs: {
-        PrefKeys.interests: <String>['ai', 'mobile'],
-      },
-    );
+  testWidgets('hakkında: sürüm ve güncelleme denetimi; tanıtım ve APK indirme düğmesi yok', (tester) async {
+    await start(tester);
     await tapText(tester, 'Ayarlar', last: true);
     expect(find.text('TechPulse v5.3.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
     expect(find.text('Sürüm 5.3.0 · yerel derleme'), findsOneWidget);
-    await tapText(tester, 'Başlangıç Tanıtımını Tekrar Gör');
-    expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
-    await tapText(tester, 'Anladım');
-    await tapText(tester, 'Kaydet ve Başla');
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList(PrefKeys.interests), ['ai', 'mobile']);
-    expect(find.byType(PreferencesScreen), findsNothing);
+    expect(find.text('Güncellemeleri kontrol et'), findsOneWidget);
+    expect(find.text('Başlangıç Tanıtımını Tekrar Gör'), findsNothing);
+    expect(find.text('Son sürümü indir (APK)'), findsNothing);
   });
 }

@@ -389,9 +389,6 @@ class SettingsController extends Notifier<Settings> {
     unawaited(_prefs.setString(PrefKeys.onboardingSeen, '1'));
   }
 
-  /// "Başlangıç Tanıtımını Tekrar Gör".
-  void showOnboarding() => state = state.copyWith(onboardingSeen: false);
-
   /// "Tüm verileri sil": alanlar varsayılana döner, isim silinir, orijinal başlık kapanır, yazı boyutu Normal.
   void resetPreferences() {
     setInterests(Area.defaultInterests);
