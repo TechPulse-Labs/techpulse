@@ -13,7 +13,7 @@ enum Area {
   gamedev('Oyun Geliştirme'),
   os('İşletim Sistemleri'),
   network('Ağ ve İnternet'),
-  programming('Programlama Dilleri'),
+  programming('Programlama'),
   business('İş ve Kurumsal Teknoloji');
 
   const Area(this.label);

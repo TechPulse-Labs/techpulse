@@ -395,7 +395,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
   },
   {
     id: 'programming',
-    label: 'Programlama Dilleri',
+    label: 'Programlama',
     scope: 'Programlama dilleri ve dillerin kendisi: Python, Java, C ve C++, C#, Go, Rust, JavaScript ve TypeScript, Kotlin, Swift gibi dillerin yeni sürümleri ve özellikleri, derleyiciler ve çalışma ortamları, algoritmalar ve kod yazma pratikleri. Web çatıları ve paket ekosistemleri Web & Yazılım alanındadır.',
     keywords: [
       'programming language', 'programming languages', 'programming', 'Python', 'Java', 'JDK', 'C++', 'C#', 'Golang',
