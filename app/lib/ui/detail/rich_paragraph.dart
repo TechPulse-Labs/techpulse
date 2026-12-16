@@ -8,7 +8,7 @@ import '../widgets/tp_glyphs.dart';
 import '../widgets/tp_icon.dart';
 
 /// Paragraftaki `[[anahtar|metin]]` işaretlerini dokunulabilir kavram etiketlerine çevirir; işaretsiz metinde geçen
-/// temel kavramları (sözlükteki AES, TLS, API gibi) yalnızca koyu renkle gösterip dokunulabilir yapar; sonuna satır
+/// temel kavramları (sözlükteki AES, TLS, API gibi) zeminsiz, ayrı renkle (açık temada ayrıca kalın) gösterip dokunulabilir yapar; sonuna satır
 /// arası not düğmesini ekler.
 class RichParagraph extends StatelessWidget {
   const RichParagraph({
@@ -40,8 +40,10 @@ class RichParagraph extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tp;
     final spans = <InlineSpan>[];
-    // Temel kavramlar yalnızca koyu renkle ayrışır (kalın ya da zeminli değil); dokununca açıklaması açılır.
+    // Temel kavramlar zeminsiz, yalnızca yazıyla ayrışır; dokununca açıklaması açılır. Koyu temada renk farkı yeter,
+    // açık temada renk gövde metnine çok yakın kaldığı için kavram ayrıca kalın yazılır.
     final basicColor = Color.lerp(t.c.accent, t.c.textMain, 0.35)!;
+    final basicWeight = t.c.dark ? null : FontWeight.w600;
     void plain(String segment) {
       final scope = glossary;
       if (scope == null || onGlossary == null) {
@@ -60,7 +62,7 @@ class RichParagraph extends StatelessWidget {
                 onTap: () => onGlossary!(entry),
                 semanticLabel: '$part: temel kavram açıklamasını gör',
                 pressedOpacity: 0.6,
-                child: Text(part, style: style.copyWith(color: basicColor)),
+                child: Text(part, style: style.copyWith(color: basicColor, fontWeight: basicWeight)),
               ),
             ),
           );

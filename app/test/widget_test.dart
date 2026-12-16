@@ -663,7 +663,7 @@ void main() {
     }
   });
 
-  testWidgets('detay: temel kavram yalnızca renkle işaretli; dokununca açıklama ve Türkçesi', (tester) async {
+  testWidgets('detay: temel kavram renkle ve açık temada kalınla işaretli; dokununca açıklama ve Türkçesi', (tester) async {
     await start(tester);
     // Editörün açıklamadığı bir temel kavram: API (aynı haberde editörün açıkladığı kavramlar işaretlenmez).
     final item = items.firstWhere((n) => n.id.startsWith('b2c844cd'));
@@ -673,7 +673,7 @@ void main() {
     final basic = find.descendant(of: find.byType(RichParagraph), matching: find.text('API'));
     expect(basic, findsOneWidget, reason: 'temel kavram yalnızca ilk geçtiği yerde işaretlenir');
     final style = tester.widget<Text>(basic).style!;
-    expect(style.fontWeight, isNot(FontWeight.w600));
+    expect(style.fontWeight, FontWeight.w600, reason: 'açık temada temel kavram kalın');
     await tapCentered(tester, basic);
     expect(find.text('API (Application Programming Interface)'), findsOneWidget);
     expect(find.text('Türkçesi: Uygulama programlama arayüzü', findRichText: true), findsOneWidget);
