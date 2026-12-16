@@ -1,4 +1,4 @@
-import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, isSubtopicOf, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
+import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, isSubtopicOf, knownArea, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
 import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
@@ -319,10 +319,9 @@ export const upgrade = {
     // Kaldırılan alanlar (16 Aralık 2026): "Programlama Dilleri" haberleri yeniden "Web & Yazılım"a döner; "İş ve
     // Kurumsal Teknoloji" haberleri anahtar kelimelerle uygun alana taşınır, uygun alan yoksa gösterilmez.
     if (typeof item['area'] === 'string' && !(AREA_IDS as readonly string[]).includes(item['area'])) {
-      const removed = item['area'];
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
-      const area: Area | null = removed === 'programming' ? 'software' : classifyArea(title, excerpt, null);
+      const area = knownArea(item['area'], title, excerpt);
       item['area'] = area;
       item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
       if (area) item['category'] = categoryFromArea(area);

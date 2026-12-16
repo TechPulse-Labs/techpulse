@@ -404,8 +404,21 @@ export function areaInfo(id: Area): AreaInfo {
   return AREA_INFO.find((a) => a.id === id)!;
 }
 
+/** Alanın adı; tanınmayan (ör. kaldırılmış) alanda boş metin. */
 export function areaLabel(id: Area): string {
-  return areaInfo(id).label;
+  return AREA_INFO.find((a) => a.id === id)?.label ?? '';
+}
+
+/**
+ * Önceki yayından okunan kaydın alanı: bilinen alan aynen kalır. Kaldırılan alanlar (16 Aralık 2026): "programming"
+ * ("Programlama Dilleri") haberleri yeniden "software"a döner; "business" ("İş ve Kurumsal Teknoloji") ve tanınmayan
+ * diğer alanlar anahtar kelimelerle tahmin edilir, uygun alan yoksa null (haber gösterilmez).
+ */
+export function knownArea(area: unknown, title: string, excerpt: string): Area | null {
+  if (area === null || area === undefined) return null;
+  if ((AREA_IDS as readonly unknown[]).includes(area)) return area as Area;
+  if (area === 'programming') return 'software';
+  return classifyArea(title, excerpt, null);
 }
 
 /** Ad, verilen alanın alt başlıklarından biri mi? (Aynı ad başka bir alanda da olabilir.) */

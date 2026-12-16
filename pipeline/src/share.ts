@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { NewsItem } from './types.ts';
 import { SCHEMA_VERSION } from './types.ts';
-import { areaLabel } from './areas.ts';
+import { areaLabel, knownArea } from './areas.ts';
 import { isOwnImage } from './images.ts';
 import { isPromo } from './promo.ts';
 import { repairContent } from './content.ts';
@@ -73,7 +73,13 @@ export async function loadArchive(options: { previousBaseUrl?: string; previousD
  * alanı kalkan) haberler çıkarılır; 30 günden eski haberler düşer.
  */
 export function updateArchive(previous: Map<string, NewsItem>, current: NewsItem[], now: Date): NewsItem[] {
-  const merged = new Map(previous);
+  const merged = new Map<string, NewsItem>();
+  // Arşiv dosyaları doğrulanmadan okunur: kaldırılmış bir alanın haberi (ör. "programming") bilinen alana taşınır ya
+  // da (uygun alan yoksa) arşivden düşer; paylaşım sayfası tanınmayan alanın adını yazamazdı.
+  for (const [id, item] of previous) {
+    const area = knownArea(item.area, item.titleOriginal, item.excerptOriginal);
+    merged.set(id, area === item.area ? item : { ...item, area, subtopic: null });
+  }
   for (const item of current) {
     if (readable(item)) merged.set(item.id, item);
     else merged.delete(item.id);

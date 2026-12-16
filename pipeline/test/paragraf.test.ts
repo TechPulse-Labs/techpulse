@@ -5,6 +5,10 @@ import { promoReason } from '../src/promo.ts';
 import { parseFeed } from '../src/sources/rss.ts';
 import type { FeedSource } from '../src/types.ts';
 import { upgrade } from '../src/validate.ts';
+import { updateArchive } from '../src/share.ts';
+import { updateMonthCards } from '../src/yearcards.ts';
+import { areaLabel } from '../src/areas.ts';
+import type { NewsItem } from '../src/types.ts';
 
 describe('cümle ortasından bölünmüş paragraflar', () => {
   it('tırnaklı ifadenin çevresinden bölünen cümle tek paragraf olur (canlı veriden örnek)', () => {
@@ -90,5 +94,35 @@ describe('kaldırılan alanlar', () => {
     assert.equal(moved['area'], 'cloud');
     const dropped = old('business', 'SAP reports quarterly revenue growth');
     assert.equal(dropped['area'], null);
+  });
+
+  it('arşivde ve yıllık kartlarda kalan eski alanlar taşınır ya da düşer; paylaşım sayfası çökmez', () => {
+    const now = new Date('2026-12-16T18:00:00.000Z');
+    const base = old('software', 'x') as unknown as NewsItem;
+    const item = (id: string, area: string, titleOriginal: string): NewsItem =>
+      ({
+        ...base,
+        id,
+        area,
+        titleOriginal,
+        content: { basis: 'full', simple: { overview: 'Özet.', sections: [] }, technical: null, background: '', terms: {} },
+      }) as unknown as NewsItem;
+    const previous = new Map([
+      ['p', item('p', 'programming', 'Announcing Rust 1.95.0')],
+      ['b', item('b', 'business', 'SAP reports quarterly revenue growth')],
+    ]);
+    const archive = updateArchive(previous, [], now);
+    assert.deepEqual(archive.map((n) => [n.id, n.area]), [['p', 'software']]);
+    assert.equal(areaLabel('business' as never), '');
+    const cards = updateMonthCards(
+      new Map([
+        ['p', { id: 'p', publishedAt: '2026-12-16T10:00:00.000Z', area: 'programming', titleOriginal: 'Rust 1.95' }],
+        ['b', { id: 'b', publishedAt: '2026-12-16T10:00:00.000Z', area: 'business', titleOriginal: 'SAP revenue' }],
+      ]),
+      [],
+      [],
+      now,
+    );
+    assert.deepEqual(cards.map((c) => [c.id, c['area']]), [['p', 'software']]);
   });
 });
