@@ -34,7 +34,7 @@ Teknolojideki önemli gelişmelerin çoğu İngilizce yayımlanıyor ve onlarca 
 </div>
 
 <div align="center">
-<img src="docs/screenshots/paylasim.webp" width="300" alt="Paylaşılan haber bağlantısı, uygulaması olmayan bir telefonda açıldığında">
+<img src="docs/screenshots/paylasim.webp" width="820" alt="Paylaşılan haber bağlantısı, uygulaması olmayan bir telefonda açıldığında">
 <br>
 <sub>Paylaşılan bir haber, uygulaması olmayan bir telefonda böyle açılır.</sub>
 </div>
