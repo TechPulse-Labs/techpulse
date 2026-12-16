@@ -155,6 +155,8 @@ void main() {
     await tester.scrollUntilVisible(find.byType(TpToggle), 200, scrollable: prefsList);
     await tester.tap(find.byType(TpToggle).first);
     await settle(tester);
+    // On iki alanla liste uzadı: açıklama metni anahtarın altında, ekranın dışında kalabilir.
+    await tester.scrollUntilVisible(find.text('Gösterilecek'), 100, scrollable: prefsList);
     expect(find.text('Gösterilecek'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Karanlık'), 200, scrollable: prefsList);
     await tapText(tester, 'Büyük');
