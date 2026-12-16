@@ -169,6 +169,10 @@ const AREA_COLORS: Record<string, string> = {
   cloud: '#2488C2',
   data: '#248C56',
   gamedev: '#7942BA',
+  os: '#1F8A8A',
+  network: '#B07D0E',
+  programming: '#C0392B',
+  business: '#52667A',
 };
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];

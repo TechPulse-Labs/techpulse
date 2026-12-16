@@ -1045,6 +1045,31 @@ void main() {
           'Görselleştirme',
         ],
         Area.gamedev: ['Tümü', 'Oyun Motorları', 'Grafik ve Shader', 'Fizik ve AI', 'Asset ve Araçlar', 'Mağaza'],
+        Area.os: ['Tümü', 'Linux', 'Windows', 'macOS', 'Çekirdek ve Sürücüler', 'Sürümler ve Destek'],
+        Area.network: [
+          'Tümü',
+          'Protokoller',
+          'Ağ Donanımı',
+          'Kablosuz ve Mobil',
+          'İnternet Altyapısı',
+          'Ağ Yönetimi ve Güvenliği',
+        ],
+        Area.programming: [
+          'Tümü',
+          'Dil Sürümleri',
+          'Derleyiciler ve Çalışma Ortamları',
+          'Algoritmalar',
+          'Kod Kalitesi',
+          'Öğrenme',
+        ],
+        Area.business: [
+          'Tümü',
+          'ERP ve CRM',
+          'İş Zekası ve Analitik',
+          'Dijital Dönüşüm',
+          'Süreç ve Otomasyon',
+          'Tedarik Zinciri ve Üretim',
+        ],
       };
       for (final area in Area.values) {
         final tabs = hubTabs(area);

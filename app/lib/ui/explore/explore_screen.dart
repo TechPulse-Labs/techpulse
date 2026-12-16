@@ -13,7 +13,7 @@ import '../widgets/tp_icon.dart';
 import 'search_results.dart';
 import 'topic_hub.dart';
 
-/// Keşfet: uygulamanın tamamında arama, "Bu Hafta Ne Değişti?", sekiz alan, "Şu an popüler" ve "Gündemdeki konular".
+/// Keşfet: uygulamanın tamamında arama, "Bu Hafta Ne Değişti?", on iki alan, "Şu an popüler" ve "Gündemdeki konular".
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
