@@ -33,11 +33,19 @@ Teknolojideki önemli gelişmelerin çoğu İngilizce yayımlanıyor ve onlarca 
 <img src="docs/screenshots/features.webp" width="820" alt="Kavram kartı, güvenlik açıkları ve çalışma notu ekranları">
 </div>
 
-<div align="center">
-<img src="docs/screenshots/paylasim.webp" width="820" alt="Paylaşılan haber bağlantısı, uygulaması olmayan bir telefonda açıldığında">
-<br>
-<sub>Paylaşılan bir haber, uygulaması olmayan bir telefonda böyle açılır.</sub>
-</div>
+## Haber paylaşımı
+
+<img src="docs/screenshots/paylasim.webp" width="250" align="right" alt="Paylaşılan haber bağlantısı, uygulaması olmayan bir telefonda açıldığında">
+
+Uygulamadaki **Paylaş** düğmesi, haberin bağlantısını oluşturur. Bağlantı WhatsApp gibi uygulamalarda haberin başlığı ve görseliyle görünür.
+
+**Uygulaması olan kişi** bağlantıya dokununca haber doğrudan TechPulse'ta açılır.
+
+**Uygulaması olmayan kişi** yandaki sayfayı görür: haberin başlığı, kapak görseli ve Türkçe özeti. Buradaki **Uygulamada aç** düğmesi uygulama yüklüyse haberi açar, yüklü değilse kurulum dosyasını indirir. **Uygulamayı indir** düğmesi de doğrudan kurulum dosyasını verir.
+
+Sayfa GitHub Pages üzerinde, her haber için ayrı ayrı hazırlanır. Kaynağa bağlantı her zaman sayfanın altında yer alır.
+
+<br clear="right">
 
 ## Kurulum
 
