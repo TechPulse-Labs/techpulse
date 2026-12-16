@@ -67,7 +67,7 @@ export const RELEASE_PROJECTS: ReleaseProject[] = [
   P('security', 'Tespit Kuralları', 'sigma', 'Sigma kuralları', 'SIEM’lerde saldırı tespiti için ortak biçimde yazılmış topluluk kuralları.', { repo: 'SigmaHQ/sigma' }, 'https://sigmahq.io'),
   P('security', 'Tespit Kuralları', 'yara', 'YARA', 'Zararlı yazılımları desen kurallarıyla tanımlayıp sınıflandıran araç.', { repo: 'VirusTotal/yara' }, 'https://virustotal.github.io/yara/'),
 
-  // Web & Yazılım
+  // Web ve Yazılım
   P('software', "Framework'ler", 'react', 'React', 'Meta’nın kullanıcı arayüzü kütüphanesi.', { repo: 'facebook/react' }, 'https://react.dev'),
   P('software', "Framework'ler", 'nextjs', 'Next.js', 'React tabanlı tam yığın web çatısı.', { repo: 'vercel/next.js', tag: /^v\d+\.\d+\.\d+$/ }, 'https://nextjs.org'),
   P('software', "Framework'ler", 'vue', 'Vue', 'Kademeli olarak benimsenebilen JavaScript arayüz çatısı.', { repo: 'vuejs/core' }, 'https://vuejs.org'),
@@ -109,7 +109,7 @@ export const RELEASE_PROJECTS: ReleaseProject[] = [
   P('mobile', "SDK'lar", 'maui', '.NET MAUI', 'C# ile Android, iOS ve masaüstü uygulamaları.', { repo: 'dotnet/maui' }, 'https://dotnet.microsoft.com/apps/maui'),
   P('mobile', "SDK'lar", 'capacitor', 'Capacitor', 'Web uygulamalarını yerel mobil uygulamaya dönüştüren çalışma ortamı.', { repo: 'ionic-team/capacitor' }, 'https://capacitorjs.com'),
 
-  // Gömülü & Donanım
+  // Gömülü ve Donanım
   P('embedded', 'Mikrodenetleyiciler', 'esp-idf', 'ESP-IDF', 'Espressif’in ESP32 ailesi için resmi geliştirme çatısı.', { repo: 'espressif/esp-idf' }, 'https://docs.espressif.com/projects/esp-idf/'),
   P('embedded', 'Mikrodenetleyiciler', 'pico-sdk', 'Raspberry Pi Pico SDK', 'RP2040 ve RP2350 mikrodenetleyicileri için C/C++ SDK.', { repo: 'raspberrypi/pico-sdk' }, 'https://www.raspberrypi.com/documentation/microcontrollers/'),
   P('embedded', 'Donanım Araçları', 'arduino-ide', 'Arduino IDE', 'Arduino kartları için resmi geliştirme ortamı.', { repo: 'arduino/arduino-ide' }, 'https://www.arduino.cc/en/software'),
@@ -128,7 +128,7 @@ export const RELEASE_PROJECTS: ReleaseProject[] = [
   P('embedded', 'Protokoller', 'zigbee2mqtt', 'Zigbee2MQTT', 'Zigbee cihazlarını MQTT üzerinden kullanmayı sağlar.', { repo: 'Koenkk/zigbee2mqtt' }, 'https://www.zigbee2mqtt.io'),
   P('embedded', 'RTOS ve Firmware', 'tasmota', 'Tasmota', 'ESP tabanlı akıllı cihazlar için açık kaynak yazılım.', { repo: 'arendst/Tasmota' }, 'https://tasmota.github.io'),
 
-  // Bulut & DevOps
+  // Bulut ve DevOps
   P('cloud', 'Kubernetes', 'kubernetes', 'Kubernetes', 'Konteyner orkestrasyon platformu.', { repo: 'kubernetes/kubernetes' }, 'https://kubernetes.io'),
   P('cloud', 'Kubernetes', 'moby', 'Docker Engine', 'Docker’ın konteyner motoru (Moby).', { repo: 'moby/moby' }, 'https://docs.docker.com/engine/'),
   P('cloud', 'Kubernetes', 'helm', 'Helm', 'Kubernetes paket yöneticisi.', { repo: 'helm/helm' }, 'https://helm.sh'),

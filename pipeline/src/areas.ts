@@ -4,7 +4,7 @@ import type { Area, Category } from './types.ts';
  * TechPulse'un on iki alanı ve her alanın alt başlıkları. Adlar uygulamadaki Keşfet ekranıyla aynıdır (alan
  * sayfasındaki sekmeler; bkz. app/lib/core/areas.dart). Yapay zekâ editörü her haberi bir alana ve o alanın bir alt
  * başlığına yerleştirir; editör çalışmadığında anahtar kelimelerle tahmin edilir. Aynı ad iki alanda bulunabilir
- * (ör. "Paketler" hem Web & Yazılım'da hem Mobil Geliştirme'de): alt başlık her zaman alanıyla birlikte değerlendirilir.
+ * (ör. "Paketler" hem Web ve Yazılım'da hem Mobil Geliştirme'de): alt başlık her zaman alanıyla birlikte değerlendirilir.
  */
 export interface Subtopic {
   name: string;
@@ -98,7 +98,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
   },
   {
     id: 'software',
-    label: 'Web & Yazılım',
+    label: 'Web ve Yazılım',
     scope: 'Web geliştirme (frontend ve backend), veritabanları, programlama dilleri ve araçları, yazılım mimarisi ve mühendislik pratikleri, işletim sistemleri ve tarayıcılar.',
     keywords: [
       'developer', 'developers', 'programming', 'code', 'coding', 'software', 'open source', 'open-source', 'GitHub', 'Git',
@@ -172,7 +172,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
   },
   {
     id: 'embedded',
-    label: 'Gömülü & Donanım',
+    label: 'Gömülü ve Donanım',
     scope: 'İşlemciler, GPU ve yapay zeka hızlandırıcıları, bilgisayar donanımı (ekran kartı, RAM, SSD), mikrodenetleyiciler ve geliştirme kartları, firmware ve gömülü yazılım, IoT; savunma, havacılık, otomotiv ve robotikteki elektronik ve gömülü sistemler.',
     keywords: [
       'chip', 'chips', 'semiconductor', 'CPU', 'GPU', 'GPUs', 'NPU', 'TPU', 'processor', 'Nvidia', 'AMD', 'Intel', 'Qualcomm',
@@ -210,7 +210,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
   },
   {
     id: 'cloud',
-    label: 'Bulut & DevOps',
+    label: 'Bulut ve DevOps',
     scope: 'Bulut servisleri (AWS, Azure, Google Cloud, Cloudflare), konteynerler ve Kubernetes, CI/CD ve kod olarak altyapı, kesintiler ve gözlemlenebilirlik, veri merkezleri.',
     keywords: [
       'cloud', 'AWS', 'Amazon Web Services', 'Azure', 'Google Cloud', 'GCP', 'Kubernetes', 'K8s', 'Docker', 'container',
@@ -396,7 +396,7 @@ export const AREA_INFO: readonly AreaInfo[] = [
   {
     id: 'programming',
     label: 'Programlama',
-    scope: 'Programlama dilleri ve dillerin kendisi: Python, Java, C ve C++, C#, Go, Rust, JavaScript ve TypeScript, Kotlin, Swift gibi dillerin yeni sürümleri ve özellikleri, derleyiciler ve çalışma ortamları, algoritmalar ve kod yazma pratikleri. Web çatıları ve paket ekosistemleri Web & Yazılım alanındadır.',
+    scope: 'Programlama dilleri ve dillerin kendisi: Python, Java, C ve C++, C#, Go, Rust, JavaScript ve TypeScript, Kotlin, Swift gibi dillerin yeni sürümleri ve özellikleri, derleyiciler ve çalışma ortamları, algoritmalar ve kod yazma pratikleri. Web çatıları ve paket ekosistemleri Web ve Yazılım alanındadır.',
     keywords: [
       'programming language', 'programming languages', 'programming', 'Python', 'Java', 'JDK', 'C++', 'C#', 'Golang',
       'Rust', 'TypeScript', 'JavaScript', 'Kotlin', 'Swift', 'Ruby', 'PHP', 'Zig', 'Haskell', 'compiler', 'compilers', 'LLVM',

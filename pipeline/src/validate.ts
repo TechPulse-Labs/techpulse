@@ -308,7 +308,7 @@ export const upgrade = {
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
       // Eski "sektör" ve "bilim" kayıtları sekiz alandan birine ancak anahtar kelimeleri tutarsa girer
-      // (ör. bir yatırımcının vefatı Hacker News'te paylaşıldı diye "Web & Yazılım" sayılmaz).
+      // (ör. bir yatırımcının vefatı Hacker News'te paylaşıldı diye "Web ve Yazılım" sayılmaz).
       const legacyGeneral = item['category'] === 'industry' || item['category'] === 'science';
       const fallback = areaFromCategory(item['category'] as string) ?? (legacyGeneral ? null : (findSource(String(item['sourceId']))?.area ?? null));
       const area: Area | null = classifyArea(title, excerpt, fallback);

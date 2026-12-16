@@ -176,7 +176,7 @@ void main() {
       await tester.tap(find.text('Keşfet').last);
       await settle(tester);
 
-      await tester.tap(find.text('Bulut & DevOps').first);
+      await tester.tap(find.text('Bulut ve DevOps').first);
       await settle(tester);
       await tester.ensureVisible(find.text('Kesintiler ve Güvenlik'));
       await settle(tester);

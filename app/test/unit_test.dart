@@ -316,6 +316,8 @@ void main() {
       expect(Area.fromLabel('Yapay Zeka'), Area.ai);
       expect(Area.fromLabel('Yapay Zekâ'), Area.ai);
       expect(Area.fromLabel(' Siber Güvenlik '), Area.security);
+      expect(Area.fromLabel('Web & Yazılım'), Area.software, reason: 'eski yedeklerde & ile yazılmış ad');
+      expect(Area.fromLabel('Bulut ve DevOps'), Area.cloud);
       expect(Area.fromLabel('Bilinmeyen'), isNull);
       expect(Area.fromLabel(3), isNull);
     });
@@ -565,7 +567,7 @@ void main() {
       );
       final decoded = jsonDecode(json) as Map<String, dynamic>;
       expect(decoded['app'], 'TechPulse');
-      expect(decoded['interests'], ['Yapay Zeka', 'Bulut & DevOps']);
+      expect(decoded['interests'], ['Yapay Zeka', 'Bulut ve DevOps']);
       expect((decoded['savedItems'] as List).single['savedAt'], '5 SAAT ÖNCE');
 
       final restored = parseBackup(json, testNow);
