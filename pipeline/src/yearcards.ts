@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { knownArea } from './areas.ts';
 import { archiveCards, readable } from './share.ts';
 import type { NewsItem } from './types.ts';
 import { SCHEMA_VERSION } from './types.ts';
@@ -56,7 +57,13 @@ export async function loadMonthCards(options: { previousBaseUrl?: string; previo
  * (gizlenen, alanı kalkan) haberler çıkarılır; bir yıldan eskiler düşer.
  */
 export function updateMonthCards(previous: Map<string, Card>, archive: NewsItem[], current: NewsItem[], now: Date): Card[] {
-  const merged = new Map(previous);
+  const merged = new Map<string, Card>();
+  // Kaldırılmış bir alanın kartı bilinen alana taşınır; uygun alan yoksa düşer (bkz. knownArea).
+  for (const [id, card] of previous) {
+    const area = knownArea(card['area'], String(card['titleOriginal'] ?? ''), String(card['excerptOriginal'] ?? ''));
+    if (area === null && card['area'] !== null && card['area'] !== undefined) continue;
+    merged.set(id, area === card['area'] || area === null ? card : { ...card, area, subtopic: null });
+  }
   for (const card of archiveCards(archive)) merged.set(String(card['id']), card as Card);
   for (const item of current) if (!readable(item)) merged.delete(item.id);
   const minTime = now.getTime() - YEAR_DAYS * 86_400_000;

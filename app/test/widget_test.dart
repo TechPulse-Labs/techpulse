@@ -13,10 +13,13 @@ import 'package:techpulse/core/config.dart';
 import 'package:techpulse/core/platform_bridge.dart';
 import 'package:techpulse/core/theme.dart';
 import 'package:techpulse/data/local_store.dart';
+import 'package:techpulse/state/custom_areas.dart';
 import 'package:techpulse/state/notification_prefs.dart';
 import 'package:techpulse/state/providers.dart';
+import 'package:techpulse/state/topic_match.dart';
 import 'package:techpulse/ui/detail/detail_screen.dart';
 import 'package:techpulse/ui/detail/rich_paragraph.dart';
+import 'package:techpulse/ui/explore/custom_hub.dart';
 import 'package:techpulse/ui/explore/topic_hub.dart';
 import 'package:techpulse/ui/home/home_screen.dart';
 import 'package:techpulse/ui/home/news_card.dart';
@@ -24,6 +27,7 @@ import 'package:techpulse/ui/onboarding.dart';
 import 'package:techpulse/ui/settings/settings_screen.dart';
 import 'package:techpulse/ui/shell.dart';
 import 'package:techpulse/ui/splash.dart';
+import 'package:techpulse/ui/topic_picker.dart';
 import 'package:techpulse/ui/widgets/common.dart';
 import 'package:techpulse/ui/widgets/sheet.dart';
 
@@ -147,13 +151,14 @@ void main() {
     expect(find.byType(PreferencesScreen), findsOneWidget);
     expect(find.text('Tercihlerinizi Belirleyin'), findsOneWidget);
     await tapText(tester, 'Kaydet ve Başla');
-    expect(find.text('Devam etmek için en az bir alan seçin.'), findsOneWidget);
+    expect(find.text('Devam etmek için en az bir alan seçin ya da kendi alanınızı ekleyin.'), findsOneWidget);
     await tapText(tester, 'Veri Bilimi');
     await tapText(tester, 'Siber Güvenlik');
     await tester.enterText(find.byType(TextField).first, 'Esma');
     final prefsList = find.descendant(of: find.byType(PreferencesScreen), matching: find.byType(Scrollable)).first;
     await tester.scrollUntilVisible(find.byType(TpToggle), 200, scrollable: prefsList);
-    // On iki alanla liste uzadı: anahtar ekranın alt kenarında, alttaki düğmenin arkasında kalmasın diye biraz daha kaydırılır.
+    // Alanlar ve "Kendi alanını ekle" düğmesiyle liste uzadı: anahtar ekranın alt kenarında, alttaki düğmenin arkasında
+    // kalmasın diye biraz daha kaydırılır.
     await tester.drag(prefsList, const Offset(0, -240));
     await settle(tester);
     await tester.tap(find.byType(TpToggle).first);
@@ -666,7 +671,9 @@ void main() {
     }
   });
 
-  testWidgets('detay: temel kavram renkle ve açık temada kalınla işaretli; dokununca açıklama ve Türkçesi', (tester) async {
+  testWidgets('detay: temel kavram renkli, kalın ve noktalı alt çizgili; dokununca açıklama ve Türkçesi', (
+    tester,
+  ) async {
     await start(tester);
     // Editörün açıklamadığı bir temel kavram: API (aynı haberde editörün açıkladığı kavramlar işaretlenmez).
     final item = items.firstWhere((n) => n.id.startsWith('b2c844cd'));
@@ -676,7 +683,9 @@ void main() {
     final basic = find.descendant(of: find.byType(RichParagraph), matching: find.text('API'));
     expect(basic, findsOneWidget, reason: 'temel kavram yalnızca ilk geçtiği yerde işaretlenir');
     final style = tester.widget<Text>(basic).style!;
-    expect(style.fontWeight, FontWeight.w600, reason: 'açık temada temel kavram kalın');
+    expect(style.fontWeight, FontWeight.w600, reason: 'temel kavram kalın');
+    expect(style.decoration, TextDecoration.underline, reason: 'temel kavram noktalı alt çizgili');
+    expect(style.decorationStyle, TextDecorationStyle.dotted);
     await tapCentered(tester, basic);
     expect(find.text('API (Application Programming Interface)'), findsOneWidget);
     expect(find.text('Türkçesi: Uygulama programlama arayüzü', findRichText: true), findsOneWidget);
@@ -937,7 +946,7 @@ void main() {
     await tapText(tester, 'İlgilendiğiniz Alanlar');
     await tapText(tester, 'Tümünü seç');
     await tapText(tester, 'Seçimi Kaydet');
-    expect(find.text('Tüm alanlar (8)'), findsOneWidget);
+    expect(find.text('Tüm alanlar (10)'), findsOneWidget);
 
     await tapText(tester, 'Karanlık');
     final prefs = await SharedPreferences.getInstance();
@@ -1005,11 +1014,86 @@ void main() {
   testWidgets('hakkında: sürüm ve güncelleme denetimi; tanıtım ve APK indirme düğmesi yok', (tester) async {
     await start(tester);
     await tapText(tester, 'Ayarlar', last: true);
-    expect(find.text('TechPulse v5.3.0 ›'), findsOneWidget);
+    expect(find.text('TechPulse v5.4.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
-    expect(find.text('Sürüm 5.3.0 · yerel derleme'), findsOneWidget);
+    expect(find.text('Sürüm 5.4.0 · yerel derleme'), findsOneWidget);
     expect(find.text('Güncellemeleri kontrol et'), findsOneWidget);
     expect(find.text('Başlangıç Tanıtımını Tekrar Gör'), findsNothing);
     expect(find.text('Son sürümü indir (APK)'), findsNothing);
+  });
+
+  testWidgets(
+    'kendi alanı: Ayarlar’dan + ile önerilerden ve yazarak eklenir; akışta, Keşfet’te ve sayfasında görünür',
+    (tester) async {
+      await start(
+        tester,
+        prefs: {
+          PrefKeys.interests: <String>['ai'],
+        },
+      );
+      await tapText(tester, 'Ayarlar', last: true);
+      await tapText(tester, 'İlgilendiğiniz Alanlar');
+      await tapText(tester, 'Kendi alanını ekle');
+      final picker = find.byType(TopicPicker);
+      expect(picker, findsOneWidget);
+      // Yazmadan önce öneriler gruplar hâlinde görünür; seçili alana (Yapay Zeka) yakın öneriler en üstte.
+      expect(find.descendant(of: picker, matching: find.text('SEÇTİĞİNİZ ALANLARA GÖRE')), findsOneWidget);
+      expect(find.descendant(of: picker, matching: find.text('PROGRAMLAMA DİLLERİ')), findsOneWidget);
+      // Yazılan kelime eklenir.
+      await tester.enterText(find.descendant(of: picker, matching: find.byType(TextField)), 'Databricks');
+      await settle(tester);
+      expect(find.text('Son bir ayda 2 haber'), findsOneWidget);
+      await tapText(tester, '“Databricks” ekle');
+      // Yazarken öneriler süzülür; öneriden de eklenir.
+      await tester.enterText(find.descendant(of: picker, matching: find.byType(TextField)), 'mongo');
+      await settle(tester);
+      await tapCentered(tester, find.descendant(of: picker, matching: find.text('NoSQL')).first);
+      await tapText(tester, 'Tamam · 2 alan');
+      expect(find.byType(TopicPicker), findsNothing);
+      expect(find.byType(CustomAreaChip), findsNWidgets(2));
+      await tapText(tester, 'Seçimi Kaydet');
+      expect(find.text('Yapay Zeka, Databricks, NoSQL'), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(readCustomAreas(prefs).map((a) => a.label), ['Databricks', 'NoSQL']);
+
+      // "Sizin İçin": Yapay Zeka haberleri ve Databricks haberleri.
+      await tapText(tester, 'Akış', last: true);
+      final databricks = items.where((n) => (n.titleTr ?? '').contains('Databricks')).map((n) => n.id).toSet();
+      expect(databricks, hasLength(2));
+      final feed = tester.widgetList<NewsCard>(find.byType(NewsCard)).map((c) => c.item).toList();
+      expect(feed.every((n) => n.area == Area.ai || databricks.contains(n.id)), isTrue);
+
+      // Keşfet: kendi alanı kartı, sayfası ve kaldırma.
+      await tapText(tester, 'Keşfet', last: true);
+      await tapText(tester, 'Databricks');
+      expect(find.byType(CustomTopicHub), findsOneWidget);
+      expect(await hubCardIds(tester), databricks);
+      await tester.drag(find.byType(CustomScrollView).last, const Offset(0, 3000));
+      await settle(tester);
+      await tapText(tester, 'Alanı kaldır');
+      expect(find.text('“Databricks” alanlarınızdan kaldırıldı.'), findsOneWidget);
+      expect(find.byType(CustomTopicHub), findsNothing);
+      expect(readCustomAreas(prefs).map((a) => a.label), ['NoSQL']);
+    },
+  );
+
+  testWidgets('ilk açılış: yalnızca kendi alanı eklenerek de başlanabilir', (tester) async {
+    await start(tester, onboarded: false);
+    await tapText(tester, 'Anladım');
+    await tapText(tester, 'Kendi alanını ekle');
+    await tester.enterText(find.descendant(of: find.byType(TopicPicker), matching: find.byType(TextField)), 'Steam');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    await tapText(tester, 'Tamam · 1 alan');
+    expect(find.byType(CustomAreaChip), findsOneWidget);
+    await tapText(tester, 'Kaydet ve Başla');
+    expect(find.byType(PreferencesScreen), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList(PrefKeys.interests), isEmpty);
+    expect(readCustomAreas(prefs).single.label, 'Steam');
+    // Akışta yalnızca Steam haberleri.
+    final cards = tester.widgetList<NewsCard>(find.byType(NewsCard)).map((c) => c.item).toList();
+    expect(cards, isNotEmpty);
+    expect(cards.every((n) => TopicMatcher(CustomArea.typed('Steam')).matches(n)), isTrue);
   });
 }

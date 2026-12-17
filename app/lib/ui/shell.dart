@@ -22,7 +22,7 @@ class AppShell extends ConsumerWidget {
     final nav = ref.watch(navProvider);
     final detail = nav.detail;
     return PopScope(
-      canPop: detail == null && nav.hubArea == null,
+      canPop: detail == null && !nav.hubOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         final controller = ref.read(navProvider.notifier);
@@ -96,7 +96,7 @@ class BottomNav extends ConsumerWidget {
             final onHome = nav.tab == AppTab.home && nav.details.isEmpty;
             // Diğer sekmelerde de zaten açık olan sekmeye dokunmak sayfayı en üste kaydırır. Haber ya da alan sayfası
             // açıksa dokunuş önce o sekmenin ana sayfasına döndürür.
-            final onSame = nav.tab == value && nav.details.isEmpty && nav.hubArea == null;
+            final onSame = nav.tab == value && nav.details.isEmpty && !nav.hubOpen;
             ref.read(navProvider.notifier).selectTab(value);
             if (value == AppTab.home) {
               ref.read(homeTopProvider.notifier).request(refresh: onHome);

@@ -86,14 +86,12 @@ abstract final class TpGlyphs {
     '<rect x="16" y="16" width="6" height="6" rx="1"></rect><rect x="2" y="16" width="6" height="6" rx="1"></rect><rect x="9" y="2" width="6" height="6" rx="1"></rect><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"></path><path d="M12 12V8"></path>',
     round: true,
   );
-  static const braces = TpGlyph(
-    '<path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"></path><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"></path>',
+  // Kendi alanları (Lucide "hash" ve "plus").
+  static const hash = TpGlyph(
+    '<line x1="4" x2="20" y1="9" y2="9"></line><line x1="4" x2="20" y1="15" y2="15"></line><line x1="10" x2="8" y1="3" y2="21"></line><line x1="16" x2="14" y1="3" y2="21"></line>',
     round: true,
   );
-  static const briefcase = TpGlyph(
-    '<path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path><rect width="20" height="14" x="2" y="6" rx="2"></rect>',
-    round: true,
-  );
+  static const plus = TpGlyph('<path d="M5 12h14"></path><path d="M12 5v14"></path>', round: true);
   static const chevronRight = TpGlyph('<polyline points="9 18 15 12 9 6"></polyline>', round: true);
   static const message = TpGlyph('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>');
 

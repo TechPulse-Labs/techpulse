@@ -1,7 +1,7 @@
 import type { Area, Category } from './types.ts';
 
 /**
- * TechPulse'un on iki alanı ve her alanın alt başlıkları. Adlar uygulamadaki Keşfet ekranıyla aynıdır (alan
+ * TechPulse'un on alanı ve her alanın alt başlıkları. Adlar uygulamadaki Keşfet ekranıyla aynıdır (alan
  * sayfasındaki sekmeler; bkz. app/lib/core/areas.dart). Yapay zekâ editörü her haberi bir alana ve o alanın bir alt
  * başlığına yerleştirir; editör çalışmadığında anahtar kelimelerle tahmin edilir. Aynı ad iki alanda bulunabilir
  * (ör. "Paketler" hem Web ve Yazılım'da hem Mobil Geliştirme'de): alt başlık her zaman alanıyla birlikte değerlendirilir.
@@ -393,80 +393,6 @@ export const AREA_INFO: readonly AreaInfo[] = [
       },
     ],
   },
-  {
-    id: 'programming',
-    label: 'Programlama',
-    scope: 'Programlama dilleri ve dillerin kendisi: Python, Java, C ve C++, C#, Go, Rust, JavaScript ve TypeScript, Kotlin, Swift gibi dillerin yeni sürümleri ve özellikleri, derleyiciler ve çalışma ortamları, algoritmalar ve kod yazma pratikleri. Web çatıları ve paket ekosistemleri Web ve Yazılım alanındadır.',
-    keywords: [
-      'programming language', 'programming languages', 'programming', 'Python', 'Java', 'JDK', 'C++', 'C#', 'Golang',
-      'Rust', 'TypeScript', 'JavaScript', 'Kotlin', 'Swift', 'Ruby', 'PHP', 'Zig', 'Haskell', 'compiler', 'compilers', 'LLVM',
-      'GCC', 'interpreter', 'runtime', 'algorithm', 'algorithms', '.NET',
-    ],
-    subtopics: [
-      {
-        name: 'Dil Sürümleri',
-        desc: 'Programlama dillerinin yeni sürümleri ve eklenen dil özellikleri: Python, Java, C++, C#, Go, Rust, TypeScript, Kotlin, Swift, Ruby ve PHP.',
-        keywords: ['Python 3', 'Java 2', 'JDK', 'C++26', 'C++23', 'C# 14', 'Go 1', 'Rust 1', 'TypeScript 6', 'TypeScript 7', 'Kotlin 2', 'Swift 6', 'Ruby 3', 'Ruby 4', 'PHP 8', 'PHP 9', 'released', 'release', 'language feature', 'proposal', 'PEP', 'JEP'],
-      },
-      {
-        name: 'Derleyiciler ve Çalışma Ortamları',
-        desc: 'Derleyiciler (GCC, LLVM, Clang), yorumlayıcılar ve sanal makineler (CPython, JVM, .NET CLR, V8), çöp toplama ve performans.',
-        keywords: ['compiler', 'compilers', 'GCC', 'LLVM', 'Clang', 'CPython', 'PyPy', 'JVM', 'GraalVM', 'CLR', 'V8', 'WebAssembly', 'Wasm', 'JIT', 'garbage collection', 'garbage collector', 'GC', 'interpreter', 'runtime'],
-      },
-      {
-        name: 'Algoritmalar',
-        desc: 'Algoritmalar ve veri yapıları, karmaşıklık, rekabetçi programlama ve kodlama mülakatları.',
-        keywords: ['algorithm', 'algorithms', 'data structure', 'data structures', 'sorting', 'hash table', 'graph', 'dynamic programming', 'complexity', 'Big O', 'LeetCode', 'competitive programming', 'Advent of Code', 'coding interview'],
-      },
-      {
-        name: 'Kod Kalitesi',
-        desc: 'Temiz kod, test yazma, yeniden düzenleme (refactoring), tasarım desenleri, kod incelemesi ve yazılımcı verimliliği.',
-        keywords: ['clean code', 'refactoring', 'refactor', 'unit test', 'unit tests', 'unit testing', 'TDD', 'design pattern', 'design patterns', 'code review', 'linter', 'type checking', 'technical debt', 'best practices'],
-      },
-      {
-        name: 'Öğrenme',
-        desc: 'Programlamaya başlangıç, eğitim kaynakları, dil öğrenme rehberleri, popüler dil sıralamaları ve yazılımcı kariyeri.',
-        keywords: ['tutorial', 'tutorials', 'beginner', 'beginners', 'learn', 'learning', 'course', 'TIOBE', 'Stack Overflow survey', 'developer survey', 'career', 'bootcamp', 'roadmap'],
-      },
-    ],
-  },
-  {
-    id: 'business',
-    label: 'İş ve Kurumsal Teknoloji',
-    scope: 'Şirketlerin teknolojiyi nasıl kullandığı: ERP ve CRM gibi kurumsal yazılımlar (SAP, Oracle, Microsoft Dynamics, Salesforce), iş zekası ve veri analitiği, dijital dönüşüm, süreç otomasyonu, tedarik zinciri ve akıllı üretim (Endüstri 4.0), BT yönetimi. Yönetim bilişim sistemleri ve endüstri mühendisliği okurlarına yöneliktir.',
-    keywords: [
-      'ERP', 'CRM', 'SAP', 'S/4HANA', 'Oracle', 'Dynamics 365', 'Salesforce', 'Workday', 'ServiceNow', 'enterprise', 'CIO',
-      'CIOs', 'digital transformation', 'business intelligence', 'BI', 'Power BI', 'Tableau', 'analytics', 'supply chain',
-      'manufacturing', 'Industry 4.0', 'automation', 'RPA', 'process mining', 'logistics', 'startup', 'startups',
-    ],
-    subtopics: [
-      {
-        name: 'ERP ve CRM',
-        desc: 'Kurumsal kaynak planlama (ERP) ve müşteri ilişkileri yönetimi (CRM) yazılımları: SAP, Oracle, Microsoft Dynamics 365, Salesforce, Workday; yeni sürümler, geçiş projeleri ve lisans değişiklikleri.',
-        keywords: ['ERP', 'CRM', 'SAP', 'S/4HANA', 'RISE with SAP', 'Oracle', 'NetSuite', 'Dynamics 365', 'Salesforce', 'Workday', 'HCM', 'Odoo', 'Infor', 'Epicor'],
-      },
-      {
-        name: 'İş Zekası ve Analitik',
-        desc: 'İş zekası (BI) ve veri analitiği: Power BI, Tableau, Looker, Qlik gibi araçlar, raporlama, karar destek ve kurumların veriyi kullanması.',
-        keywords: ['business intelligence', 'BI', 'Power BI', 'Tableau', 'Looker', 'Qlik', 'analytics', 'dashboard', 'dashboards', 'reporting', 'KPI', 'KPIs', 'data-driven', 'Microsoft Fabric', 'Snowflake', 'Databricks'],
-      },
-      {
-        name: 'Dijital Dönüşüm',
-        desc: 'Şirketlerin dijital dönüşüm projeleri, kurumsal yapay zeka kullanımı, BT stratejisi, BT bütçeleri ve CIO’ların gündemi.',
-        keywords: ['digital transformation', 'CIO', 'CIOs', 'IT leaders', 'IT strategy', 'IT budget', 'IT spending', 'enterprise AI', 'modernization', 'legacy', 'Gartner', 'IDC', 'Forrester', 'adoption'],
-      },
-      {
-        name: 'Süreç ve Otomasyon',
-        desc: 'İş süreçleri yönetimi ve otomasyonu: RPA, süreç madenciliği (process mining), iş akışı araçları, düşük kodlu (low-code) platformlar ve kurumsal ajanlar.',
-        keywords: ['RPA', 'robotic process automation', 'process mining', 'workflow', 'workflows', 'BPM', 'low-code', 'no-code', 'UiPath', 'Celonis', 'ServiceNow', 'Power Automate', 'automation', 'Lean', 'Six Sigma'],
-      },
-      {
-        name: 'Tedarik Zinciri ve Üretim',
-        desc: 'Tedarik zinciri ve lojistik yazılımları, akıllı fabrikalar, Endüstri 4.0, MES, dijital ikiz, planlama ve stok yönetimi.',
-        keywords: ['supply chain', 'logistics', 'warehouse', 'inventory', 'procurement', 'manufacturing', 'manufacturer', 'factory', 'factories', 'smart factory', 'Industry 4.0', 'MES', 'digital twin', 'demand planning', 'forecasting'],
-      },
-    ],
-  },
 ];
 
 export const AREA_IDS: readonly Area[] = AREA_INFO.map((a) => a.id);
@@ -478,8 +404,21 @@ export function areaInfo(id: Area): AreaInfo {
   return AREA_INFO.find((a) => a.id === id)!;
 }
 
+/** Alanın adı; tanınmayan (ör. kaldırılmış) alanda boş metin. */
 export function areaLabel(id: Area): string {
-  return areaInfo(id).label;
+  return AREA_INFO.find((a) => a.id === id)?.label ?? '';
+}
+
+/**
+ * Önceki yayından okunan kaydın alanı: bilinen alan aynen kalır. Kaldırılan alanlar (16 Aralık 2026): "programming"
+ * ("Programlama Dilleri") haberleri yeniden "software"a döner; "business" ("İş ve Kurumsal Teknoloji") ve tanınmayan
+ * diğer alanlar anahtar kelimelerle tahmin edilir, uygun alan yoksa null (haber gösterilmez).
+ */
+export function knownArea(area: unknown, title: string, excerpt: string): Area | null {
+  if (area === null || area === undefined) return null;
+  if ((AREA_IDS as readonly unknown[]).includes(area)) return area as Area;
+  if (area === 'programming') return 'software';
+  return classifyArea(title, excerpt, null);
 }
 
 /** Ad, verilen alanın alt başlıklarından biri mi? (Aynı ad başka bir alanda da olabilir.) */
@@ -521,7 +460,6 @@ export function categoryFromArea(area: Area): Category {
     case 'software':
     case 'gamedev':
     case 'os':
-    case 'programming':
       return 'dev';
     case 'data':
       return 'data';
@@ -532,8 +470,6 @@ export function categoryFromArea(area: Area): Category {
       return 'cloud';
     case 'mobile':
       return 'mobile';
-    case 'business':
-      return 'industry';
   }
 }
 

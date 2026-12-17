@@ -112,14 +112,16 @@ jobs:
           # Kod değişikliğiyle (push) başlayan çalışmalar deneme niteliğindedir: az sayıda kayıt yazılır, yayımlanmaz.
           AI_MAX_ITEMS: ${{ github.event_name == 'push' && '6' || inputs.ai_max }}
           # Gemini ücretsiz günlük kotası proje ve model başınadır (~500 istek/gün/model; kesin değer AI Studio'da),
-          # gece yarısı Pasifik saatinde (08:00 UTC) yenilenir. llm.ts iki model kullanır (GEMINI_DEFAULT_MODELS):
-          # toplam ~1000 istek/gün. Hesap:
+          # gece yarısı Pasifik saatinde (08:00 UTC) yenilenir. llm.ts önce iki Flash-Lite modelini kullanır
+          # (GEMINI_DEFAULT_MODELS): toplam ~1000 istek/gün. Hesap:
           #   zincir 45 dk'da bir → 24 × 60 / 45 ≈ 32 çalışma/gün
           #   eski: 32 × 35 = 1120 > 1000 → kota gün bitmeden dolar (503 yeniden denemeleri de istek sayılır)
-          #   yeni: 32 × 25 =  800 → ~200 istek pay kalır: push denemeleri (AI_MAX_ITEMS 6 ≈ 12-15 istek),
-          #         cron yedek çalışmaları, elle başlatmalar ve 503 yeniden denemeleri için.
-          # Gözlem: 35 istek ≈ 18 haber (~2 istek/haber) → 25 istek ≈ 12 haber/çalışma ≈ 380 haber/gün;
-          # ~370 kayıtlık bekleyen kuyruk bir günde erir, sonra yalnızca yeni haberler gelir.
+          #   yeni: 32 × 25 =  800 → ~200 istek pay kalır: cron yedek çalışmaları, elle başlatmalar ve
+          #         503 yeniden denemeleri için.
+          # Gözlem: 35 istek ≈ 18 haber (~2 istek/haber) → 25 istek ≈ 12 haber/çalışma ≈ 380 haber/gün.
+          # Flash-Lite payı bitince çalışma üçüncü modelle, Gemma 4 ile sürer (günde 14.400 istek; dakikada 16.000
+          # girdi belirteci, yani dakikada ~1 editör isteği). Gemma'ya çalışmanın ilk 22 dakikasında istek gönderilir
+          # (AI_OVERFLOW_MINUTES); push denemeleri yalnızca Gemma ile yazar, Flash-Lite kotasından yemez.
           AI_MAX_REQUESTS: "25"
           MAX_TRANSLATION_TEXTS: ${{ inputs.max_texts || '600' }}
           MT_PYTHON: python

@@ -5,15 +5,19 @@ import '../../core/areas.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models.dart';
+import '../../state/custom_areas.dart';
 import '../../state/feed_logic.dart';
 import '../../state/providers.dart';
 import '../widgets/common.dart';
 import '../widgets/tp_glyphs.dart';
+import '../topic_picker.dart';
 import '../widgets/tp_icon.dart';
+import 'custom_hub.dart';
 import 'search_results.dart';
 import 'topic_hub.dart';
 
-/// Keşfet: uygulamanın tamamında arama, "Bu Hafta Ne Değişti?", on iki alan, "Şu an popüler" ve "Gündemdeki konular".
+/// Keşfet: uygulamanın tamamında arama, "Bu Hafta Ne Değişti?", on alan ve kendi alanları, "Şu an popüler" ve
+/// "Gündemdeki konular".
 class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
@@ -35,11 +39,25 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
     super.dispose();
   }
 
+  Future<void> _addTopics(List<CustomArea> current, List<Area> interests) async {
+    final result = await showTopicPicker(context, selected: current, areas: interests.toSet());
+    if (result == null || !mounted) return;
+    ref.read(customAreasProvider.notifier).set(result);
+  }
+
   @override
   Widget build(BuildContext context) {
     final hub = ref.watch(navProvider.select((n) => n.hubArea));
+    final customHub = ref.watch(navProvider.select((n) => n.hubCustom));
+    final customAreas = ref.watch(customAreasProvider);
     listenTabTop(ref, AppTab.explore, _scroll);
     if (hub != null) return TopicHub(area: hub);
+    if (customHub != null) {
+      final area = customAreas.where((a) => a.id == customHub).firstOrNull;
+      if (area != null) return CustomTopicHub(area: area);
+      // Alan kaldırıldıysa sayfa kapanır.
+      WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(navProvider.notifier).closeHub());
+    }
     final t = context.tp;
     final q = Fmt.lower(_search.text.trim());
     final articles = ref.watch(articlesProvider);
@@ -109,6 +127,13 @@ class _ExploreScreenState extends ConsumerState<ExploreScreen> {
                   Text(Fmt.upper('Alanlar'), style: h2),
                   SizedBox(height: t.rem(0.5)),
                   _AreaGrid(areas: Area.exploreOrder, onTap: (a) => ref.read(navProvider.notifier).openHub(a)),
+                  SizedBox(height: t.rem(0.625)),
+                  _CustomAreaGrid(
+                    areas: customAreas,
+                    counts: ref.watch(customMatchesProvider).value?.ids,
+                    onTap: (a) => ref.read(navProvider.notifier).openCustomHub(a.id),
+                    onAdd: () => _addTopics(customAreas, interests),
+                  ),
                   sectionGap,
                   Text(Fmt.upper('Şu an popüler'), style: h2),
                   SizedBox(height: t.rem(0.5)),
@@ -327,6 +352,139 @@ class _AreaGrid extends StatelessWidget {
       );
     }
     return Column(children: rows);
+  }
+}
+
+/// Kendi alanları (ör. "Node.js") ve "+ Kendi alanını ekle": sabit alanların altında aynı ızgarada.
+class _CustomAreaGrid extends StatelessWidget {
+  const _CustomAreaGrid({required this.areas, required this.counts, required this.onTap, required this.onAdd});
+
+  final List<CustomArea> areas;
+
+  /// Alan kimliği → haber kimlikleri (hesaplanana kadar null).
+  final Map<String, Set<String>>? counts;
+  final ValueChanged<CustomArea> onTap;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    final cells = <Widget>[
+      for (final a in areas) _CustomAreaItem(area: a, count: counts?[a.id]?.length, onTap: () => onTap(a)),
+      _AddAreaItem(onTap: onAdd),
+    ];
+    final rows = <Widget>[];
+    for (var i = 0; i < cells.length; i += 2) {
+      if (i > 0) rows.add(SizedBox(height: t.rem(0.625)));
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: cells[i]),
+              SizedBox(width: t.rem(0.625)),
+              Expanded(child: i + 1 < cells.length ? cells[i + 1] : const SizedBox()),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(children: rows);
+  }
+}
+
+class _CustomAreaItem extends StatelessWidget {
+  const _CustomAreaItem({required this.area, required this.count, required this.onTap});
+
+  final CustomArea area;
+  final int? count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    final color = t.c.accent;
+    return Press(
+      onTap: onTap,
+      semanticLabel: '${area.label}, kendi alanınız',
+      builder: (context, pressed, _) => Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: EdgeInsets.symmetric(horizontal: t.rem(0.75), vertical: t.rem(0.5)),
+        decoration: BoxDecoration(
+          color: pressed ? Color.lerp(t.c.bgCard, color, 0.12) : t.c.bgCard,
+          borderRadius: BorderRadius.circular(t.rem(0.75)),
+          border: Border.all(color: color),
+        ),
+        child: Row(
+          children: [
+            TpIcon(TpGlyphs.hash, size: t.rem(1), color: color, strokeWidth: 1.9),
+            SizedBox(width: t.rem(0.5)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    area.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.text(11, weight: FontWeight.w600, height: 1.25),
+                  ),
+                  Text(
+                    count == null ? 'Kendi alanınız' : '$count haber',
+                    style: t.mono(9.5, color: t.c.textMuted, height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: t.rem(0.5)),
+            Opacity(
+              opacity: 0.85,
+              child: TpIcon(TpGlyphs.chevronRight, size: t.rem(0.875), color: color),
+            ),
+          ],
+        ),
+      ),
+      child: const SizedBox.shrink(),
+    );
+  }
+}
+
+class _AddAreaItem extends StatelessWidget {
+  const _AddAreaItem({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tp;
+    return Press(
+      onTap: onTap,
+      semanticLabel: 'Kendi alanını ekle',
+      child: CustomPaint(
+        painter: DashedBorderPainter(color: t.c.textMuted.withValues(alpha: 0.7), radius: t.rem(0.75)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: EdgeInsets.symmetric(horizontal: t.rem(0.75), vertical: t.rem(0.5)),
+          child: Row(
+            children: [
+              TpIcon(TpGlyphs.plus, size: t.rem(1), color: t.c.accent, strokeWidth: 2.2),
+              SizedBox(width: t.rem(0.5)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('Kendi alanını ekle', style: t.text(11, weight: FontWeight.w600, height: 1.25)),
+                    Text('Ör. Node.js, NoSQL', style: t.mono(9.5, color: t.c.textMuted, height: 1.5)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

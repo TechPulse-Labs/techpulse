@@ -1,4 +1,4 @@
-import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, isSubtopicOf, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
+import { AREA_IDS, areaFromCategory, categoryFromArea, classifyArea, classifySubtopic, enforceCyberArea, isSubtopicOf, knownArea, SUBTOPIC_NAMES, subtopicScore } from './areas.ts';
 import { migrateCategory } from './categories.ts';
 import { contentFromStory, lacksTurkishLetters, MARK, modeText, readingMinutes } from './content.ts';
 import { findSource, GENERAL_SOURCE_IDS } from './sources/feeds.ts';
@@ -315,6 +315,16 @@ export const upgrade = {
       item['area'] = area;
       item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
       if (area && (item['category'] === 'industry' || item['category'] === 'science')) item['category'] = categoryFromArea(area);
+    }
+    // Kaldırılan alanlar (16 Aralık 2026): "Programlama Dilleri" haberleri yeniden "Web ve Yazılım"a döner; "İş ve
+    // Kurumsal Teknoloji" haberleri anahtar kelimelerle uygun alana taşınır, uygun alan yoksa gösterilmez.
+    if (typeof item['area'] === 'string' && !(AREA_IDS as readonly string[]).includes(item['area'])) {
+      const title = String(item['titleOriginal'] ?? '');
+      const excerpt = String(item['excerptOriginal'] ?? '');
+      const area = knownArea(item['area'], title, excerpt);
+      item['area'] = area;
+      item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
+      if (area) item['category'] = categoryFromArea(area);
     }
     if (item['subtopic'] === undefined) item['subtopic'] = null;
     if (!Number.isInteger(item['subtopicVersion'])) item['subtopicVersion'] = 0;

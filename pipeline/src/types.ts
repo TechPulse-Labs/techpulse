@@ -44,8 +44,8 @@ export const SUBTOPIC_NAMES_VERSION = 3;
  */
 export const PAPER_WRITER_VERSION = 3;
 
-/** Uygulamadaki on iki alan. */
-export type Area = 'ai' | 'security' | 'software' | 'mobile' | 'embedded' | 'cloud' | 'data' | 'gamedev' | 'os' | 'network' | 'programming' | 'business';
+/** Uygulamadaki on alan. */
+export type Area = 'ai' | 'security' | 'software' | 'mobile' | 'embedded' | 'cloud' | 'data' | 'gamedev' | 'os' | 'network';
 
 /** Eski uygulama sürümlerinin konu kimlikleri; yeni kayıtlarda alandan türetilir. */
 export type Category = 'ai' | 'security' | 'dev' | 'data' | 'hardware' | 'cloud' | 'mobile' | 'science' | 'industry';
@@ -215,7 +215,7 @@ export interface NewsItem {
   titleTr: string | null;
   summaryTr: string | null;
   category: Category;
-  /** On iki alandan biri; editör veya anahtar kelimeler belirler. Uygun alan yoksa null (uygulamada gösterilmez). */
+  /** On alandan biri; editör veya anahtar kelimeler belirler. Uygun alan yoksa null (uygulamada gösterilmez). */
   area: Area | null;
   /** Alanın alt başlıklarından biri (ör. "Modeller"); belirlenemediyse null. */
   subtopic: string | null;

@@ -58,8 +58,8 @@ List<NewsItem> sortItems(List<NewsItem> items, SortOrder order, DateTime now) {
 /// kullanıcı filtreden "Eskiden yeniye"yi seçerse o uygulanır.
 SortOrder chronological(SortOrder sort) => sort == SortOrder.recommended ? SortOrder.newest : sort;
 
-/// Ana akış: "Sizin İçin" seçili alanlardan (önerilen sırayla), "Tümü" bütün alanlardan (en yeniden eskiye);
-/// zaman filtresi ve sıralama uygulanır.
+/// Ana akış: "Sizin İçin" seçili alanlardan ve kendi alanlarından ([custom]; önerilen sırayla), "Tümü" bütün
+/// alanlardan (en yeniden eskiye); zaman filtresi ve sıralama uygulanır.
 List<NewsItem> homeFeed(
   List<NewsItem> items, {
   required HomeTab tab,
@@ -67,10 +67,11 @@ List<NewsItem> homeFeed(
   required TimeFilter time,
   required SortOrder sort,
   required DateTime now,
+  bool Function(NewsItem item)? custom,
 }) {
   final filtered = items.where((item) {
-    final topicMatch = tab == HomeTab.all || (interests.isNotEmpty && interests.contains(item.area));
-    return topicMatch && time.accepts(item.publishedAt, now);
+    if (!time.accepts(item.publishedAt, now)) return false;
+    return tab == HomeTab.all || interests.contains(item.area) || (custom != null && custom(item));
   }).toList();
   return sortItems(filtered, tab == HomeTab.all ? chronological(sort) : sort, now);
 }

@@ -2,6 +2,7 @@ import { decodeHTML } from 'entities';
 import { XMLParser } from 'fast-xml-parser';
 import type { FeedSource, RawNews } from '../types.ts';
 import { asArray, canonicalUrl, cleanText, daysAgo, fetchText, stableId, str, toIsoDate, truncate } from '../util.ts';
+import { promoReason } from '../promo.ts';
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -181,6 +182,9 @@ export function parseFeed(xml: string, source: FeedSource, options: ParseOptions
     if (entry.date && Date.parse(entry.date) < minTime) continue;
     const id = stableId(url);
     if (seen.has(id)) continue;
+    // Reklam ve konu dışı sayfalar (ör. bir oyun sitesinin film bölümü) en yeni haberler arasında yer kaplamasın:
+    // kaynağın bir çalışmadaki haber sınırı (maxItems) bunlar atıldıktan sonra uygulanır.
+    if (promoReason({ titleOriginal: entry.title, url, sourceKind: source.kind })) continue;
     seen.add(id);
     let excerpt = entry.excerpt;
     // Bazı akışlar açıklama alanına başlığı tekrar yazar; bu bir özet değildir.

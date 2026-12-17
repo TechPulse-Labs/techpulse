@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/areas.dart';
 import '../core/theme.dart';
+import '../state/custom_areas.dart';
 import '../state/providers.dart';
+import 'topic_picker.dart';
 import 'widgets/common.dart';
 import 'widgets/sheet.dart';
 import 'widgets/tp_glyphs.dart';
@@ -262,6 +264,9 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
 
   /// İlk açılışta seçim kullanıcıya bırakılır; tanıtım yeniden açıldıysa mevcut alanlar seçili gelir.
   late final Set<Area> _areas = _firstRun ? <Area>{} : {..._initial.interests};
+
+  /// Kendi alanları ("Node.js" gibi); "Kaydet ve Başla" ile kaydedilir.
+  late final List<CustomArea> _custom = [...ref.read(customAreasProvider)];
   late final TextEditingController _name = TextEditingController(text: _initial.name);
   final _nameFocus = FocusNode();
   late bool _original = _initial.showOriginalTitle;
@@ -274,11 +279,23 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
     super.dispose();
   }
 
+  Future<void> _addTopics() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final result = await showTopicPicker(context, selected: _custom, areas: _areas);
+    if (result == null || !mounted) return;
+    setState(() {
+      _custom
+        ..clear()
+        ..addAll(result);
+    });
+  }
+
   void _save() {
-    if (_areas.isEmpty) {
+    if (_areas.isEmpty && _custom.isEmpty) {
       setState(() => _tried = true);
       return;
     }
+    ref.read(customAreasProvider.notifier).set(_custom);
     final settings = ref.read(settingsProvider);
     ref
         .read(settingsProvider.notifier)
@@ -342,7 +359,7 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                   SizedBox(height: t.rem(1.25)),
                   section(
                     'İlgilendiğiniz alanlar',
-                    'En az bir alan seçin. “Sizin İçin” akışı ve bildirimler bu alanlardan gelir.',
+                    'En az bir alan seçin ya da kendi alanınızı ekleyin (ör. Node.js). “Sizin İçin” akışı ve bildirimler bu alanlardan gelir.',
                     Wrap(
                       spacing: t.rem(0.375),
                       runSpacing: t.rem(0.375),
@@ -354,13 +371,19 @@ class _PreferencesScreenState extends ConsumerState<PreferencesScreen> {
                             selectedBorder: true,
                             onTap: () => setState(() => _areas.contains(area) ? _areas.remove(area) : _areas.add(area)),
                           ),
+                        for (final custom in _custom)
+                          CustomAreaChip(
+                            label: custom.label,
+                            onRemove: () => setState(() => _custom.removeWhere((c) => c.id == custom.id)),
+                          ),
+                        AddTopicChip(onTap: _addTopics),
                       ],
                     ),
                   ),
-                  if (_tried && _areas.isEmpty) ...[
+                  if (_tried && _areas.isEmpty && _custom.isEmpty) ...[
                     SizedBox(height: t.rem(0.375)),
                     Text(
-                      'Devam etmek için en az bir alan seçin.',
+                      'Devam etmek için en az bir alan seçin ya da kendi alanınızı ekleyin.',
                       style: t.text(11, weight: FontWeight.w600, color: t.c.red600),
                     ),
                   ],
