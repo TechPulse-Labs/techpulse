@@ -4,12 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/areas.dart';
 import '../../core/config.dart';
 import '../../core/format.dart';
-import '../../core/links.dart';
 import '../../core/theme.dart';
 import '../../core/update_check.dart';
 import '../../data/backup.dart';
@@ -489,22 +487,10 @@ class _AboutBodyState extends ConsumerState<_AboutBody> {
         UpdateStatus.upToDate => 'En güncel sürümü kullanıyorsunuz.',
         UpdateStatus.failed => 'Denetlenemedi; internet bağlantınızı kontrol edip tekrar deneyin.',
         UpdateStatus.localBuild =>
-          'Bu bir geliştirme derlemesi; güncellemeyi aşağıdan son sürümü indirerek alabilirsiniz.',
+          'Bu bir geliştirme derlemesi; güncelleme denetimi yalnızca yayımlanan sürümlerde çalışır.',
       };
     });
     if (result.status == UpdateStatus.newer) await showUpdateSheet(context, result.build!);
-  }
-
-  /// APK'yı tarayıcıda indirir; açılamazsa sürüm sayfası denenir.
-  Future<void> _download() async {
-    for (final url in [UpdateCheck.apkDownload, UpdateCheck.releasePage]) {
-      final uri = webUri(url);
-      if (uri == null) continue;
-      try {
-        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
-      } catch (_) {}
-    }
-    if (mounted) ref.read(toastProvider.notifier).show('İndirme bağlantısı açılamadı.');
   }
 
   Widget _button(String label, VoidCallback onTap, {Color? color}) {
@@ -589,12 +575,6 @@ class _AboutBodyState extends ConsumerState<_AboutBody> {
           textAlign: TextAlign.center,
           style: t.text(11, color: t.c.textMuted, height: 1.5),
         ),
-      _button('Son sürümü indir (APK)', _download),
-      _button('Başlangıç Tanıtımını Tekrar Gör', () {
-        Navigator.of(context).pop();
-        ref.read(navProvider.notifier).selectTab(AppTab.home);
-        ref.read(settingsProvider.notifier).showOnboarding();
-      }),
     ]);
   }
 }
