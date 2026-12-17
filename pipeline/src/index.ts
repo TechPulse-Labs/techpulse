@@ -19,6 +19,9 @@ import { log } from './util.ts';
  *                         (varsayılan: 150)
  *   AI_OVERFLOW_REQUESTS  Flash-Lite payı bitince yedek modele (Gemma 4, günde 14.400 istek) ayrıca gönderilebilecek
  *                         en fazla istek (varsayılan: 35)
+ *   AI_OVERFLOW_MINUTES   Çalışma başladıktan bu kadar dakika sonra yedek modele yeni istek gönderilmez (varsayılan: 22;
+ *                         Gemma dakikada ~1 istek yazabildiği için asıl sınır budur, iş 40 dakikalık süre sınırına takılmaz)
+ *   AI_OVERFLOW_TPM       Yedek modelin dakikalık girdi belirteci sınırı (varsayılan: 15000; ücretsiz katman 16.000)
  *   ANTHROPIC_API_KEY     Gemini anahtarı yoksa Türkçe metinleri Claude yazar; ikisi de yoksa OPUS-MT çevirir
  *   AI_PROVIDER           İkisi de tanımlıysa hangisi kullanılsın: gemini (varsayılan) veya anthropic
  *   AI_MODEL              Claude modeli (varsayılan: claude-haiku-5-5)
@@ -38,11 +41,14 @@ function editorClient(): LlmClient | null {
     // haberler yayımlanmaz, yalnızca ci-data dalına gider.
     const trial = process.env.GITHUB_EVENT_NAME === 'push' && models.some(isOverflowModel);
     if (trial) log.info('Deneme çalışması: haberler yedek modelle (Gemma) yazılıyor.');
+    const overflowMinutes = Number.parseFloat(process.env.AI_OVERFLOW_MINUTES || '22');
     return geminiClient({
       apiKey: gemini,
       models,
       maxRequests: trial ? 0 : Number.parseInt(process.env.AI_MAX_REQUESTS || '150', 10),
       overflowRequests: Number.parseInt(process.env.AI_OVERFLOW_REQUESTS || '35', 10),
+      overflowTokensPerMinute: Number.parseInt(process.env.AI_OVERFLOW_TPM || '15000', 10),
+      overflowUntil: Date.now() + (Number.isFinite(overflowMinutes) ? overflowMinutes : 22) * 60_000,
     });
   }
   return anthropic ? anthropicClient({ apiKey: anthropic, model: process.env.AI_MODEL || undefined }) : null;

@@ -54,6 +54,13 @@ export function runLimitError(limit?: number): LlmFatalError {
   );
 }
 
+/** Yedek modele (Gemma) bu çalışmada ayrılan süre doldu: çalışmanın istek sınırı gibi sayılır (runLimit). */
+export function overflowTimeError(model: string): LlmFatalError {
+  return new LlmFatalError(`${model} için bu çalışmaya ayrılan süre doldu; kalan kayıtlar sonraki çalışmada yazılacak.`, {
+    runLimit: true,
+  });
+}
+
 /**
  * Sonraki işlere istek ayıran istemci görünümü: asıl istemcinin kalan istekleri `keep` sayısına inince yeni istek
  * göndermez, `runLimit` işaretli LlmFatalError fırlatır; asıl istemci ayrılan istekleri kullanmaya devam eder.
@@ -210,11 +217,17 @@ export function anthropicClient(options: AnthropicOptions): LlmClient {
 // Modeller (ücretsiz katman, AI Studio'da Ekim 2026'da okunan sınırlar; kesin değer projenin AI Studio sayfasında):
 //   gemini-3.5-flash-lite  dakikada 15, günde 500 istek
 //   gemini-3.1-flash-lite  dakikada 15, günde 500 istek
-//   gemma-4-31b-it         dakikada 30, günde 14.400 istek (Google'ın açık modeli; yalnızca ücretsiz katmanı var)
+//   gemma-4-31b-it         dakikada 30, günde 14.400 istek ve dakikada 16.000 girdi belirteci (Google'ın açık
+//                          modeli; yalnızca ücretsiz katmanı var)
 // İki Flash-Lite modelinin toplam 1000 isteği günde ~32 çalışmaya yetsin diye her çalışma bunlara en fazla
 // `maxRequests` istek gönderir; bu pay bitince (ya da ikisinin de günlük kotası dolunca) çalışma Gemma 4 ile
 // `overflowRequests` istek daha sürer. Böylece her çalışmada önce en yeni ve önemli haberler Flash-Lite ile yazılır,
 // kalan kuyruk Gemma 4'e kalır.
+// Gemma'nın asıl sınırı dakikalık belirteçtir: editörün bir isteği ~9.000-13.000 girdi belirteci olduğundan dakikada
+// ancak bir istek sığar. İlk denemede istekler 4,5 sn arayla gidince çoğu HTTP 429 aldı ve yeniden denemeler payı
+// tüketti (35 istekte 1 haber). Bu yüzden Gemma istekleri son bir dakikada gönderilen belirteçlere göre aralıklanır,
+// dakika sınırı yanıtı paydan düşmez ve `overflowUntil` anından sonra Gemma'ya yeni istek gönderilmez (çalışma
+// GitHub Actions'ın süre sınırına takılmasın).
 
 export interface GeminiOptions {
   apiKey: string;
@@ -230,7 +243,13 @@ export interface GeminiOptions {
   maxRequests?: number;
   /** Günlük kotası geniş yedek modele (Gemma) bu çalışmada ayrıca gönderilebilecek en fazla istek. */
   overflowRequests?: number;
+  /** Yedek modelin dakikalık girdi belirteci sınırı; istekler buna göre aralıklanır (ücretsiz katman: 16.000). */
+  overflowTokensPerMinute?: number;
+  /** Bu andan (ms, Date.now) sonra yedek modele yeni istek gönderilmez; tanımsızsa süre sınırı yoktur. */
+  overflowUntil?: number;
   sleepImpl?: (ms: number) => Promise<void>;
+  /** Saat (testler için). */
+  nowImpl?: () => number;
 }
 
 interface GeminiPart {
@@ -305,38 +324,68 @@ export function geminiClient(options: GeminiOptions): LlmClient {
   const hasOverflow = models.some(isOverflowModel);
   /** Çalışmanın toplam istek bütçesi: Flash-Lite payı ve (varsa) yedek modelin ek payı. */
   const totalRequests = maxRequests + (hasOverflow ? Math.max(0, options.overflowRequests ?? 0) : 0);
+  /** Yedek modelin dakikalık girdi belirteci sınırı (Google'ın 16.000 sınırının biraz altı: tahmin payı). */
+  const overflowTpm = Math.max(1000, options.overflowTokensPerMinute ?? 15_000);
+  const overflowUntil = options.overflowUntil;
   const wait = options.sleepImpl ?? sleep;
-  /** Yeni isteklerin gönderildiği model; yoğunlukta, pay bitince ya da günlük kota dolunca değişir. */
+  const now = options.nowImpl ?? Date.now;
+  /** Yeni isteklerin başladığı model; Flash-Lite payı bitince ya da günlük kota dolunca değişir. */
   let current = 0;
-  /** Günlük kotası bu çalışmada dolan modeller. */
+  /** Günlük kotası bu çalışmada dolan (ya da bu projede bulunmayan) modeller. */
   const exhausted = new Set<number>();
   /** Şemayı ve sistem talimatını desteklemediği görülen modeller (Gemma için yedek yol; bkz. call). */
   const schemaInPrompt = new Set<number>();
   const systemInUser = new Set<number>();
   const tokenCap = new Map<number, number>();
+  /** Yanıt veren modeller, ilk yanıt sırasıyla (özet ve günlük için). */
+  const answered = new Set<string>();
   let sent = 0;
   let sentPrimary = 0;
   let nextSlot = 0;
   let overflowAnnounced = false;
+  /** Yedek modele son bir dakikada gönderilen isteklerin girdi belirteçleri (gönderim sırasıyla). */
+  const ledger: { at: number; tokens: number }[] = [];
+  /** Yedek modelin dakika sınırı yanıtından sonra bu ana kadar ona istek gönderilmez. */
+  let blockedUntil = 0;
+  /** Belirteç başına karakter: ilk tahmin temkinlidir (belirteci fazla sayar), yanıttaki gerçek sayıyla güncellenir. */
+  let charsPerToken = 3.2;
+  /** Yedek modele giden bir isteğin ortalama girdi belirteci (editör istemi ~9.000; yanıtlarla güncellenir). */
+  let avgTokens = 9000;
 
+  const overflowOpen = (): boolean => overflowUntil === undefined || now() < overflowUntil;
   const overflowIndex = (): number => models.findIndex((m, i) => isOverflowModel(m) && !exhausted.has(i));
+  /** Model bu istek için kullanılabilir mi: günlük kotası dolmamış ve Flash-Lite payı ya da yedek modelin süresi var. */
+  const usable = (i: number): boolean => !exhausted.has(i) && (isOverflowModel(models[i]) ? overflowOpen() : sentPrimary < maxRequests);
+
+  /** Yedek modelin bu çalışmada kalan süresine sığacak istek sayısı (dakikalık belirteç sınırına göre tahmin). */
+  function overflowFit(): number {
+    if (overflowUntil === undefined) return Number.POSITIVE_INFINITY;
+    const left = overflowUntil - now();
+    if (left <= 0) return 0;
+    const perMinute = Math.max(1, Math.floor(overflowTpm / Math.max(1, avgTokens)));
+    return Math.ceil(left / (60_000 / perMinute));
+  }
 
   /**
-   * İsteğin gönderileceği model: Flash-Lite payı bittiyse yedek modele geçilir; yedek model yoksa ya da toplam bütçe
-   * bittiyse çalışmanın istek sınırı hatası fırlatılır.
+   * İsteğin gönderileceği model: Flash-Lite payı bittiyse yedek modele geçilir; yedek model yoksa, süresi dolduysa ya
+   * da toplam bütçe bittiyse çalışmanın istek sınırı hatası fırlatılır.
    */
   function pick(index: number): number {
     if (sent >= totalRequests) throw runLimitError(totalRequests);
-    if (isOverflowModel(models[index]) || sentPrimary < maxRequests) return index;
-    const overflow = overflowIndex();
+    if (!isOverflowModel(models[index]) && sentPrimary < maxRequests) return index;
+    const overflow = isOverflowModel(models[index]) && !exhausted.has(index) ? index : overflowIndex();
     if (overflow === -1) throw runLimitError(maxRequests);
-    if (!overflowAnnounced) {
-      overflowAnnounced = true;
-      if (maxRequests > 0) {
-        log.info(`Flash-Lite modellerinin bu çalışmadaki payı (${maxRequests} istek) bitti; ${models[overflow]} ile sürdürülüyor.`);
+    if (!overflowOpen()) throw overflowTimeError(models[overflow]);
+    if (!isOverflowModel(models[index])) {
+      // Flash-Lite payı bitti: bundan sonraki istekler yedek modelle başlar.
+      if (!overflowAnnounced) {
+        overflowAnnounced = true;
+        if (maxRequests > 0) {
+          log.info(`Flash-Lite modellerinin bu çalışmadaki payı (${maxRequests} istek) bitti; ${models[overflow]} ile sürdürülüyor.`);
+        }
       }
+      current = overflow;
     }
-    current = overflow;
     return overflow;
   }
 
@@ -344,14 +393,51 @@ export function geminiClient(options: GeminiOptions): LlmClient {
   async function slot(index: number): Promise<void> {
     sent++;
     if (!isOverflowModel(models[index])) sentPrimary++;
-    const now = Date.now();
-    const at = Math.max(now, nextSlot);
+    const t = now();
+    const at = Math.max(t, nextSlot);
     nextSlot = at + minInterval;
-    if (at > now) await wait(at - now);
+    if (at > t) await wait(at - t);
   }
 
-  async function call(index: number, request: LlmRequest, maxTokens: number): Promise<{ response: GeminiResponse; status: number }> {
-    await slot(index);
+  /**
+   * Yedek modele istek göndermeden önce son bir dakikada gönderilen belirteçlere bakılır; isteğin tahmini belirteci
+   * dakikalık sınıra sığana kadar beklenir. Bekleme yedek modelin süresini aşacaksa beklemeden durulur. Tek başına
+   * sınırdan büyük görünen istek (tahmin yanılabilir) boş bir dakikada gönderilir.
+   */
+  async function overflowGate(model: string, tokens: number): Promise<{ at: number; tokens: number }> {
+    const need = Math.min(tokens, overflowTpm);
+    for (;;) {
+      const t = now();
+      while (ledger.length > 0 && ledger[0].at <= t - 60_000) ledger.shift();
+      let until = blockedUntil;
+      let used = 0;
+      for (const entry of ledger) used += entry.tokens;
+      if (used + need > overflowTpm) {
+        // En eski istekler dakikanın dışına çıktıkça yer açılır.
+        let free = overflowTpm - used;
+        for (const entry of ledger) {
+          free += entry.tokens;
+          if (free >= need) {
+            until = Math.max(until, entry.at + 60_250);
+            break;
+          }
+        }
+      }
+      if (until <= t) {
+        const entry = { at: t, tokens: need };
+        ledger.push(entry);
+        return entry;
+      }
+      if (overflowUntil !== undefined && until >= overflowUntil) throw overflowTimeError(model);
+      await wait(until - t);
+    }
+  }
+
+  async function call(
+    index: number,
+    request: LlmRequest,
+    maxTokens: number,
+  ): Promise<{ response: GeminiResponse; status: number; entry: { at: number; tokens: number } | null; chars: number }> {
     const model = models[index];
     // Gemma yanıt şemasını ya da sistem talimatını reddederse şema ve talimat metne eklenir; yanıt yine JSON olarak
     // okunur ve zorunlu alanları denetlenir (bkz. complete).
@@ -368,6 +454,17 @@ export function geminiClient(options: GeminiOptions): LlmClient {
     const body = systemInUser.has(index)
       ? { contents: [{ role: 'user', parts: [{ text: `${system}\n\n---\n\n${request.user}` }] }], generationConfig }
       : { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: request.user }] }], generationConfig };
+    const chars = system.length + request.user.length;
+    await slot(index);
+    let entry: { at: number; tokens: number } | null = null;
+    if (isOverflowModel(model)) {
+      try {
+        entry = await overflowGate(model, Math.ceil(chars / charsPerToken));
+      } catch (error) {
+        sent--; // gönderilmeyen istek paydan düşmez
+        throw error;
+      }
+    }
     const res = await doFetch(`${baseUrl}/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': options.apiKey },
@@ -380,33 +477,36 @@ export function geminiClient(options: GeminiOptions): LlmClient {
     } catch {
       json = {};
     }
-    return { response: json, status: res.status };
+    return { response: json, status: res.status, entry, chars };
   }
 
-  /** `from` sonrasındaki (döngüsel) ilk kotası dolmamış model; yoksa -1. */
+  /** `from` sonrasındaki (döngüsel) ilk kullanılabilir model; yoksa -1. */
   function nextModel(from: number): number {
-    for (let step = 1; step <= models.length; step++) {
+    for (let step = 1; step < models.length; step++) {
       const i = (from + step) % models.length;
-      if (!exhausted.has(i)) return i;
+      if (usable(i)) return i;
     }
     return -1;
   }
 
   return {
     get model() {
-      return models[current];
+      return answered.size > 0 ? [...answered].join(' + ') : models[current];
     },
     get requestsLeft() {
       const total = Math.max(0, totalRequests - sent);
-      if (overflowIndex() !== -1) return total;
       const primaryAvailable = models.some((m, i) => !isOverflowModel(m) && !exhausted.has(i));
-      return primaryAvailable ? Math.min(total, Math.max(0, maxRequests - sentPrimary)) : 0;
+      const primaryLeft = primaryAvailable ? Math.max(0, maxRequests - sentPrimary) : 0;
+      if (overflowIndex() === -1 || !overflowOpen()) return Math.min(total, primaryLeft);
+      return Math.min(total, primaryLeft + overflowFit());
     },
     async complete<T>(request: LlmRequest): Promise<LlmResponse<T>> {
       let maxTokens = Math.max(request.maxTokens, 8000);
       let lastError = '';
       let index = current;
       let overloaded = 0;
+      /** Bu istekte yedek modelin dakika sınırı yüzünden yapılan, deneme sayılmayan beklemeler. */
+      let rateWaits = 0;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         // Eşzamanlı başka bir istek bu modelin günlük kotasının dolduğunu gördüyse geçerli modele dönülür.
         if (exhausted.has(index)) index = current;
@@ -421,7 +521,7 @@ export function geminiClient(options: GeminiOptions): LlmClient {
           await wait(2000 * attempt);
           continue;
         }
-        const { response, status } = result;
+        const { response, status, entry, chars } = result;
         const apiMessage = response.error?.message ?? '';
         if (status === 401 || status === 403 || (status === 400 && /API key/i.test(apiMessage))) {
           throw new LlmFatalError(`Gemini API anahtarı reddedildi (HTTP ${status}): ${apiMessage}`);
@@ -464,7 +564,12 @@ export function geminiClient(options: GeminiOptions): LlmClient {
           if (daily) {
             exhausted.add(index);
             const next = nextModel(index);
-            if (next === -1) throw new LlmFatalError('Gemini ücretsiz günlük kotası doldu; kalan kayıtlar yarın yazılacak.');
+            if (next === -1) {
+              // Kotası dolmamış yedek model var ama bu çalışmadaki süresi bitti: istek sınırı gibi durulur.
+              const overflow = overflowIndex();
+              if (overflow !== -1 && !overflowOpen()) throw overflowTimeError(models[overflow]);
+              throw new LlmFatalError('Gemini ücretsiz günlük kotası doldu; kalan kayıtlar yarın yazılacak.');
+            }
             if (exhausted.has(current)) {
               log.warn(`${model} modelinin ücretsiz günlük kotası doldu; ${models[next]} modeline geçiliyor.`);
               current = next;
@@ -475,20 +580,34 @@ export function geminiClient(options: GeminiOptions): LlmClient {
           }
           const delay = details.map((d) => parseDelay(d.retryDelay)).find((d) => d !== null) ?? 20_000;
           lastError = `HTTP 429 ${apiMessage}`.trim();
+          if (isOverflowModel(model)) {
+            // Yedek modelin dakika sınırı: beklemeyi kapı (overflowGate) yapar. Yanıt paydan ve denemelerden düşmez
+            // (bir istekte en fazla 8 kez); belirteç sınırıysa tahmin büyütülür.
+            blockedUntil = Math.max(blockedUntil, now() + delay + 1000);
+            if (quotaIds.some((q) => /token/i.test(q))) charsPerToken = Math.max(2, charsPerToken * 0.85);
+            if (rateWaits < 8) {
+              rateWaits++;
+              sent--;
+              attempt--;
+            }
+            log.warn(`${model} dakikalık sınırı; ${Math.round((delay + 1000) / 1000)} sn sonra yeniden deneniyor.`);
+            continue;
+          }
           log.warn(`Gemini dakikalık sınırı (${model}); ${Math.round(delay / 1000)} sn bekleniyor.`);
           await wait(delay + 1000);
           continue;
         }
         if (status === 503 || status === 500 || status === 504) {
           lastError = `HTTP ${status} ${apiMessage}`.trim();
-          // Yoğunluk modele özgüdür: iki denemeden sonra (kotası dolmamış) diğer modelle sürdürülür ve sonraki
-          // istekler de o modelle başlar. Her deneme çalışmanın istek sınırından düşer (Google'ın 503'leri günlük
-          // kotadan saydığına dair kullanıcı bildirimleri var), bu yüzden aynı modelde uzun süre beklenmez.
+          // Yoğunluk modele özgüdür: iki denemeden sonra (kullanılabilir) diğer modelle sürdürülür. Sonraki istekler
+          // yanıt veren Flash-Lite modeliyle başlar; yedek modele yalnızca bu istek geçer (Flash-Lite payı sürerken
+          // bütün istekler yavaş yedek modele kaymasın). Her deneme çalışmanın istek sınırından düşer (Google'ın
+          // 503'leri günlük kotadan saydığına dair kullanıcı bildirimleri var), bu yüzden aynı modelde uzun süre beklenmez.
           overloaded++;
           const next = nextModel(index);
-          if (overloaded >= 2 && next !== -1 && next !== index) {
+          if (overloaded >= 2 && next !== -1) {
             log.warn(`${model} yoğun (HTTP ${status}); ${models[next]} modeliyle deneniyor.`);
-            if (index === current) current = next;
+            if (index === current && !isOverflowModel(models[next])) current = next;
             index = next;
             overloaded = 0;
             continue;
@@ -498,6 +617,13 @@ export function geminiClient(options: GeminiOptions): LlmClient {
         }
         if (status !== 200) throw new Error(`Gemini API hatası (HTTP ${status}): ${apiMessage}`);
 
+        const usage = response.usageMetadata ?? {};
+        if (entry && usage.promptTokenCount && usage.promptTokenCount > 0) {
+          // Yedek modelin kapısı gerçek belirteç sayısıyla güncellenir.
+          entry.tokens = usage.promptTokenCount;
+          charsPerToken = Math.min(8, Math.max(2, (charsPerToken + chars / usage.promptTokenCount) / 2));
+          avgTokens = avgTokens * 0.7 + usage.promptTokenCount * 0.3;
+        }
         const candidate = response.candidates?.[0];
         const reason = candidate?.finishReason ?? response.promptFeedback?.blockReason ?? '';
         if (reason === 'MAX_TOKENS') {
@@ -526,7 +652,7 @@ export function geminiClient(options: GeminiOptions): LlmClient {
           lastError = `Yanıtta zorunlu alanlar eksik: ${missing.join(', ')}`;
           continue;
         }
-        const usage = response.usageMetadata ?? {};
+        answered.add(model);
         return {
           data,
           usage: {
