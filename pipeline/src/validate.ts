@@ -308,7 +308,7 @@ export const upgrade = {
       const title = String(item['titleOriginal'] ?? '');
       const excerpt = String(item['excerptOriginal'] ?? '');
       // Eski "sektör" ve "bilim" kayıtları sekiz alandan birine ancak anahtar kelimeleri tutarsa girer
-      // (ör. bir yatırımcının vefatı Hacker News'te paylaşıldı diye "Web & Yazılım" sayılmaz).
+      // (ör. bir yatırımcının vefatı Hacker News'te paylaşıldı diye "Web ve Yazılım" sayılmaz).
       const legacyGeneral = item['category'] === 'industry' || item['category'] === 'science';
       const fallback = areaFromCategory(item['category'] as string) ?? (legacyGeneral ? null : (findSource(String(item['sourceId']))?.area ?? null));
       const area: Area | null = classifyArea(title, excerpt, fallback);
@@ -316,7 +316,7 @@ export const upgrade = {
       item['subtopic'] = area ? classifySubtopic(area, title, excerpt) : null;
       if (area && (item['category'] === 'industry' || item['category'] === 'science')) item['category'] = categoryFromArea(area);
     }
-    // Kaldırılan alanlar (16 Aralık 2026): "Programlama Dilleri" haberleri yeniden "Web & Yazılım"a döner; "İş ve
+    // Kaldırılan alanlar (16 Aralık 2026): "Programlama Dilleri" haberleri yeniden "Web ve Yazılım"a döner; "İş ve
     // Kurumsal Teknoloji" haberleri anahtar kelimelerle uygun alana taşınır, uygun alan yoksa gösterilmez.
     if (typeof item['area'] === 'string' && !(AREA_IDS as readonly string[]).includes(item['area'])) {
       const title = String(item['titleOriginal'] ?? '');

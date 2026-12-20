@@ -5,10 +5,10 @@ import 'format.dart';
 enum Area {
   ai('Yapay Zeka'),
   security('Siber Güvenlik'),
-  software('Web & Yazılım'),
+  software('Web ve Yazılım'),
   mobile('Mobil Geliştirme'),
-  embedded('Gömülü & Donanım'),
-  cloud('Bulut & DevOps'),
+  embedded('Gömülü ve Donanım'),
+  cloud('Bulut ve DevOps'),
   data('Veri Bilimi'),
   gamedev('Oyun Geliştirme'),
   os('İşletim Sistemleri'),
@@ -20,10 +20,11 @@ enum Area {
 
   static Area? fromId(Object? id) => Area.values.where((a) => a.name == id).firstOrNull;
 
-  /// Yedek dosyalarındaki alan adından alan. Eski yedeklerde ad düzeltme işaretlidir ("Yapay Zekâ"); ikisi de tanınır.
+  /// Yedek dosyalarındaki alan adından alan. Eski yedeklerde ad düzeltme işaretlidir ("Yapay Zekâ") ya da "&" ile
+  /// yazılmıştır ("Web & Yazılım"); hepsi tanınır.
   static Area? fromLabel(Object? label) {
     if (label is! String) return null;
-    final plain = plainTr(label.trim());
+    final plain = plainTr(label.trim()).replaceAll(' & ', ' ve ');
     return Area.values.where((a) => a.label == plain).firstOrNull;
   }
 

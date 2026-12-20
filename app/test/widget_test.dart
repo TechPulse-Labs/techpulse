@@ -506,7 +506,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).first, 'bulut');
     await settle(tester);
-    expect(find.text('Bulut & DevOps'), findsWidgets);
+    expect(find.text('Bulut ve DevOps'), findsWidgets);
     expect(find.text('Oyun Geliştirme'), findsNothing);
     await tester.enterText(find.byType(TextField).first, '');
     await settle(tester);
@@ -720,7 +720,7 @@ void main() {
     expect(find.text('Kritik açık uyarıları'), findsOneWidget);
     // Seçili iki alan; her birinde Tümü / Önemli / Kapalı. Varsayılan "Önemli".
     expect(find.text('Önemli'), findsNWidgets(2));
-    expect(find.text('Bulut & DevOps'), findsNothing, reason: 'yalnızca seçili alanlar');
+    expect(find.text('Bulut ve DevOps'), findsNothing, reason: 'yalnızca seçili alanlar');
     final prefs = container.read(notificationPrefsProvider);
     expect(prefs.levelOf(Area.ai), NotifyLevel.important);
     expect(prefs.securityAlerts, isTrue);
@@ -816,7 +816,7 @@ void main() {
   testWidgets('bulut: Kesintiler ve Güvenlik sekmesinde yalnızca konusunu anlatan haberler', (tester) async {
     await start(tester);
     await tapText(tester, 'Keşfet', last: true);
-    await tapText(tester, 'Bulut & DevOps');
+    await tapText(tester, 'Bulut ve DevOps');
     await tester.drag(find.byType(SingleChildScrollView).first, const Offset(-1200, 0));
     await settle(tester);
     await tapText(tester, 'Kesintiler ve Güvenlik');
@@ -970,7 +970,7 @@ void main() {
     expect(find.text('Tüm kayıtlar, notlar, okuma geçmişi ve tercihler sıfırlandı.'), findsOneWidget);
     expect(find.text('Normal ›'), findsOneWidget);
     expect(find.text('0 haber ›'), findsOneWidget);
-    expect(find.text('Yapay Zeka, Siber Güvenlik, Web & Yazılım'), findsOneWidget);
+    expect(find.text('Yapay Zeka, Siber Güvenlik, Web ve Yazılım'), findsOneWidget);
 
     await tapText(tester, 'Akış', last: true);
     expect(find.text('İyi günler'), findsOneWidget);
@@ -1011,24 +1011,15 @@ void main() {
     expect(find.text('Önbellek temizlendi.'), findsOneWidget);
   });
 
-  testWidgets('hakkında: sürüm ve tanıtımı tekrar görme (tercihler mevcut değerlerle gelir)', (tester) async {
-    await start(
-      tester,
-      prefs: {
-        PrefKeys.interests: <String>['ai', 'mobile'],
-      },
-    );
+  testWidgets('hakkında: sürüm ve güncelleme denetimi; tanıtım ve APK indirme düğmesi yok', (tester) async {
+    await start(tester);
     await tapText(tester, 'Ayarlar', last: true);
     expect(find.text('TechPulse v5.4.0 ›'), findsOneWidget);
     await tapText(tester, 'Hakkında');
     expect(find.text('Sürüm 5.4.0 · yerel derleme'), findsOneWidget);
-    await tapText(tester, 'Başlangıç Tanıtımını Tekrar Gör');
-    expect(find.text('Hesap yok, bulut takibi yok. Her şey cihazınızda.'), findsOneWidget);
-    await tapText(tester, 'Anladım');
-    await tapText(tester, 'Kaydet ve Başla');
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getStringList(PrefKeys.interests), ['ai', 'mobile']);
-    expect(find.byType(PreferencesScreen), findsNothing);
+    expect(find.text('Güncellemeleri kontrol et'), findsOneWidget);
+    expect(find.text('Başlangıç Tanıtımını Tekrar Gör'), findsNothing);
+    expect(find.text('Son sürümü indir (APK)'), findsNothing);
   });
 
   testWidgets(
