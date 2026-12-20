@@ -6,7 +6,7 @@
 
 **Teknoloji gündemi, küresel kaynaklardan Türkçe.**
 
-Yapay zekâ, siber güvenlik, yazılım, mobil, donanım, bulut, veri ve oyun geliştirme dünyasındaki gelişmeleri kısa Türkçe özetlerle sunan Android uygulaması.
+Yapay zeka, siber güvenlik, yazılım, mobil, donanım, bulut, veri ve oyun geliştirme dünyasındaki gelişmeleri kısa Türkçe özetlerle sunan Android uygulaması.
 
 [**APK'yı indir**](https://github.com/TechPulse-Labs/techpulse/releases/latest) · [Kurulum rehberi](docs/KURULUM.md) · [Mimari ve geliştirme](docs/MIMARI.md)
 
