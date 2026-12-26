@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Büyük Dil Modellerinde Bağlam Mühendisliği ve Ön Bellekleme | TechPulse</title>
+<meta name="description" content="Milyonlarca token&#39;lık bağlam pencereleri her şeyi doldurma izni değildir; bağlamı bir bütçe gibi yönetmek maliyeti düşürür ve modeli odaklar.">
+<meta name="theme-color" content="#121833">
+<link rel="canonical" href="https://techpulse-labs.github.io/techpulse/h/4ef55b3a5d081ea68285d831">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="TechPulse">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="Büyük Dil Modellerinde Bağlam Mühendisliği ve Ön Bellekleme">
+<meta property="og:description" content="Milyonlarca token&#39;lık bağlam pencereleri her şeyi doldurma izni değildir; bağlamı bir bütçe gibi yönetmek maliyeti düşürür ve modeli odaklar.">
+<meta property="og:url" content="https://techpulse-labs.github.io/techpulse/h/4ef55b3a5d081ea68285d831">
+<meta property="og:image" content="https://media2.dev.to/dynamic/image/width=800%2Cheight=%2Cfit=scale-down%2Cgravity=auto%2Cformat=auto/https%3A%2F%2Fmermaid.ink%2Fimg%2FJSV7aW5pdDogeyJ0aGVtZSI6ImJhc2UiLCJ0aGVtZVZhcmlhYmxlcyI6eyJmb250RmFtaWx5IjoidWktc2Fucy1zZXJpZiwgc3lzdGVtLXVpLCAtYXBwbGUtc3lzdGVtLCBTZWdvZSBVSSwgUm9ib3RvLCBIZWx2ZXRpY2EsIEFyaWFsLCBzYW5zLXNlcmlmIiwiZm9udFNpemUiOiIxNXB4IiwibGluZUNvbG9yIjoiIzZiNzY4NCIsInByaW1hcnlUZXh0Q29sb3IiOiIjZTZlZGYzIiwiZWRnZUxhYmVsQmFja2dyb3VuZCI6IiMwZDEwMTcifSwiZmxvd2NoYXJ0Ijp7ImN1cnZlIjoiYmFzaXMiLCJub2RlU3BhY2luZyI6NjAsInJhbmtTcGFjaW5nIjo3OCwicGFkZGluZyI6MTZ9fX0lJQpmbG93Y2hhcnQgTFIKICBjbGFzc0RlZiBjbGllbnQgZmlsbDojMmIyMTBhLHN0cm9rZTojZjU5ZTBiLHN0cm9rZS13aWR0aDoycHgsY29sb3I6I2ZkZTY4YTsKICBjbGFzc0RlZiBlZGdlIGZpbGw6IzA2MjUxYyxzdHJva2U6IzEwYjk4MSxzdHJva2Utd2lkdGg6MnB4LGNvbG9yOiM2ZWU3Yjc7CiAgY2xhc3NEZWYgY29tcHV0ZSBmaWxsOiMwNzI3MmEsc3Ryb2tlOiMyMmI4YjAsc3Ryb2tlLXdpZHRoOjJweCxjb2xvcjojN2ZlOWRmOwogIGNsYXNzRGVmIGRhdGEgZmlsbDojMmExNTA4LHN0cm9rZTojZjk3MzE2LHN0cm9rZS13aWR0aDoycHgsY29sb3I6I2ZkYmE3NDsKICBjbGFzc0RlZiBxdWV1ZSBmaWxsOiMyYTI0MDgsc3Ryb2tlOiNlYWIzMDgsc3Ryb2tlLXdpZHRoOjJweCxjb2xvcjojZmRlMDQ3OwogIGNsYXNzRGVmIG9ic2VydmFiaWxpdHkgZmlsbDojMWEyNzA4LHN0cm9rZTojODRjYzE2LHN0cm9rZS13aWR0aDoycHgsY29sb3I6I2JlZjI2NDsKICBjbGFzc0RlZiBleHRlcm5hbCBmaWxsOiMxYzE5MTcsc3Ryb2tlOiNhOGEyOWUsc3Ryb2tlLXdpZHRoOjJweCxjb2xvcjojZTdlNWU0OwogIG5fcHJlZml4KCJTdGFibGUgcHJlZml4PGJyLz5TeXN0ZW0gKyB0b29scyArIGV4YW1wbGVzIikKICBjbGFzcyBuX3ByZWZpeCBkYXRhOwogIG5fY2FjaGUoIlByb21wdCBjYWNoZTxici8-UHJlZml4IHN0b3JlZCBieSBwcm92aWRlciIpCiAgY2xhc3Mgbl9jYWNoZSBxdWV1ZTsKICBuX3JldHJpZXZhbCgiUmV0cmlldmVkIGNvbnRleHQ8YnIvPlRvcC1rIHJlbGV2YW50IGRvY3MiKQogIGNsYXNzIG5fcmV0cmlldmFsIGNvbXB1dGU7CiAgbl90YXNrKCJUYXNrPGJyLz5Vc2VyIHF1ZXN0aW9uIChsYXN0KSIpCiAgY2xhc3Mgbl90YXNrIGNsaWVudDsKICBuX21vZGVsKCJNb2RlbDxici8-UmVhZHMgY2FjaGVkIHByZWZpeCArIGZyZXNoIHRhaWwiKQogIGNsYXNzIG5fbW9kZWwgZXh0ZXJuYWw7CiAgbl9wcmVmaXggLS4tPnwid3JpdGUgb25jZSJ8IG5fY2FjaGUKICBuX2NhY2hlIC0uLT58ImNhY2hlIGhpdCAoY2hlYXAsIGZhc3QpInwgbl9tb2RlbAogIG5fcHJlZml4IC0tPiBuX3JldHJpZXZhbAogIG5fcmV0cmlldmFsIC0tPiBuX3Rhc2sKICBuX3Rhc2sgLS0-fCJmcmVzaCB0b2tlbnMifCBuX21vZGVs%3FbgColor%3D0d1017%26type%3Dpng">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#FBF9F7;color:#121833;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 18px 40px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.brand{font-weight:800;font-size:20px;letter-spacing:-.02em}.brand span{color:#8C766B}
+.tag{font-size:12px;color:#4A4341;margin-top:-2px}
+.badge{display:inline-block;color:#fff;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:4px 9px;border-radius:7px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:27px;line-height:1.25;margin:12px 0 6px}
+.meta{font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;color:#4A4341}
+.cover{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;margin:16px 0 4px;background:#171717}
+.box{background:#fff;border:1px solid #E7DDD6;border-radius:16px;padding:16px 18px;margin-top:16px}
+.box h2{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#121833}
+.box p{margin:0;text-align:justify;hyphens:auto;color:#2B2624;line-height:1.75}
+.cta{background:#121833;color:#F2E1D7;border:none}.cta p{color:#F2E1D7;text-align:left}
+.btn{display:block;text-align:center;text-decoration:none;font-weight:700;border-radius:12px;padding:13px;margin-top:12px}
+.primary{background:#F2E1D7;color:#121833}.secondary{border:1px solid #F2E1D7;color:#F2E1D7}
+.hint{font-size:12px;opacity:.8;margin-top:10px}
+footer{margin-top:22px;font-size:12px;color:#4A4341}footer a{color:#121833}
+</style>
+</head>
+<body>
+<main>
+<header><svg viewBox="-5.11 -4.01 47.10 47.10" width="34" height="34" fill="none" aria-hidden="true"><rect x="-5.11" y="-4.01" width="47.10" height="47.10" rx="10.38" fill="#000000"/><rect x="-4.900" y="-3.800" width="46.680" height="46.680" rx="10.170" fill="none" stroke="#252733" stroke-width="0.42"/><rect x="-4.605" y="-3.505" width="46.090" height="46.090" rx="9.875" fill="none" stroke="#3B3E49" stroke-width="0.17"/><defs><radialGradient id="tpg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFCEB4" stop-opacity="0.51"/><stop offset="0.27" stop-color="#FFCFB7" stop-opacity="0.459"/><stop offset="0.324" stop-color="#FFD8CB" stop-opacity="0.384"/><stop offset="0.378" stop-color="#FFDFDB" stop-opacity="0.31"/><stop offset="0.432" stop-color="#FFE7F7" stop-opacity="0.247"/><stop offset="0.486" stop-color="#ECDEFF" stop-opacity="0.212"/><stop offset="0.54" stop-color="#BDBDFF" stop-opacity="0.196"/><stop offset="0.595" stop-color="#96A6FF" stop-opacity="0.18"/><stop offset="0.649" stop-color="#769BFF" stop-opacity="0.161"/><stop offset="0.703" stop-color="#7C99FF" stop-opacity="0.137"/><stop offset="0.757" stop-color="#7B95FF" stop-opacity="0.114"/><stop offset="0.811" stop-color="#7497FF" stop-opacity="0.086"/><stop offset="0.865" stop-color="#809FFF" stop-opacity="0.063"/><stop offset="0.919" stop-color="#8BA2FF" stop-opacity="0.043"/><stop offset="0.973" stop-color="#6060FF" stop-opacity="0.031"/><stop offset="1" stop-color="#2A3552" stop-opacity="0"/></radialGradient><radialGradient id="tpd" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#F3E2D6" stop-opacity="1"/><stop offset="0.8" stop-color="#F1DED0" stop-opacity="1"/><stop offset="1" stop-color="#D9BFA9" stop-opacity="1"/></radialGradient></defs><circle cx="26.5" cy="23.8" r="9.4" fill="url(#tpg)"/><circle cx="26.5" cy="23.8" r="2.3" fill="url(#tpd)"/><path d="M5.5 17H11.5L15.2 8.2L18.2 23.5V31.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.2 24.5L22 17H30.5" fill="none" stroke="#F8F3F0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div><div class="brand">Tech<span>Pulse</span></div><div class="tag">Teknoloji Dünyasının Nabzı Burada</div></div></header>
+<span class="badge" style="background:#23479E">Yapay Zeka</span>
+<h1>Büyük Dil Modellerinde Bağlam Mühendisliği ve Ön Bellekleme</h1>
+<div class="meta">DEV Community: AI · 20 Aralık 2026</div>
+<img class="cover" src="https://media2.dev.to/dynamic/image/width=800%2Cheight=%2Cfit=scale-down%2Cgravity=auto%2Cformat=auto/https%3A%2F%2Fmermaid.ink%2Fimg%2FJSV7aW5pdDogeyJ0aGVtZSI6ImJhc2UiLCJ0aGVtZVZhcmlhYmxlcyI6eyJmb250RmFtaWx5IjoidWktc2Fucy1zZXJpZiwgc3lzdGVtLXVpLCAtYXBwbGUtc3lzdGVtLCBTZWdvZSBVSSwgUm9ib3RvLCBIZWx2ZXRpY2EsIEFyaWFsLCBzYW5zLXNlcmlmIiwiZm9udFNpemUiOiIxNXB4IiwibGluZUNvbG9yIjoiIzZiNzY4NCIsInByaW1hcnlUZXh0Q29sb3IiOiIjZTZlZGYzIiwiZWRnZUxhYmVsQmFja2dyb3VuZCI6IiMwZDEwMTcifSwiZmxvd2NoYXJ0Ijp7ImN1cnZlIjoiYmFzaXMiLCJub2RlU3BhY2luZyI6NjAsInJhbmtTcGFjaW5nIjo3OCwicGFkZGluZyI6MTZ9fX0lJQpmbG93Y2hhcnQgTFIKICBjbGFzc0RlZiBjbGllbnQgZmlsbDojMmIyMTBhLHN0cm9rZTojZjU5ZTBiLHN0cm9rZS13aWR0aDoycHgsY29sb3I6I2ZkZTY4YTsKICBjbGFzc0RlZiBlZGdlIGZpbGw6IzA2MjUxYyxzdHJva2U6IzEwYjk4MSxzdHJva2Utd2lkdGg6MnB4LGNvbG9yOiM2ZWU3Yjc7CiAgY2xhc3NEZWYgY29tcHV0ZSBmaWxsOiMwNzI3MmEsc3Ryb2tlOiMyMmI4YjAsc3Ryb2tlLXdpZHRoOjJweCxjb2xvcjojN2ZlOWRmOwogIGNsYXNzRGVmIGRhdGEgZmlsbDojMmExNTA4LHN0cm9rZTojZjk3MzE2LHN0cm9rZS13aWR0aDoycHgsY29sb3I6I2ZkYmE3NDsKICBjbGFzc0RlZiBxdWV1ZSBmaWxsOiMyYTI0MDgsc3Ryb2tlOiNlYWIzMDgsc3Ryb2tlLXdpZHRoOjJweCxjb2xvcjojZmRlMDQ3OwogIGNsYXNzRGVmIG9ic2VydmFiaWxpdHkgZmlsbDojMWEyNzA4LHN0cm9rZTojODRjYzE2LHN0cm9rZS13aWR0aDoycHgsY29sb3I6I2JlZjI2NDsKICBjbGFzc0RlZiBleHRlcm5hbCBmaWxsOiMxYzE5MTcsc3Ryb2tlOiNhOGEyOWUsc3Ryb2tlLXdpZHRoOjJweCxjb2xvcjojZTdlNWU0OwogIG5fcHJlZml4KCJTdGFibGUgcHJlZml4PGJyLz5TeXN0ZW0gKyB0b29scyArIGV4YW1wbGVzIikKICBjbGFzcyBuX3ByZWZpeCBkYXRhOwogIG5fY2FjaGUoIlByb21wdCBjYWNoZTxici8-UHJlZml4IHN0b3JlZCBieSBwcm92aWRlciIpCiAgY2xhc3Mgbl9jYWNoZSBxdWV1ZTsKICBuX3JldHJpZXZhbCgiUmV0cmlldmVkIGNvbnRleHQ8YnIvPlRvcC1rIHJlbGV2YW50IGRvY3MiKQogIGNsYXNzIG5fcmV0cmlldmFsIGNvbXB1dGU7CiAgbl90YXNrKCJUYXNrPGJyLz5Vc2VyIHF1ZXN0aW9uIChsYXN0KSIpCiAgY2xhc3Mgbl90YXNrIGNsaWVudDsKICBuX21vZGVsKCJNb2RlbDxici8-UmVhZHMgY2FjaGVkIHByZWZpeCArIGZyZXNoIHRhaWwiKQogIGNsYXNzIG5fbW9kZWwgZXh0ZXJuYWw7CiAgbl9wcmVmaXggLS4tPnwid3JpdGUgb25jZSJ8IG5fY2FjaGUKICBuX2NhY2hlIC0uLT58ImNhY2hlIGhpdCAoY2hlYXAsIGZhc3QpInwgbl9tb2RlbAogIG5fcHJlZml4IC0tPiBuX3JldHJpZXZhbAogIG5fcmV0cmlldmFsIC0tPiBuX3Rhc2sKICBuX3Rhc2sgLS0-fCJmcmVzaCB0b2tlbnMifCBuX21vZGVs%3FbgColor%3D0d1017%26type%3Dpng" alt="" loading="lazy" referrerpolicy="no-referrer">
+<section class="box"><h2>Özet</h2><p>Yapay zeka modellerinin bağlam pencerelerinin milyonlarca token&#39;a ulaşması, geliştiricilerin her bilgiyi ve geçmişi doğrudan modele yığmasına yol açtı. Ancak bu yaklaşım maliyetleri artırırken modelin odaklanma yeteneğini zayıflatıyor ve cevap kalitesini düşürüyor. Bağlam mühendisliği, modelin önüne neyin konulacağını, hangi sırada sunulacağını ve neyin hariç tutulacağını titizlikle yönetme sanatıdır. Sabit ön eklerin önbelleklenmesi ise maliyet ve gecikme süresinde kat kat kazançlar sağlar.</p></section>
+<section class="box cta">
+<p><b>Devamı TechPulse uygulamasında.</b> Haberin Temel ve Teknik anlatımı, kavram kartları, olayın arka planı ve benzer haberler uygulamada.</p>
+<a class="btn primary" id="open" href="intent://h/4ef55b3a5d081ea68285d831#Intent;scheme=techpulse;package=com.techpulse.techpulse;S.browser_fallback_url=https%3A%2F%2Fgithub.com%2FTechPulse-Labs%2Ftechpulse%2Freleases%2Flatest%2Fdownload%2FTechPulse.apk;end" hidden>Uygulamada aç</a>
+<a class="btn secondary" href="https://github.com/TechPulse-Labs/techpulse/releases/latest/download/TechPulse.apk">Uygulamayı indir (Android)</a>
+<p class="hint" id="hint" hidden>TechPulse yüklüyse “Uygulamada aç” haberi doğrudan uygulamada açar; yüklü değilse kurulum dosyası iner.</p>
+</section>
+<footer>Kaynak: <a href="https://dev.to/sri2614/context-engineering-prompt-caching-55e7" rel="nofollow noopener">DEV Community: AI</a> · Haberin hakları kaynağına aittir; TechPulse Türkçe özet ve bağlantı sunar.</footer>
+</main>
+<script>if(/Android/i.test(navigator.userAgent)){document.getElementById('open').hidden=false;document.getElementById('hint').hidden=false;}</script>
+</body>
+</html>
